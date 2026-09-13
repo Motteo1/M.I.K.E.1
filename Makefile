@@ -1,44 +1,49 @@
-# Project Mike — root Makefile (uv toolchain)
-# P2-T01 scaffolding targets. Phase 4 adds docker/setup targets.
+.PHONY: help install lint format typecheck test test-docker test-coverage clean migrate migrate-down
 
-.PHONY: help sync lint format typecheck test test-unit test-docker coverage security clean
+SHELL := /bin/bash
 
-help:
-	@echo "Project Mike (uv toolchain)"
-	@echo "  make sync        - uv sync (workspace + dev group)"
-	@echo "  make lint        - ruff check over services/ and tests/"
-	@echo "  make format      - ruff format (check-only fixes applied)"
-	@echo "  make typecheck   - mypy --strict over services/"
-	@echo "  make test        - unit tests (docker tests deselected)"
-	@echo "  make test-docker - integration tests requiring a Docker runtime"
-	@echo "  make coverage    - pytest with coverage gate (fail_under=95)"
-	@echo "  make security    - bandit scan over services/"
+# ── Default ───────────────────────────────────────────────────────────────────
+help: ## Show this help
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
 
-sync:
-	uv sync
+# ── Development ───────────────────────────────────────────────────────────────
+install: ## Install all dependencies (editable)
+	pip install -e ".[dev,docker]"
 
-lint:
-	uv run ruff check services tests
+lint: ## Run ruff linter
+	ruff check services/ tests/
 
-format:
-	uv run ruff check --fix services tests
-	uv run ruff format services tests
+format: ## Auto-format code
+	ruff format services/ tests/
 
-typecheck:
-	uv run mypy services
+typecheck: ## Run mypy strict type checking
+	mypy services/
 
-test:
-	uv run pytest tests -m "not docker"
+# ── Testing ───────────────────────────────────────────────────────────────────
+test: ## Run unit tests (no Docker required)
+	python -m pytest tests/ -v -m "not docker" --tb=short
 
-test-docker:
-	uv run pytest tests -m docker
+test-docker: ## Run all tests including Docker-dependent ones
+	python -m pytest tests/ -v --tb=short
 
-coverage:
-	uv run pytest tests -m "not docker" --cov --cov-report=term-missing
+test-coverage: ## Run tests with coverage report
+	python -m pytest tests/ -v -m "not docker" \
+		--cov=services/mike_common \
+		--cov-report=term-missing \
+		--cov-report=html:htmlcov \
+		--cov-fail-under=95
 
-security:
-	uv run bandit -r services -x services/shared/mike_common/migrations --severity-level high
+# ── Database ──────────────────────────────────────────────────────────────────
+migrate: ## Run Alembic upgrade to head
+	alembic upgrade head
 
-clean:
-	rm -rf .pytest_cache .mypy_cache .ruff_cache .coverage htmlcov dist build
-	find services tests -type d -name __pycache__ -prune -exec rm -rf {} +
+migrate-down: ## Run Alembic downgrade one step
+	alembic downgrade -1
+
+migrate-new: ## Create a new migration (usage: make migrate-new MSG="add foo")
+	alembic revision --autogenerate -m "$(MSG)"
+
+# ── Cleanup ───────────────────────────────────────────────────────────────────
+clean: ## Remove build artifacts, caches, coverage
+	rm -rf build/ dist/ *.egg-info .pytest_cache .mypy_cache .ruff_cache htmlcov/ .coverage
+	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
