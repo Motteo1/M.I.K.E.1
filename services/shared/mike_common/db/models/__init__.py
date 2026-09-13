@@ -1,0 +1,89 @@
+"""ORM models for all 34 PostgreSQL tables (P2-T02).
+
+Grouping mirrors ARCHITECTURE.md section 2 subsections:
+- auth            2.1  user, auth_token
+- personalization 2.2  interest_keyword, user_location, weather_cache, notification_rule
+- comms           2.3  outbox_message, inbox_message
+- approval        2.4  approval_batch, approval_request
+- audit           2.5  audit_log
+- news_search     2.6  news_item, search_query, search_result
+- knowledge       2.7  knowledge_domain/item/relationship/entity
+- tools_builder   2.8  registered_tool, builder_job, tool_function
+- conversation    2.9  conversation, conversation_message
+- calendar        2.10 calendar_account, calendar_event
+- task            2.11 task
+- diagnostics     2.12 system_patch, diagnostic_run
+- analytics       2.13 usage_metric
+- docgen          2.14 document_template, generated_document
+- codereview      2.15 code_review
+- agent           2.16 agent_plan
+- trace           2.17 trace_log
+"""
+
+from mike_common.db.models.agent import AgentPlan
+from mike_common.db.models.analytics import UsageMetric
+from mike_common.db.models.approval import ApprovalBatch, ApprovalRequest
+from mike_common.db.models.audit import AuditLog
+from mike_common.db.models.auth import AuthToken, User
+from mike_common.db.models.calendar import CalendarAccount, CalendarEvent
+from mike_common.db.models.codereview import CodeReview
+from mike_common.db.models.comms import InboxMessage, OutboxMessage
+from mike_common.db.models.conversation import Conversation, ConversationMessage
+from mike_common.db.models.diagnostics import DiagnosticRun, SystemPatch
+from mike_common.db.models.docgen import DocumentTemplate, GeneratedDocument
+from mike_common.db.models.knowledge import (
+    KnowledgeDomain,
+    KnowledgeEntity,
+    KnowledgeItem,
+    KnowledgeRelationship,
+)
+from mike_common.db.models.news_search import NewsItem, SearchQuery, SearchResult
+from mike_common.db.models.personalization import (
+    InterestKeyword,
+    NotificationRule,
+    UserLocation,
+    WeatherCache,
+)
+from mike_common.db.models.task import Task
+from mike_common.db.models.tools_builder import BuilderJob, RegisteredTool, ToolFunction
+from mike_common.db.models.trace import TraceLog
+
+# Spec order for auditability: 17 groups, 34 tables
+ALL_MODEL_CLASSES: tuple[type, ...] = (
+    User,
+    AuthToken,                      # 2.1 (2)
+    InterestKeyword,
+    UserLocation,
+    WeatherCache,
+    NotificationRule,               # 2.2 (4)
+    OutboxMessage,
+    InboxMessage,                   # 2.3 (2)
+    ApprovalBatch,
+    ApprovalRequest,                # 2.4 (2)
+    AuditLog,                       # 2.5 (1)
+    NewsItem,
+    SearchQuery,
+    SearchResult,                   # 2.6 (3)
+    KnowledgeDomain,
+    KnowledgeItem,
+    KnowledgeRelationship,
+    KnowledgeEntity,                # 2.7 (4)
+    RegisteredTool,
+    BuilderJob,
+    ToolFunction,                   # 2.8 (3)
+    Conversation,
+    ConversationMessage,            # 2.9 (2)
+    CalendarAccount,
+    CalendarEvent,                  # 2.10 (2)
+    Task,                           # 2.11 (1)
+    SystemPatch,
+    DiagnosticRun,                  # 2.12 (2)
+    UsageMetric,                    # 2.13 (1)
+    DocumentTemplate,
+    GeneratedDocument,              # 2.14 (2)
+    CodeReview,                     # 2.15 (1)
+    AgentPlan,                      # 2.16 (1)
+    TraceLog,                       # 2.17 (1)
+)
+
+__all__ = ["ALL_MODEL_CLASSES"]

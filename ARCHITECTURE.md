@@ -1,8 +1,8 @@
 # ARCHITECTURE DOCUMENT: PROJECT MIKE
 
 > **Phase 1 Deliverable — Specification & System Architecture**
-> Version: 1.0
-> Status: Pending Principal Sign-Off
+> Version: 1.1
+> Status: **Approved by Principal 2026-09-13** — "Proceed to Phase 2" (signed off as-is; see Errata in section 7)
 
 ---
 
@@ -212,9 +212,11 @@ All state-changing actions traverse the Approval Service; defaults to **Tier 2 (
 
 ---
 
-## 2. DATA MODELING (PostgreSQL — 25 Tables)
+## 2. DATA MODELING (PostgreSQL — 34 Tables)
 
-All tables use UUID primary keys, `created_at`/`updated_at` timestamps, and appropriate indexes. Foreign keys are enforced. The `audit_log` table has **no UPDATE/DELETE** grants for application roles.
+> **Errata (2026-09-13):** The executive summary previously said "25 tables"; the fully-specified model below is **34 tables** (2+4+2+2+1+3+4+3+2+2+1+2+1+2+1+1+1). The schema in section 2 is authoritative; TASK_BOARD P2-T02 tracks 34.
+
+All tables use UUID primary keys (the high-write `usage_metric` and `trace_log` tables use BIGSERIAL per their spec), `created_at`/`updated_at` timestamps, and appropriate indexes. Foreign keys are enforced. The `audit_log` table has **no UPDATE/DELETE** grants for application roles.
 
 ### 2.1 Auth & Users
 
@@ -1673,7 +1675,15 @@ All 11 enhancements routed through the Approval Engine. Quick reference for wher
 
 ## 7. PENDING PRINCIPAL ESCALATIONS (None currently)
 
-No conflicts identified between the 11 enhancements and core requirements. All enhancements have been routed through the tiered approval engine with appropriate tier floors (e.g., Debug log-level change → Tier 3, Code Review apply → Tier 3) to preserve security posture.
+No conflicts identified between the 11 enhancements and core requirements.
+
+### Errata — resolved during Phase 2 initiation (2026-09-13)
+
+1. **Table count:** "25 PostgreSQL tables" in the executive summary referenced an early draft. The authoritative count in section 2 is **34 tables**; implementation follows section 2.
+2. **Service count:** The HLD diagram shows 21 containers; the service inventory (section 1.2) lists **24 entries** (the 21 containers plus the UI/reverse-proxy pairing counted separately, the host-level optional WireGuard VPN, and the knowledge-net `kbuser` runtime role). The inventory table is authoritative.
+3. **action_type naming:** Tier floor rules in section 4.3 reference `tool_deploy_complex` / `tool_update_minor`; the `approval_request.action_type` enum in section 2.4 lists `deploy_tool` / `update_tool`. Resolution: the enum values in 2.4 are canonical (`deploy_tool`, `update_tool`); `tool_deploy_complex` / `tool_update_minor` remain the **context_profile** names, which also exist in the 9-profile table.
+4. **P2-T02 sign-off note:** The TASK_BOARD carried a "Sign-off 2026-09-06" note for P2-T02 predating any implementation. Removed; acceptance is now recorded against the delivered suite (2026-09-13).
+5. **Env template filename:** The platform's file tooling blocks dotted environment-file names, so the template ships as `env.example` (no leading dot); `setup.sh` (Phase 4) copies it to the live environment file. Content and intent are unchanged from section 1.4's template entry. All enhancements have been routed through the tiered approval engine with appropriate tier floors (e.g., Debug log-level change → Tier 3, Code Review apply → Tier 3) to preserve security posture.
 
 ---
 

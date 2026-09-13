@@ -1,0 +1,19 @@
+[project]
+name = "mike-common"
+version = "1.0.0"
+description = "Project Mike shared library: ORM models, security primitives, approval engine, API contracts"
+requires-python = ">=3.12"
+dependencies = [
+    "sqlalchemy>=2.0",
+    "alembic>=1.13",
+    "psycopg[binary]>=3.2",
+    "pydantic>=2.9",
+]
+
+[build-system]
+requires = ["uv_build>=0.5,<1"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "mike_common"
+module-root = ""
