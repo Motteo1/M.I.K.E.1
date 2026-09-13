@@ -1,42 +1,63 @@
-# --- Python / uv ---
+# Python
 __pycache__/
 *.py[cod]
+*$py.class
 *.egg-info/
-.eggs/
-build/
 dist/
+build/
+*.egg
+.eggs/
+
+# Virtual environments
 .venv/
 venv/
-.uv-cache/
+env/
 
-# --- Tooling caches ---
+# Environment files (secrets never committed)
+.env
+.env.local
+.env.production
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Testing / coverage
 .pytest_cache/
-.mypy_cache/
-.ruff_cache/
 .coverage
 htmlcov/
 coverage.xml
 
-# --- Environment & secrets (compose secrets, .env real values) ---
-.env
-.env.*
-!.env.example
-docker/secrets/*
-!docker/secrets/README.md
-*.pem
-*.age
-*.bundle
+# mypy
+.mypy_cache/
 
-# --- Runtime data mounts (host-side volumes from ARCHITECTURE §1.4) ---
+# ruff
+.ruff_cache/
+
+# Alembic
+alembic/versions/*.pyc
+
+# Docker
+docker-compose.override.yml
+
+# Logs
+*.log
+
+# Data volumes (never committed)
 data/
 backups/
-builder-workspace/
 
-# --- Editors / OS ---
-.idea/
-.vscode/
-.DS_Store
+# Build artifacts
+*.tar.gz
+*.age
 
-# --- Frontend (Local UI, P2-T21) ---
+# Chroma
+chroma/
+
+# Node (UI)
 node_modules/
-frontend-dist/
+.local/
