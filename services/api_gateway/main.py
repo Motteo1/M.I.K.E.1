@@ -1,0 +1,50 @@
+"""API Gateway — FastAPI application factory.
+
+Usage:
+    from api_gateway.main import create_app
+    app = create_app(db_session_factory=..., jwt_manager=...)
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from fastapi import FastAPI
+
+from .dependencies import set_dependencies
+from .routers.approvals import router as approvals_router
+from .routers.auth import router as auth_router
+from .routers.chat import router as chat_router
+from .routers.health import router as health_router
+
+if TYPE_CHECKING:
+    from mike_common.security.jwt_manager import JWTManager
+
+
+def create_app(
+    db_session_factory: Any = None,
+    jwt_manager: JWTManager | None = None,
+) -> FastAPI:
+    """Create and configure the FastAPI application."""
+    app = FastAPI(
+        title="M.I.K.E. API Gateway",
+        description="Self-hosted, offline-capable personal AI assistant",
+        version="1.0.0",
+        docs_url="/docs",
+        redoc_url="/redoc",
+    )
+
+    # Store dependencies on app.state for router access
+    if db_session_factory is not None:
+        app.state.db_session_factory = db_session_factory
+    if jwt_manager is not None:
+        app.state.jwt_manager = jwt_manager
+        set_dependencies(jwt_manager, db_session_factory)
+
+    # Mount routers
+    app.include_router(health_router)
+    app.include_router(auth_router)
+    app.include_router(approvals_router)
+    app.include_router(chat_router)
+
+    return app
