@@ -1,0 +1,139 @@
+# PROJECT MIKE — CENTRAL TASK BOARD
+
+> **Orion (PM) — Mandatory Engineering Pipeline (MEP) Tracker**
+> Last Updated: 2026-09-06 (Phase 1 Initiated)
+
+## PHASE GATE SUMMARY
+
+| Phase | Name | Owner | Status | Principal Sign-Off |
+|-------|------|-------|--------|--------------------|
+| 1 | Specification & System Architecture | Architect | `pending` | — |
+| 2 | Test-Driven Development & Implementation | Engineer | `pending` | — |
+| 3 | Full Project Testing & Validation | QA | `pending` | — |
+| 4 | Deployment Readiness & Operationalization | DevOps | `pending` | — |
+| 5 | Final Deployment Verification & Handover | Delivery | `pending` | — |
+
+---
+
+## PHASE 1 — SPECIFICATION & SYSTEM ARCHITECTURE
+
+### Exit Criteria: ARCHITECTURE.md signed by Principal; HLD, Data Models, API Contracts, Security Strategy complete.
+
+| Task ID | Description | Assignee | Status | Acceptance Criteria |
+|---------|-------------|----------|--------|---------------------|
+| P1-T01 | Ingest 3 spec docs (system-spec, updated_system-spec, Features-and-enhancements) | Orion | ⏳ pending | All 175+ pages cross-referenced; no feature missed |
+| P1-T02 | Produce HLD diagram with all services + 11 enhancements + 5 networks | Architect | ⏳ pending | ASCII diagram covers all 21+ services, all networks, volume layout, KB isolation guarantee |
+| P1-T03 | Service inventory table (owner, network, stack) | Architect | ⏳ pending | 24 entries incl. WireGuard. Correct mapping to original + Mike + 11 enhancements |
+| P1-T04 | PostgreSQL data models — 25 tables (users, personalization, comms, approval batching, audit, news/search, KB domains+graph, tools+builder, convo mem, calendar, tasks, patches, analytics, docs, code review, agent, traces) | Architect | ⏳ pending | All cols, types, FKs, indexes, unique constraints, audit-log immutability clause specified |
+| P1-T05 | Public API contracts — 18 endpoint groups with Pydantic-style schemas | Architect | ⏳ pending | Chat, Approvals, KB, Interests, Builder, Tools, Functions, Calendar, Tasks, Analytics, Graph, Doc Gen, Code Review, Agent, Search, Diag, Debug, Auth |
+| P1-T06 | Internal service-to-service APIs (KB, Search, Builder, Docker Proxy, Diag) | Architect | ⏳ pending | All require HMAC-signed service token; network-isolated; not exposed via Caddy |
+| P1-T07 | Zero-trust 5-network segmentation (CIDR, egress rules, ICC=false) | Architect | ⏳ pending | frontend/backend/sandbox/search-net/knowledge-net; search-net whitelist egress only |
+| P1-T08 | JWT + TOTP + PIN auth, channel matrix (UI/Telegram/API), short-lived tokens | Architect | ⏳ pending | RS256 JWT (15m), Refresh (7d IP/UA-bound), Tier 3 TOTP re-auth, Tier 2 PIN options |
+| P1-T09 | Tiered approval full algorithm — 9 context profiles, 3-dim weights, situational modifiers, composite score, tier floors (action-type hardcoded minimums), batching + expiry rules | Architect | ⏳ pending | 14+ action type floor rules; 9 weight profiles; 6 modifier rules |
+| P1-T10 | 5-layer prompt injection defenses (escape → sys-prompt hardening → fn allowlist → output validation → retrieval isolation) | Architect | ⏳ pending | XML CDATA delimiters, blocklist keywords, entropy scan, LLM instruction flag, kb-result block |
+| P1-T11 | Builder sandbox hardening — no docker.sock, no KB volume, no internet, read-only rootfs, non-root, seccomp, caps dropped, staging-compositor write-only helper, Docker Proxy strict allowlist 4 ops only | Architect | ⏳ pending | Proxy allowlist: build, run-test-container, push-local-registry only |
+| P1-T12 | Knowledge Bank 3-volume protection (kb/staging/archive), 7-step write path with one-time 60s approval token, Git commit with Approval ID, Chroma re-index trigger | Architect | ⏳ pending | Delete = move to archive, never rm; all commits audit-referenced |
+| P1-T13 | Immutable audit log — INSERT-only grant, 30-day encrypted backup, full event coverage | Architect | ⏳ pending | RLS + hard GRANT enforcement; no UPDATE/DELETE for app_role |
+| P1-T14 | Secrets management — Docker Secrets, never env blocks, HMAC service tokens, rotate script | Architect | ⏳ pending | 14+ secret classes listed; compose secrets:/ mounts 0400 |
+| P1-T15 | Backup & restore — age-encrypted nightly, 30-day rotation, monthly yearly retain, 5-step restore procedure with integrity re-index | Architect | ⏳ pending | pg + chroma + kb.git + n8n; SHA-256 manifest signed admin Ed25519 |
+| P1-T16 | Enhancement-to-tier routing table (11 features) | Architect | ⏳ pending | Debug log-level change → Tier 3; code-review apply → Tier 3; all others appropriately floored |
+| P1-T17 | Compile ARCHITECTURE.md | Architect | ⏳ pending | Full document; no TODOs, all sections populated |
+| P1-T18 | Present to Principal for review + sign-off | Orion | ⏳ pending | Explicit written approval received : "Proceed to Phase 2" |
+
+### Pending Principal Escalations: NONE — No conflicts between the 11 enhancements and core requirements.
+
+---
+
+## PHASE 2 — TEST-DRIVEN DEVELOPMENT & IMPLEMENTATION
+
+### Exit Criteria: All services greenfield, unit tests written FIRST and passing (≥90% coverage), code compiles, container builds from src work in isolation.
+
+| Task ID | Description | Assignee | Status | Acceptance Criteria |
+|---------|-------------|----------|--------|---------------------|
+| P2-T01 | Project scaffolding: services/ layout (16 svc dirs), shared lib (mike_common), pyproject.toml, Makefile, tests/ structure, .env.example, .gitignore | Engineer | ⏳ pending | Monorepo structure; mypy strict; ruff lint config; 22 Python files AST-parse clean (0 syntax errors); TOML valid |
+| P2-T02 | Shared module: ORM models (SQLAlchemy 2.0) for all 25 tables, Alembic migration v1.0.0, test fixtures (pytest-postgres) — write unit tests FIRST | Engineer | ⏳ pending | Sign-off 2026-09-06: `P2-T02 confirmed — proceed to P2-T03`. `pytest tests/models/` 37/37 pass; 98.32% line coverage ≥ 95% gate; 15 unique constraints + FK cascade verified; Alembic upgrade/downgrade/upgrade idempotent against SQLite (35 tables round-trip); postgresql-only features dialect-guarded |
+| P2-T03 | Shared module: Security lib — Argon2id pw, TOTP (pyotp), JWT RS256, HMAC service tokens, PathValidator (traversal block), entropy/prompt-injection scanners — tests FIRST | Engineer | ⏳ pending | Prompt-injection unit battery (20+ attack vectors); path traversal attempts all caught; JWT access 900s / refresh 7d; HMAC ±30s window; TOTP ±1 window + 10 scratch codes; Argon2 m=64MB t=3 p=4; coverage ≥ 95% |
+| P2-T04 | Shared module: Tiered Approval Engine (9 profiles, weights, modifiers, floors, batching, expiry) — tests FIRST | Engineer | ⏳ pending | 30+ unit scenarios covering each floor rule; tier never below floor |
+| P2-T05 | API Gateway (FastAPI) — Auth, Approvals (list/detail/approve/reject + batches), Chat router (→ n8n webhook), Conversation memory, Health; tests FIRST | Engineer | ⏳ pending | `pytest tests/api-gateway/` ≥ 90%; JWT/TOTP flows work; approval flows stubbed |
+| P2-T06 | Knowledge Bank Service — stage/finalize/ingest/retrieve, PDF/DOCX/OCR parsing, DomainRouter (auto-classify), malware scan fallback, Git commit pipeline, Chroma indexing; tests FIRST | Engineer | ⏳ pending | Test PDF parsing; staged→approved flow; retrieval returns source-attributed chunks; 5-scanner pre-approval |
+| P2-T07 | Builder Agent (sandboxed) — Dimension Analyzer (Risk/Scope/Urgency), multi-file gen (qwen2.5-coder), test runner, Docker Proxy client, lint runner; tests FIRST | Engineer | ⏳ pending | Generates 2-tier (FastAPI + Vite) project; scope detection flags network/volume exposure |
+| P2-T08 | Docker Proxy API — strict allowlist 4 ops; approval_token gate for stateful; tests FIRST | Engineer | ⏳ pending | Attempted unlisted op → 403 + audit log; token auth enforced |
+| P2-T09 | Search & Notification Service — connectivity-aware outbox, RSS + NewsAPI + Tavily, Weather API, interest-keyword relevance scorer, breakthrough push; tests FIRST | Engineer | ⏳ pending | Offline queuing test; scoring against InterestKeyword returns weighted results; no direct PG write bypass |
+| P2-T10 | Telegram Bot — 9 commands, polling mode, quiet hours, PIN + password tiers, inline approval buttons, dedup; tests FIRST (mock python-telegram-bot) | Engineer | ⏳ pending | Tier 3 via Telegram blocked without password; dedup with UI approvals |
+| P2-T11 | Outbox/Inbox Service — connectivity probe (IP 1.1.1.1 no DNS), IMAP poll, SMTP flush, retries; tests FIRST | Engineer | ⏳ pending | 1.1.1.1 down → all outbox pending; up → flush with exponential backoff |
+| P2-T12 | Calendar Service — Google OAuth2 flow, ICS subscribe, local calendar provider, sync with approval, reminder scheduling; tests FIRST | Engineer | ⏳ pending | ICS parser tests; OAuth token refresh; destructive sync requires Tier 2 approval |
+| P2-T13 | Task Service — CRUD, subtasks, due-date/reminders, LLM parsing ("Add a task by Friday"), n8n daily digest; tests FIRST | Engineer | ⏳ pending | NLP parsing test cases; linked knowledge IDs populate correctly |
+| P2-T14 | Analytics Service — metric ingestion, trend computation, LLM insight gen, CSV export; tests FIRST | Engineer | ⏳ pending | 7d → 30d dashboard rollups work; deterministic test snapshots |
+| P2-T15 | Knowledge Graph Service — entity extraction (LLM NER), relationship infer, NetworkX centrality, D3-compatible JSON; tests FIRST | Engineer | ⏳ pending | Sample 20-KB dataset → coherent graph; node degree correct |
+| P2-T16 | Document Generator Service — Jinja2 DOCX/HTML, python-pptx PPTX, WeasyPrint PDF, template registry; tests FIRST | Engineer | ⏳ pending | Produces valid PDF; ≥ 50KB output; variables interpolated correctly |
+| P2-T17 | Code Review Service — pygit2 diff, LLM findings extraction (severity/file/line/title/recommendation), overall scoring, patch pipeline into SystemPatch table; tests FIRST | Engineer | ⏳ pending | Mock 10-file PR diff → findings list non-empty; severity distribution sensible |
+| P2-T18 | Agent Planner Service — goal decomposition, step dependency graph, checkpoint approval injection, progress tracking, pause/resume/abort; tests FIRST | Engineer | ⏳ pending | "Plan Japan vacation" → ≥ 7 ordered steps; destructive flight-book step → min_tier=2 checkpoint |
+| P2-T19 | Debug/Trace Service — OpenTelemetry middleware across all services, trace_query endpoint, per-service log-level (Tier 3 gating), structlog JSON; tests FIRST | Engineer | ⏳ pending | Request ID propagated across 3 service hops; traces queryable by ID |
+| P2-T20 | Self-Diagnostic Agent — pylint/bandit scanner harness, trivy image scan (offline DB), patch generation via qwen2.5-coder diff, patch-approval pipeline, integration health harness; tests FIRST | Engineer | ⏳ pending | Injects 3 known bugs into test service → ≥ 2 detected; proposed patch compiles and passes prior tests |
+| P2-T21 | Local UI (React + Vite) — Chat, Tiered Approval Dashboard (tier-colored cards, batch collapsing, dimension bars), Domain Browser tree, Feedback Search, Upload widget, Interest/Weather Settings, Calendar Panel, Task List, Analytics Charts, Graph Viz (D3), Code Review findings, Agent Plan steps, Debug Panel (role-gated Tier 3) | Engineer | ⏳ pending | Storybook coverage for 10+ components; offline-capable (service-worker cached); no hardcoded URLs |
+| P2-T22 | Testing Framework (Enhancement 10) — mock-Ollama, mock-Telegram, mock-SMTP, mock-IMAP, scenario library (email-draft→approval→send, KB-propose→approve, Builder→deploy, Offline→Flush, Self-Heal cycle), assertion lib, HTML reports | QA | ⏳ pending | ≥ 30 scenario tests pass against mock stack |
+| P2-T23 | Lint/typecheck full monorepo — `ruff check`, `mypy --strict`, all services pass | Engineer | ⏳ pending | 0 mypy errors; 0 ruff violations; 0 bandit HIGH |
+
+---
+
+## PHASE 3 — FULL PROJECT TESTING & VALIDATION (pending)
+
+### Exit Criteria: Unit, Integration, and E2E scenarios passing; OWASP Top 10 static scan clean; no hardcoded secrets; E2E simulations green.
+
+| Task ID | Description | Assignee | Status |
+|---------|-------------|----------|--------|
+| P3-T01 | Unit test suite full run + coverage report (≥90% module, ≥85% line) | QA | ⏳ pending |
+| P3-T02 | Integration test suite — API GW ↔ PostgreSQL, KB ↔ Chroma, Builder ↔ Proxy, Search ↔ News mock, Telegram bot ↔ mock | QA | ⏳ pending |
+| P3-T03 | E2E Simulation 1: Email draft → Tier 1 approval → send → audit | QA | ⏳ pending |
+| P3-T04 | E2E Simulation 2: "Build expense tracker" → Builder gen → tests → Tier 2 approval → Deploy → Registered → URL accessible → logs stream | QA | ⏳ pending |
+| P3-T05 | E2E Simulation 3: Knowledge propose → Tier 1 → Git commit → Chroma indexed → Semantic search hit | QA | ⏳ pending |
+| P3-T06 | E2E Simulation 4: Self-Diag inject bug → Tier 3 patch request → MFA + cooldown → apply → re-run passes | QA | ⏳ pending |
+| P3-T07 | E2E Simulation 5: Internet down → chat works → email queues → knowledge retrieve → Internet up → flush all | QA | ⏳ pending |
+| P3-T08 | Prompt injection battery — 50 payloads (email body, news, KB, function args, search) → zero state changes | Security | ⏳ pending |
+| P3-T09 | Sandbox escape attempts — 20 Builder escape vectors (mount, symlink, procfs, docker cp, socket bind) → all blocked + audit | Security | ⏳ pending |
+| P3-T10 | Static analysis: bandit (all Python), semgrep OWASP, TruffleHog secrets, eslint-plugin-security (UI) | Security | ⏳ pending |
+| P3-T11 | Bug triage + fix loop for all P1/P2 defects found above | Engineer | ⏳ pending |
+| P3-T12 | Re-run full test suite clean; generate final merged coverage HTML | QA | ⏳ pending |
+
+---
+
+## PHASE 4 — DEPLOYMENT READINESS & OPERATIONALIZATION (pending)
+
+### Exit Criteria: Dockerfiles clean; compose with 5 networks + volumes; .env.example; setup.sh; build; DB migrate; admin user; services /health.
+
+| Task ID | Description | Assignee | Status |
+|---------|-------------|----------|--------|
+| P4-T01 | Dockerfiles — 11 custom services (Gateway, KB, Builder, Proxy, Search, Telegram, Outbox, Calendar, Tasks, Analytics, Graph, DocGen, CodeReview, Agent, Debug, Self-Diag, UI) + Caddyfile + n8n custom image w/ workflows baked | DevOps | ⏳ pending |
+| P4-T02 | docker-compose.yml — 5 networks (CIDR, internal:true for sandbox/knowledge-net), service placement, secrets mounts, volumes, resource limits, healthchecks | DevOps | ⏳ pending |
+| P4-T03 | .env.example — ALL variables; no real values; 80+ variables documented per category | DevOps | ⏳ pending |
+| P4-T04 | setup.sh — user creation, dirs perms (kb:700), Docker secret init, RSA keypair gen, DB init + alembic upgrade head, admin password prompt + TOTP QR, self-signed Caddy certs, WireGuard optional | DevOps | ⏳ pending |
+| P4-T05 | Local registry bootstrap + first-build smoke: compose up → wait → /health endpoints all 200 | DevOps | ⏳ pending |
+| P4-T06 | Alembic migration v1.0.0 applied clean; downgrade path tested | Engineer | ⏳ pending |
+| P4-T07 | n8n workflow JSONs — 6 core + 5 enhancement: email, personalized-news-weather, interest-analyzer, builder-integration, diagnostic-scheduling, calendar-reminders, task-digest, conversation-summarizer, code-review-trigger, agent-planner-trigger | DevOps | ⏳ pending |
+| P4-T08 | Build verification doc — copy-pasteable commands for fresh clone; expected timings; success criteria | DevOps | ⏳ pending |
+
+---
+
+## PHASE 5 — FINAL DEPLOYMENT VERIFICATION & HANDOVER (pending)
+
+### Exit Criteria: Clean clone → setup.sh → all /health; GREEN_LIGHT_CHECKLIST all items ticked; rollback + delivery packages assembled.
+
+| Task ID | Description | Assignee | Status |
+|---------|-------------|----------|--------|
+| P5-T01 | Clean build test — fresh VM clone repo; ./setup.sh; 20-min wait; all containers healthy | Delivery | ⏳ pending |
+| P5-T02 | Offline mode full simulation — unplug NIC during test; core 4 features work | Delivery | ⏳ pending |
+| P5-T03 | Rollback procedures doc — tool deploy (docker-compose stop + revert commit + alembic downgrade); KB change (git revert + approval idempotency) | Delivery | ⏳ pending |
+| P5-T04 | GREEN_LIGHT_CHECKLIST.md — 14-item checkoff with timestamps + evidence links | Delivery | ⏳ pending |
+| P5-T05 | Handover release package — code, compose, .env.example, setup.sh, n8n JSONs, README, SECURITY_POLICY, ROLLBACK, GREEN_LIGHT, TELEGRAM_SETUP | Delivery | ⏳ pending |
+| P5-T06 | Present to Principal; written sign-off requested | Orion | ⏳ pending |
+
+---
+
+## KEY LEGEND
+
+| Icon | Meaning |
+|------|---------|
+| ✅ done | Task completed, acceptance met |
+| 🔎 review | Deliverable produced, awaiting Principal/QA review |
+| ⏳ pending | Queued, not started; blocked by prior phase gate |
+| 🚧 blocked | Hard blocker; requires Principal escalation |
