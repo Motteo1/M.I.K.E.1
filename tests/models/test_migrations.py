@@ -1,0 +1,75 @@
+"""P2-T02: Alembic upgrade/downgrade/upgrade idempotency round-trip.
+
+Runs the real migration chain (not create_all) so autogenerate drift is caught
+immediately. Uses a temp SQLite file via ALEMBIC DATABASE_URL override.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import create_engine, inspect, text
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+ALEMBIC_INI = REPO_ROOT / "alembic.ini"
+
+
+def _alembic_cfg(db_path: Path) -> Config:
+    cfg = Config(str(ALEMBIC_INI))
+    cfg.set_main_option("script_location", str(REPO_ROOT / "alembic"))
+    url = f"sqlite:///{db_path}"
+    os.environ["ALEMBIC_DATABASE_URL"] = url
+    return cfg
+
+
+@pytest.fixture()
+def migration_db(tmp_path: Path) -> Path:
+    return tmp_path / "mike-migration.db"
+
+
+def _table_names(db_path: Path) -> set[str]:
+    engine = create_engine(f"sqlite:///{db_path}")
+    try:
+        insp = inspect(engine)
+        return {t for t in insp.get_table_names() if not t.startswith("alembic")}
+    finally:
+        engine.dispose()
+
+
+def test_upgrade_downgrade_upgrade_idempotent(migration_db: Path) -> None:
+    cfg = _alembic_cfg(migration_db)
+
+    command.upgrade(cfg, "head")
+    tables_first = _table_names(migration_db)
+    assert len(tables_first) >= 34, f"expected >=34 tables, got {len(tables_first)}"
+
+    command.downgrade(cfg, "base")
+    tables_down = _table_names(migration_db)
+    assert not tables_down, f"tables remained after downgrade: {tables_down}"
+
+    command.upgrade(cfg, "head")
+    tables_second = _table_names(migration_db)
+    assert tables_second == tables_first, "second upgrade diverged from first"
+
+
+def test_migration_head_matches_single_revision(migration_db: Path) -> None:
+    """Exactly one head revision in the migration chain (v1.0.0)."""
+    script_dir = REPO_ROOT / "alembic" / "versions"
+    revisions = list(script_dir.glob("*.py"))
+    assert len(revisions) == 1, f"expected single migration file, got {revisions}"
+
+
+def test_stamped_version_recorded(migration_db: Path) -> None:
+    cfg = _alembic_cfg(migration_db)
+    command.upgrade(cfg, "head")
+    engine = create_engine(f"sqlite:///{migration_db}")
+    try:
+        with engine.connect() as conn:
+            ver = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
+    finally:
+        engine.dispose()
+    assert ver is not None and len(ver) == 12  # default alembic revision length

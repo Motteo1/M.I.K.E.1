@@ -1,0 +1,1 @@
+Generic single-database configuration for the mike monorepo. Real config: alembic.ini at repo root.

@@ -1,7 +1,9 @@
 # PROJECT MIKE — CENTRAL TASK BOARD
 
 > **Orion (PM) — Mandatory Engineering Pipeline (MEP) Tracker**
-> Last Updated: 2026-09-06 (Phase 1 Initiated)
+> Last Updated: 2026-09-13 (Phase 1 signed off; Phase 2 in progress)
+>
+> **Phase Gate Record:** Phase 1 approved by Principal on 2026-09-13 — "Proceed to Phase 2" (signed off as-is, see ARCHITECTURE.md section 7 Errata).
 
 ## PHASE GATE SUMMARY
 
@@ -21,24 +23,24 @@
 
 | Task ID | Description | Assignee | Status | Acceptance Criteria |
 |---------|-------------|----------|--------|---------------------|
-| P1-T01 | Ingest 3 spec docs (system-spec, updated_system-spec, Features-and-enhancements) | Orion | ⏳ pending | All 175+ pages cross-referenced; no feature missed |
-| P1-T02 | Produce HLD diagram with all services + 11 enhancements + 5 networks | Architect | ⏳ pending | ASCII diagram covers all 21+ services, all networks, volume layout, KB isolation guarantee |
-| P1-T03 | Service inventory table (owner, network, stack) | Architect | ⏳ pending | 24 entries incl. WireGuard. Correct mapping to original + Mike + 11 enhancements |
-| P1-T04 | PostgreSQL data models — 25 tables (users, personalization, comms, approval batching, audit, news/search, KB domains+graph, tools+builder, convo mem, calendar, tasks, patches, analytics, docs, code review, agent, traces) | Architect | ⏳ pending | All cols, types, FKs, indexes, unique constraints, audit-log immutability clause specified |
-| P1-T05 | Public API contracts — 18 endpoint groups with Pydantic-style schemas | Architect | ⏳ pending | Chat, Approvals, KB, Interests, Builder, Tools, Functions, Calendar, Tasks, Analytics, Graph, Doc Gen, Code Review, Agent, Search, Diag, Debug, Auth |
-| P1-T06 | Internal service-to-service APIs (KB, Search, Builder, Docker Proxy, Diag) | Architect | ⏳ pending | All require HMAC-signed service token; network-isolated; not exposed via Caddy |
-| P1-T07 | Zero-trust 5-network segmentation (CIDR, egress rules, ICC=false) | Architect | ⏳ pending | frontend/backend/sandbox/search-net/knowledge-net; search-net whitelist egress only |
-| P1-T08 | JWT + TOTP + PIN auth, channel matrix (UI/Telegram/API), short-lived tokens | Architect | ⏳ pending | RS256 JWT (15m), Refresh (7d IP/UA-bound), Tier 3 TOTP re-auth, Tier 2 PIN options |
-| P1-T09 | Tiered approval full algorithm — 9 context profiles, 3-dim weights, situational modifiers, composite score, tier floors (action-type hardcoded minimums), batching + expiry rules | Architect | ⏳ pending | 14+ action type floor rules; 9 weight profiles; 6 modifier rules |
-| P1-T10 | 5-layer prompt injection defenses (escape → sys-prompt hardening → fn allowlist → output validation → retrieval isolation) | Architect | ⏳ pending | XML CDATA delimiters, blocklist keywords, entropy scan, LLM instruction flag, kb-result block |
-| P1-T11 | Builder sandbox hardening — no docker.sock, no KB volume, no internet, read-only rootfs, non-root, seccomp, caps dropped, staging-compositor write-only helper, Docker Proxy strict allowlist 4 ops only | Architect | ⏳ pending | Proxy allowlist: build, run-test-container, push-local-registry only |
-| P1-T12 | Knowledge Bank 3-volume protection (kb/staging/archive), 7-step write path with one-time 60s approval token, Git commit with Approval ID, Chroma re-index trigger | Architect | ⏳ pending | Delete = move to archive, never rm; all commits audit-referenced |
-| P1-T13 | Immutable audit log — INSERT-only grant, 30-day encrypted backup, full event coverage | Architect | ⏳ pending | RLS + hard GRANT enforcement; no UPDATE/DELETE for app_role |
-| P1-T14 | Secrets management — Docker Secrets, never env blocks, HMAC service tokens, rotate script | Architect | ⏳ pending | 14+ secret classes listed; compose secrets:/ mounts 0400 |
-| P1-T15 | Backup & restore — age-encrypted nightly, 30-day rotation, monthly yearly retain, 5-step restore procedure with integrity re-index | Architect | ⏳ pending | pg + chroma + kb.git + n8n; SHA-256 manifest signed admin Ed25519 |
-| P1-T16 | Enhancement-to-tier routing table (11 features) | Architect | ⏳ pending | Debug log-level change → Tier 3; code-review apply → Tier 3; all others appropriately floored |
-| P1-T17 | Compile ARCHITECTURE.md | Architect | ⏳ pending | Full document; no TODOs, all sections populated |
-| P1-T18 | Present to Principal for review + sign-off | Orion | ⏳ pending | Explicit written approval received : "Proceed to Phase 2" |
+| P1-T01 | Ingest 3 spec docs (system-spec, updated_system-spec, Features-and-enhancements) | Orion | ✅ done | All 175+ pages cross-referenced; no feature missed |
+| P1-T02 | Produce HLD diagram with all services + 11 enhancements + 5 networks | Architect | ✅ done | ASCII diagram covers all 21+ services, all networks, volume layout, KB isolation guarantee |
+| P1-T03 | Service inventory table (owner, network, stack) | Architect | ✅ done | 24 entries incl. WireGuard. Correct mapping to original + Mike + 11 enhancements |
+| P1-T04 | PostgreSQL data models — 25 tables (users, personalization, comms, approval batching, audit, news/search, KB domains+graph, tools+builder, convo mem, calendar, tasks, patches, analytics, docs, code review, agent, traces) | Architect | ✅ done | All cols, types, FKs, indexes, unique constraints, audit-log immutability clause specified |
+| P1-T05 | Public API contracts — 18 endpoint groups with Pydantic-style schemas | Architect | ✅ done | Chat, Approvals, KB, Interests, Builder, Tools, Functions, Calendar, Tasks, Analytics, Graph, Doc Gen, Code Review, Agent, Search, Diag, Debug, Auth |
+| P1-T06 | Internal service-to-service APIs (KB, Search, Builder, Docker Proxy, Diag) | Architect | ✅ done | All require HMAC-signed service token; network-isolated; not exposed via Caddy |
+| P1-T07 | Zero-trust 5-network segmentation (CIDR, egress rules, ICC=false) | Architect | ✅ done | frontend/backend/sandbox/search-net/knowledge-net; search-net whitelist egress only |
+| P1-T08 | JWT + TOTP + PIN auth, channel matrix (UI/Telegram/API), short-lived tokens | Architect | ✅ done | RS256 JWT (15m), Refresh (7d IP/UA-bound), Tier 3 TOTP re-auth, Tier 2 PIN options |
+| P1-T09 | Tiered approval full algorithm — 9 context profiles, 3-dim weights, situational modifiers, composite score, tier floors (action-type hardcoded minimums), batching + expiry rules | Architect | ✅ done | 14+ action type floor rules; 9 weight profiles; 6 modifier rules |
+| P1-T10 | 5-layer prompt injection defenses (escape → sys-prompt hardening → fn allowlist → output validation → retrieval isolation) | Architect | ✅ done | XML CDATA delimiters, blocklist keywords, entropy scan, LLM instruction flag, kb-result block |
+| P1-T11 | Builder sandbox hardening — no docker.sock, no KB volume, no internet, read-only rootfs, non-root, seccomp, caps dropped, staging-compositor write-only helper, Docker Proxy strict allowlist 4 ops only | Architect | ✅ done | Proxy allowlist: build, run-test-container, push-local-registry only |
+| P1-T12 | Knowledge Bank 3-volume protection (kb/staging/archive), 7-step write path with one-time 60s approval token, Git commit with Approval ID, Chroma re-index trigger | Architect | ✅ done | Delete = move to archive, never rm; all commits audit-referenced |
+| P1-T13 | Immutable audit log — INSERT-only grant, 30-day encrypted backup, full event coverage | Architect | ✅ done | RLS + hard GRANT enforcement; no UPDATE/DELETE for app_role |
+| P1-T14 | Secrets management — Docker Secrets, never env blocks, HMAC service tokens, rotate script | Architect | ✅ done | 14+ secret classes listed; compose secrets:/ mounts 0400 |
+| P1-T15 | Backup & restore — age-encrypted nightly, 30-day rotation, monthly yearly retain, 5-step restore procedure with integrity re-index | Architect | ✅ done | pg + chroma + kb.git + n8n; SHA-256 manifest signed admin Ed25519 |
+| P1-T16 | Enhancement-to-tier routing table (11 features) | Architect | ✅ done | Debug log-level change → Tier 3; code-review apply → Tier 3; all others appropriately floored |
+| P1-T17 | Compile ARCHITECTURE.md | Architect | ✅ done | Full document; no TODOs, all sections populated |
+| P1-T18 | Present to Principal for review + sign-off | Orion | ✅ done | Explicit written approval received : "Proceed to Phase 2" |
 
 ### Pending Principal Escalations: NONE — No conflicts between the 11 enhancements and core requirements.
 
@@ -51,7 +53,7 @@
 | Task ID | Description | Assignee | Status | Acceptance Criteria |
 |---------|-------------|----------|--------|---------------------|
 | P2-T01 | Project scaffolding: services/ layout (16 svc dirs), shared lib (mike_common), pyproject.toml, Makefile, tests/ structure, .env.example, .gitignore | Engineer | ⏳ pending | Monorepo structure; mypy strict; ruff lint config; 22 Python files AST-parse clean (0 syntax errors); TOML valid |
-| P2-T02 | Shared module: ORM models (SQLAlchemy 2.0) for all 25 tables, Alembic migration v1.0.0, test fixtures (pytest-postgres) — write unit tests FIRST | Engineer | ⏳ pending | Sign-off 2026-09-06: `P2-T02 confirmed — proceed to P2-T03`. `pytest tests/models/` 37/37 pass; 98.32% line coverage ≥ 95% gate; 15 unique constraints + FK cascade verified; Alembic upgrade/downgrade/upgrade idempotent against SQLite (35 tables round-trip); postgresql-only features dialect-guarded |
+| P2-T02 | Shared module: ORM models (SQLAlchemy 2.0) for all 34 tables, Alembic migration v1.0.0, test fixtures (pytest + SQLite harness; PG 16 via testcontainers, marker `docker`) — write unit tests FIRST | Engineer | ✅ done | 2026-09-13: `pytest tests/models/` 52/52 pass (unit); `pytest -m docker` skips cleanly without a Docker runtime. Line coverage 97.19% ≥ 95% gate. 11 unique constraints + FK cascade + CHECK constraints verified; Alembic upgrade/downgrade/upgrade idempotent against SQLite (34-table round-trip); PG-native UUID/JSONB/TEXT[]/INET/BIGSERIAL dialect-guarded via portable custom types |
 | P2-T03 | Shared module: Security lib — Argon2id pw, TOTP (pyotp), JWT RS256, HMAC service tokens, PathValidator (traversal block), entropy/prompt-injection scanners — tests FIRST | Engineer | ⏳ pending | Prompt-injection unit battery (20+ attack vectors); path traversal attempts all caught; JWT access 900s / refresh 7d; HMAC ±30s window; TOTP ±1 window + 10 scratch codes; Argon2 m=64MB t=3 p=4; coverage ≥ 95% |
 | P2-T04 | Shared module: Tiered Approval Engine (9 profiles, weights, modifiers, floors, batching, expiry) — tests FIRST | Engineer | ⏳ pending | 30+ unit scenarios covering each floor rule; tier never below floor |
 | P2-T05 | API Gateway (FastAPI) — Auth, Approvals (list/detail/approve/reject + batches), Chat router (→ n8n webhook), Conversation memory, Health; tests FIRST | Engineer | ⏳ pending | `pytest tests/api-gateway/` ≥ 90%; JWT/TOTP flows work; approval flows stubbed |

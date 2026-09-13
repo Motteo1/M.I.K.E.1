@@ -1,0 +1,42 @@
+# --- Python / uv ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.uv-cache/
+
+# --- Tooling caches ---
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+coverage.xml
+
+# --- Environment & secrets (compose secrets, .env real values) ---
+.env
+.env.*
+!.env.example
+docker/secrets/*
+!docker/secrets/README.md
+*.pem
+*.age
+*.bundle
+
+# --- Runtime data mounts (host-side volumes from ARCHITECTURE §1.4) ---
+data/
+backups/
+builder-workspace/
+
+# --- Editors / OS ---
+.idea/
+.vscode/
+.DS_Store
+
+# --- Frontend (Local UI, P2-T21) ---
+node_modules/
+frontend-dist/
