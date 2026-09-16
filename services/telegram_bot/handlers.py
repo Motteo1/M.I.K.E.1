@@ -1,0 +1,333 @@
+"""Telegram command handlers (9 commands, §4.2 auth matrix).
+
+The service speaks to python-telegram-bot through the ``Messenger``
+protocol; the approval bridge functions are injected so the bot never
+reaches into the database directly.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import TYPE_CHECKING, Any, Protocol
+
+from services.telegram_bot.dedup import decision_key
+from services.telegram_bot.quiet_hours import parse_hhmm
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from services.telegram_bot.security import TelegramPinManager
+
+# ── boundaries ───────────────────────────────────────────────────────────
+
+
+class Messenger(Protocol):
+    async def send_message(
+        self,
+        chat_id: int,
+        text: str,
+        keyboard: list[list[str]] | None = None,
+    ) -> None: ...
+
+
+class CommandError(Exception):
+    """Raised when a command fails validation or authorization."""
+
+
+class UpdateLike(Protocol):
+    @property
+    def effective_chat_id(self) -> int: ...
+
+
+# ── inline keyboard ──────────────────────────────────────────────────────
+
+
+def build_inline_keyboard(request_id: str, tier: int = 1) -> list[list[str]]:
+    """§4.2: Tier 1 = /approve + inline btn (single tap)."""
+    _ = tier
+    return [[f"✅ Approve {request_id}", f"❌ Reject {request_id}"]]
+
+
+# ── handlers ─────────────────────────────────────────────────────────────
+
+
+class TelegramHandlers:
+    COMMANDS = (
+        "start",
+        "help",
+        "status",
+        "approvals",
+        "approve",
+        "reject",
+        "quiet",
+        "pin",
+        "unlink",
+    )
+
+    def __init__(
+        self,
+        *,
+        messenger: Messenger,
+        authorizer: TelegramPinManager,
+        status_fn: Callable[[], dict[str, int]] | None = None,
+        list_pending_fn: Callable[[], list[dict[str, Any]]] | None = None,
+        approve_fn: Callable[[str, int, int], dict[str, Any]] | None = None,
+        reject_fn: Callable[[str, int, str], dict[str, Any]] | None = None,
+        set_pin_fn: Callable[[int, str], None] | None = None,
+        quiet_fn: Callable[[int, str | None, str | None], None] | None = None,
+        unlink_fn: Callable[[int], None] | None = None,
+    ) -> None:
+        self.messenger = messenger
+        self.authorizer = authorizer
+        self.status_fn = status_fn
+        self.list_pending_fn = list_pending_fn
+        self.approve_fn = approve_fn
+        self.reject_fn = reject_fn
+        self.set_pin_fn = set_pin_fn
+        self.quiet_fn = quiet_fn
+        self.unlink_fn = unlink_fn
+        self.linked_chat_ids: set[int] = set()
+        # bookkeeping for tests / diagnostics
+        self.set_pin_fn_calls: list[tuple[int, str]] = []
+        self.quiet_calls: list[tuple[int, str | None, str | None]] = []
+        self.unlink_calls: list[int] = []
+
+    # ── dispatch ─────────────────────────────────────────────────────
+
+    def get_dispatcher(self) -> dict[str, Callable[..., Any]]:
+        return {
+            "start": self.cmd_start,
+            "help": self.cmd_help,
+            "status": self.cmd_status,
+            "approvals": self.cmd_approvals,
+            "approve": self.cmd_approve,
+            "reject": self.cmd_reject,
+            "quiet": self.cmd_quiet,
+            "pin": self.cmd_pin,
+            "unlink": self.cmd_unlink,
+        }
+
+    async def _send(self, chat_id: int, text: str) -> None:
+        await self.messenger.send_message(chat_id, text)
+
+    # ── 1. /start ────────────────────────────────────────────────────
+
+    async def cmd_start(self, update: UpdateLike, _context: Any) -> None:
+        chat_id = update.effective_chat_id
+        if chat_id in self.linked_chat_ids:
+            await self._send(
+                chat_id,
+                "This Telegram account is linked to your M.I.K.E. user. "
+                "Use /help to see available commands.",
+            )
+        else:
+            await self._send(
+                chat_id,
+                "Welcome to M.I.K.E. — your Telegram account is not linked "
+                "yet. Link it from the UI settings page.",
+            )
+
+    # ── 2. /help ─────────────────────────────────────────────────────
+
+    async def cmd_help(self, update: UpdateLike, _context: Any) -> None:
+        chat_id = update.effective_chat_id
+        await self._send(
+            chat_id,
+            "Available commands:\n"
+            "/start — link status\n"
+            "/help — this message\n"
+            "/status — system summary\n"
+            "/approvals — list pending approvals\n"
+            "/approve <id> — approve a request\n"
+            "/reject <id> [reason] — reject a request\n"
+            "/quiet <HH:MM> <HH:MM> | off — quiet hours\n"
+            "/pin <4 digits> — set Telegram PIN (Tier 2)\n"
+            "/unlink — unbind this account",
+        )
+
+    # ── 3. /status ───────────────────────────────────────────────────
+
+    async def cmd_status(self, update: UpdateLike, _context: Any) -> None:
+        chat_id = update.effective_chat_id
+        if self.status_fn is None:
+            await self._send(chat_id, "Status data source unavailable.")
+            return
+        data = self.status_fn()
+        lines = [f"{key}: {value}" for key, value in data.items()]
+        await self._send(chat_id, "System status\n" + "\n".join(lines))
+
+    # ── 4. /approvals ────────────────────────────────────────────────
+
+    async def cmd_approvals(self, update: UpdateLike, _context: Any) -> None:
+        chat_id = update.effective_chat_id
+        if self.list_pending_fn is None:
+            await self._send(chat_id, "Approvals data source unavailable.")
+            return
+        pending = self.list_pending_fn()
+        if not pending:
+            await self._send(chat_id, "No pending approvals.")
+            return
+        lines = [
+            f"[{item['id']}] Tier {item['tier']}: {item['summary']}"
+            for item in pending
+        ]
+        first_id = str(pending[0]["id"])
+        await self.messenger.send_message(
+            chat_id,
+            f"Pending approvals ({len(pending)}):\n" + "\n".join(lines),
+            keyboard=build_inline_keyboard(first_id),
+        )
+
+    # ── 5. /approve ──────────────────────────────────────────────────
+
+    async def cmd_approve(self, update: UpdateLike, context: Any) -> None:
+        chat_id = update.effective_chat_id
+        if not context.args:
+            await self._send(chat_id, "Usage: /approve <request-id>")
+            return
+        request_id = context.args[0]
+        await self._decide(chat_id, request_id, "approve")
+
+    # ── 6. /reject ───────────────────────────────────────────────────
+
+    async def cmd_reject(self, update: UpdateLike, context: Any) -> None:
+        chat_id = update.effective_chat_id
+        if not context.args:
+            await self._send(chat_id, "Usage: /reject <request-id> [reason]")
+            return
+        request_id = context.args[0]
+        reason = " ".join(context.args[1:])
+        if self.reject_fn is None:
+            await self._send(chat_id, "Approvals bridge unavailable.")
+            return
+        try:
+            self.reject_fn(request_id, chat_id, reason)
+        except KeyError:
+            await self._send(chat_id, f"Request {request_id} not found.")
+            return
+        await self._send(
+            chat_id, f"Request {request_id} rejected."
+            + (f" Reason: {reason}" if reason else "")
+        )
+
+    # ── 7. /quiet ────────────────────────────────────────────────────
+
+    async def cmd_quiet(self, update: UpdateLike, context: Any) -> None:
+        chat_id = update.effective_chat_id
+        args = list(context.args)
+        if args and args[0].lower() == "off":
+            if self.quiet_fn is not None:
+                self.quiet_fn(chat_id, None, None)
+            self.quiet_calls.append((chat_id, None, None))
+            await self._send(chat_id, "Quiet hours disabled.")
+            return
+        if len(args) != 2:
+            await self._send(
+                chat_id, "Usage: /quiet <HH:MM> <HH:MM> (or /quiet off)"
+            )
+            return
+        try:
+            parse_hhmm(args[0])
+            parse_hhmm(args[1])
+        except ValueError:
+            await self._send(
+                chat_id, "Invalid time format — use HH:MM (24h), e.g. 23:00."
+            )
+            return
+        if self.quiet_fn is not None:
+            self.quiet_fn(chat_id, args[0], args[1])
+        self.quiet_calls.append((chat_id, args[0], args[1]))
+        await self._send(
+            chat_id, f"Quiet hours set: {args[0]} → {args[1]}."
+        )
+
+    # ── 8. /pin ──────────────────────────────────────────────────────
+
+    async def cmd_pin(self, update: UpdateLike, context: Any) -> None:
+        chat_id = update.effective_chat_id
+        if not context.args:
+            await self._send(chat_id, "Usage: /pin <4 digits>")
+            return
+        pin = context.args[0]
+        if not re.fullmatch(r"\d{4}", pin):
+            await self._send(chat_id, "PIN must be exactly 4 digits.")
+            return
+        if self.set_pin_fn is None:
+            await self._send(chat_id, "PIN storage unavailable.")
+            return
+        self.authorizer.set_pin(chat_id=chat_id, pin=pin)
+        self.set_pin_fn(chat_id, pin)
+        self.set_pin_fn_calls.append((chat_id, pin))
+        await self._send(chat_id, "Telegram PIN set — required for Tier 2 approvals.")
+
+    # ── 9. /unlink ───────────────────────────────────────────────────
+
+    async def cmd_unlink(self, update: UpdateLike, _context: Any) -> None:
+        chat_id = update.effective_chat_id
+        self.linked_chat_ids.discard(chat_id)
+        self.unlink_calls.append(chat_id)
+        if self.unlink_fn is not None:
+            self.unlink_fn(chat_id)
+        await self._send(
+            chat_id, "This Telegram account has been unlinked from M.I.K.E."
+        )
+
+    # ── inline callbacks ─────────────────────────────────────────────
+
+    async def on_callback(self, update: UpdateLike, _context: Any) -> None:
+        """Handle inline-button taps (`approve:<id>` / `reject:<id>`)."""
+        chat_id = update.effective_chat_id
+        data = getattr(getattr(update, "callback_query", None), "data", "")
+        if ":" not in data:
+            await self._send(chat_id, "Unknown button.")
+            return
+        action, request_id = data.split(":", 1)
+        if action not in {"approve", "reject"}:
+            await self._send(chat_id, "Unknown button.")
+            return
+        try:
+            await self._decide(chat_id, request_id, action)
+        except CommandError as exc:
+            await self._send(chat_id, str(exc))
+
+    # ── shared decision path with dedup ──────────────────────────────
+
+    async def _decide(
+        self, chat_id: int, request_id: str, action: str
+    ) -> None:
+        dedup: Any = getattr(self, "dedup", None)
+        if dedup is not None and dedup.seen(decision_key(request_id, "telegram")):
+            await self._send(chat_id, f"Request {request_id} already decided.")
+            return
+        if action == "approve":
+            if self.approve_fn is None:
+                await self._send(chat_id, "Approvals bridge unavailable.")
+                return
+            try:
+                result = self.approve_fn(request_id, chat_id, 1)
+            except CommandError:
+                raise
+            except KeyError:
+                await self._send(chat_id, f"Request {request_id} not found.")
+                return
+            _ = result
+            await self._send(chat_id, f"Request {request_id} approved.")
+            return
+        # reject path
+        if self.reject_fn is None:
+            await self._send(chat_id, "Approvals bridge unavailable.")
+            return
+        try:
+            self.reject_fn(request_id, chat_id, "")
+        except KeyError:
+            await self._send(chat_id, f"Request {request_id} not found.")
+            return
+        await self._send(chat_id, f"Request {request_id} rejected.")
+
+
+__all__ = [
+    "CommandError",
+    "Messenger",
+    "TelegramHandlers",
+    "build_inline_keyboard",
+]
