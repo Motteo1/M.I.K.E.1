@@ -96,7 +96,7 @@ select = [
 ignore = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["mike_common"]
+known-first-party = ["mike_common", "services.knowledge_bank", "tests.knowledge_bank"]
 
 [tool.mypy]
 python_version = "3.12"
