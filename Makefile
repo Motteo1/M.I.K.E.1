@@ -28,7 +28,7 @@ test-docker: ## Run all tests including Docker-dependent ones
 
 test-coverage: ## Run tests with coverage report
 	python -m pytest tests/ -v -m "not docker" \
-		--cov=services/mike_common \
+		--cov=services/shared/mike_common \
 		--cov-report=term-missing \
 		--cov-report=html:htmlcov \
 		--cov-fail-under=95
