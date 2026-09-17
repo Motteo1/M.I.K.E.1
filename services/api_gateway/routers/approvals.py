@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
@@ -53,6 +53,26 @@ class ApproveRequest(BaseModel):
     totp_code: str | None = None
     ui_pin: str | None = None
     password: str | None = None
+
+
+class ApprovalOption(BaseModel):
+    """§3.2: which channels/methods can act on this approval (UI affordance)."""
+
+    action: Literal["approve", "reject"]
+    label: str
+    requires_totp: bool
+    requires_pin: bool
+    requires_password: bool
+    channel_requirements: list[str]  # ui / telegram / offline
+
+
+class BatchApproveRequest(BaseModel):
+    """§3.2 batch endpoint body (approve-all / reject-all)."""
+
+    batch_id: uuid.UUID
+    approve_all: bool = True
+    comment: str | None = None
+    totp_code: str | None = None  # if any in batch Tier 3
 
 
 # ── Helpers ─────────────────────────────────────────────────────────────────

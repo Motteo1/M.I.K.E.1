@@ -17,21 +17,27 @@ from services.search_notification.outbox import (
     OutboxQueue,
     Transport,
 )
+from services.search_notification.schemas import (
+    NewsFeedParams,
+    SearchQueryRequest,
+    SearchResultResponse,
+)
 from services.search_notification.scorer import (
-    InterestKeyword,
-    RelevanceScorer,
-    ScoreResult,
+    InterestScorer,
+    ScoringWeights,
 )
 
 __all__ = [
     "FetchError",
-    "InterestKeyword",
+    "InterestScorer",
     "NewsAPIClient",
+    "NewsFeedParams",
     "OutboxMessage",
     "OutboxQueue",
     "RSSFetcher",
-    "RelevanceScorer",
-    "ScoreResult",
+    "ScoringWeights",
+    "SearchQueryRequest",
+    "SearchResultResponse",
     "TavilyClient",
     "Transport",
     "WeatherClient",

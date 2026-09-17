@@ -6,9 +6,11 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 from mike_common.db import Base
+from services.api_gateway.schemas import ToolCall  # noqa: TC001 - runtime pydantic model
+from services.knowledge_bank.schemas import KnowledgeSearchResult  # noqa: TC001 - runtime pydantic model
 
 from ..dependencies import get_current_user
 
@@ -22,15 +24,52 @@ router = APIRouter(
 # ── Request/Response Models ─────────────────────────────────────────────────
 
 
+class AttachmentRef(BaseModel):
+    """§3.4: exactly one attachment source per ref (knowledge item,
+    upload-staging id, or inline text)."""
+
+    knowledge_item_id: uuid.UUID | None = None
+    file_upload_staging_id: uuid.UUID | None = None
+    inline_text: str | None = None
+
+    @model_validator(mode="after")
+    def _at_most_one_source(self) -> AttachmentRef:
+        provided = [
+            v
+            for v in (self.knowledge_item_id, self.file_upload_staging_id, self.inline_text)
+            if v is not None
+        ]
+        if len(provided) > 1:
+            raise ValueError("attachment must set at most one source")
+        return self
+
+
 class ChatRequest(BaseModel):
     message: str
     conversation_id: str | None = None
+    attachments: list[AttachmentRef] = []
+    channel: str = "ui"
+    function_calling_enabled: bool = True
+    force_offline: bool = False
 
 
 class ChatResponse(BaseModel):
     reply: str
-    conversation_id: str
+    conversation_id: uuid.UUID | str
+    message_id: uuid.UUID | str | None = None
+    tool_calls: list[ToolCall] = []
+    pending_approval_refs: list[str] = []  # approval ids awaiting user action
+    sources: list[KnowledgeSearchResult] = []
     tokens_used: int | None = None
+    latency_ms: int | None = None
+    offline_mode: bool = False
+
+
+class ConversationSummaryRequest(BaseModel):
+    """§3.4: POST /conversations/{id}/summarize body."""
+
+    conversation_id: uuid.UUID
+    save_as_auto_discovered: bool = True
 
 
 class ConversationSummary(BaseModel):
