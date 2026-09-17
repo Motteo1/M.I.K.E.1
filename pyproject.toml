@@ -122,6 +122,7 @@ module = [
     "weasyprint.*",
     "python_pptx.*",
     "mike_common.*",
+    "networkx.*",
 ]
 ignore_missing_imports = true
 
