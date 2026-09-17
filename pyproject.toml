@@ -123,6 +123,7 @@ module = [
     "python_pptx.*",
     "mike_common.*",
     "networkx.*",
+    "pptx.*",
 ]
 ignore_missing_imports = true
 
