@@ -2,6 +2,7 @@
 
 from services.task_service.digest import DigestBuilder
 from services.task_service.parser import ParsedTask, TaskParseError, parse_task_text
+from services.task_service.schemas import TaskRequest
 from services.task_service.service import (
     CycleError,
     NotFoundError,
@@ -21,7 +22,7 @@ __all__ = [
     "TaskFilter",
     "TaskParseError",
     "TaskRepository",
+    "TaskRequest",
     "TaskService",
     "TaskValidationError",
-    "parse_task_text",
 ]
