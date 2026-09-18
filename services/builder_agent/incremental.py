@@ -7,10 +7,10 @@ file list for context but is instructed to emit only diffs.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable  # noqa: TC003 - runtime use in factory type
 from dataclasses import dataclass
 
-from services.builder_agent.generator import GeneratedFile
+from services.builder_agent.generator import GeneratedFile  # noqa: TC001 - runtime use in factory type
 
 __all__ = ["IncrementalRegenerator", "IncrementalResult"]
 

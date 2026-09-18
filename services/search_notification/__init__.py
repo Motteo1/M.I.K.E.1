@@ -23,19 +23,21 @@ from services.search_notification.schemas import (
     SearchResultResponse,
 )
 from services.search_notification.scorer import (
-    InterestScorer,
-    ScoringWeights,
+    InterestKeyword,
+    RelevanceScorer,
+    ScoreResult,
 )
 
 __all__ = [
     "FetchError",
-    "InterestScorer",
+    "InterestKeyword",
     "NewsAPIClient",
     "NewsFeedParams",
     "OutboxMessage",
     "OutboxQueue",
+    "RelevanceScorer",
     "RSSFetcher",
-    "ScoringWeights",
+    "ScoreResult",
     "SearchQueryRequest",
     "SearchResultResponse",
     "TavilyClient",
