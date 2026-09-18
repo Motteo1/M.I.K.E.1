@@ -87,6 +87,8 @@ class TelegramHandlers:
         self.quiet_fn = quiet_fn
         self.unlink_fn = unlink_fn
         self.linked_chat_ids: set[int] = set()
+        # Decision dedup cache — attached by the bot wiring (DedupCache or None).
+        self.dedup: Any = None
         # bookkeeping for tests / diagnostics
         self.set_pin_fn_calls: list[tuple[int, str]] = []
         self.quiet_calls: list[tuple[int, str | None, str | None]] = []
@@ -295,7 +297,7 @@ class TelegramHandlers:
     async def _decide(
         self, chat_id: int, request_id: str, action: str
     ) -> None:
-        dedup: Any = getattr(self, "dedup", None)
+        dedup: Any = self.dedup
         if dedup is not None and dedup.seen(decision_key(request_id, "telegram")):
             await self._send(chat_id, f"Request {request_id} already decided.")
             return

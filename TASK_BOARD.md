@@ -84,7 +84,7 @@
 
 | Task ID | Description | Assignee | Status |
 |---------|-------------|----------|--------|
-| P3-T01 | Unit test suite full run + coverage report (≥90% module, ≥85% line) | QA | ⏳ pending |
+| P3-T01 | Unit test suite full run + coverage report (≥90% module, ≥85% line) | QA | ✅ done | 2026-09-18: full suite 969 passed, 5 docker-deselected, 0 failed. Coverage over all of services/: TOTAL line 95.97% (≥85% gate PASS); per-module gate ≥90% PASS for all 19 modules (lowest: api_gateway 92.5%, debug_trace 92.4%, docker_proxy 93.0%). Fixed in this task: telegram_bot module was 89.6% (handlers.py 83%) — added 16 defensive-branch tests (None-bridge guards for approvals/reject/pin, quiet-hours on/off with injected fn, malformed/unknown inline callbacks, dedup-hit path, approve/reject KeyError paths, quiet-window-configured-but-inactive notifier path) → telegram_bot now 100%. Made the handler dedup seam an explicit attribute (was getattr-probed, mypy attr-defined error) — mypy --strict clean across 202 files; ruff clean. |
 | P3-T02 | Integration test suite — API GW ↔ PostgreSQL, KB ↔ Chroma, Builder ↔ Proxy, Search ↔ News mock, Telegram bot ↔ mock | QA | ⏳ pending |
 | P3-T03 | E2E Simulation 1: Email draft → Tier 1 approval → send → audit | QA | ⏳ pending |
 | P3-T04 | E2E Simulation 2: "Build expense tracker" → Builder gen → tests → Tier 2 approval → Deploy → Registered → URL accessible → logs stream | QA | ⏳ pending |

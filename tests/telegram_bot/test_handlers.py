@@ -20,6 +20,17 @@ from tests.telegram_bot.fakes import (
 )
 
 
+class RecordingDedup:
+    """Dedup double: always reports the decision as already seen."""
+
+    def __init__(self) -> None:
+        self.keys: list[str] = []
+
+    def seen(self, key: str) -> bool:
+        self.keys.append(key)
+        return True
+
+
 class StubAuthorizer:
     """Configurable authorizer: map of chat_id → auth failure/None."""
 
@@ -317,3 +328,141 @@ class TestInlineApproval:
         update = FakeUpdate.with_callback("approve:a3", tier=3)
         await handlers.on_callback(update, FakeContext())
         assert "tier 3" in messenger.text_for(100).lower()
+
+
+class TestDefensiveBranches:
+    """P3-T01 coverage: None-bridge guards, unknown callbacks, dedup, KeyError paths."""
+
+    async def test_approvals_without_data_source(
+        self, handlers: TelegramHandlers, messenger: FakeMessenger
+    ) -> None:
+        await handlers.cmd_approvals(_update("/approvals"), FakeContext())
+        assert "unavailable" in messenger.text_for(100).lower()
+
+    async def test_reject_without_args(
+        self, handlers: TelegramHandlers, messenger: FakeMessenger
+    ) -> None:
+        await handlers.cmd_reject(_update("/reject"), FakeContext(args=[]))
+        assert "usage" in messenger.text_for(100).lower()
+
+    async def test_reject_without_bridge(
+        self, handlers: TelegramHandlers, messenger: FakeMessenger
+    ) -> None:
+        await handlers.cmd_reject(
+            _update("/reject a1"), FakeContext(args=["a1"])
+        )
+        assert "unavailable" in messenger.text_for(100).lower()
+
+    async def test_quiet_off_calls_injected_fn(
+        self, handlers: TelegramHandlers, messenger: FakeMessenger
+    ) -> None:
+        calls: list[tuple[int, str | None, str | None]] = []
+        handlers.quiet_fn = lambda chat, start, end: calls.append((chat, start, end))
+        await handlers.cmd_quiet(_update("/quiet off"), FakeContext(args=["off"]))
+        assert calls == [(100, None, None)]
+        assert handlers.quiet_calls == [(100, None, None)]
+        assert "disabled" in messenger.text_for(100).lower()
+
+    async def test_quiet_wrong_arg_count(
+        self, handlers: TelegramHandlers, messenger: FakeMessenger
+    ) -> None:
+        await handlers.cmd_quiet(
+            _update("/quiet 23:00"), FakeContext(args=["23:00"])
+        )
+        assert "usage" in messenger.text_for(100).lower()
+
+    async def test_quiet_sets_window_calls_injected_fn(
+        self, handlers: TelegramHandlers, messenger: FakeMessenger
+    ) -> None:
+        calls: list[tuple[int, str | None, str | None]] = []
+        handlers.quiet_fn = lambda chat, start, end: calls.append((chat, start, end))
+        await handlers.cmd_quiet(
+            _update("/quiet 22:30 06:30"),
+            FakeContext(args=["22:30", "06:30"]),
+        )
+        assert calls == [(100, "22:30", "06:30")]
+        assert handlers.quiet_calls == [(100, "22:30", "06:30")]
+        assert "quiet hours set" in messenger.text_for(100).lower()
+
+    async def test_pin_without_storage(
+        self, handlers: TelegramHandlers, messenger: FakeMessenger
+    ) -> None:
+        await handlers.cmd_pin(
+            _update("/pin 1234"), FakeContext(args=["1234"])
+        )
+        assert "unavailable" in messenger.text_for(100).lower()
+
+    async def test_unlink_calls_injected_fn(
+        self, handlers: TelegramHandlers, messenger: FakeMessenger
+    ) -> None:
+        calls: list[int] = []
+        handlers.unlink_fn = calls.append
+        await handlers.cmd_unlink(_update("/unlink"), FakeContext())
+        assert calls == [100]
+        assert handlers.unlink_calls == [100]
+        assert "unlinked" in messenger.text_for(100).lower()
+
+    async def test_callback_malformed_data(
+        self, handlers: TelegramHandlers, messenger: FakeMessenger
+    ) -> None:
+        update = FakeUpdate.with_callback("no-colon-here")
+        await handlers.on_callback(update, FakeContext())
+        assert "unknown button" in messenger.text_for(100).lower()
+
+    async def test_callback_unknown_action(
+        self, handlers: TelegramHandlers, messenger: FakeMessenger
+    ) -> None:
+        update = FakeUpdate.with_callback("snooze:a1")
+        await handlers.on_callback(update, FakeContext())
+        assert "unknown button" in messenger.text_for(100).lower()
+
+    async def test_decide_dedup_hit(
+        self, handlers: TelegramHandlers, messenger: FakeMessenger
+    ) -> None:
+        handlers.dedup = RecordingDedup()
+        handlers.approve_fn = lambda rid, chat, tier: {"ok": True}
+        await handlers.cmd_approve(
+            _update("/approve a1"), FakeContext(args=["a1"])
+        )
+        assert handlers.dedup.keys == ["decision:telegram:a1"]
+        assert "already decided" in messenger.text_for(100).lower()
+
+    async def test_decide_approve_without_bridge(
+        self, handlers: TelegramHandlers, messenger: FakeMessenger
+    ) -> None:
+        await handlers.cmd_approve(
+            _update("/approve a1"), FakeContext(args=["a1"])
+        )
+        assert "unavailable" in messenger.text_for(100).lower()
+
+    async def test_decide_approve_unknown_id(
+        self, handlers: TelegramHandlers, messenger: FakeMessenger
+    ) -> None:
+        handlers.approve_fn = lambda rid, chat, tier: (_ for _ in ()).throw(
+            KeyError(rid)
+        )
+        await handlers.cmd_approve(
+            _update("/approve ghost"), FakeContext(args=["ghost"])
+        )
+        assert "not found" in messenger.text_for(100).lower()
+
+    async def test_decide_reject_without_bridge(
+        self, handlers: TelegramHandlers, messenger: FakeMessenger
+    ) -> None:
+        handlers.reject_fn = None
+        handlers.approve_fn = lambda rid, chat, tier: (_ for _ in ()).throw(
+            CommandError("force reject path")
+        )
+        update = FakeUpdate.with_callback("reject:a1")
+        await handlers.on_callback(update, FakeContext())
+        assert "unavailable" in messenger.text_for(100).lower()
+
+    async def test_decide_reject_unknown_id(
+        self, handlers: TelegramHandlers, messenger: FakeMessenger
+    ) -> None:
+        handlers.reject_fn = lambda rid, chat, reason: (_ for _ in ()).throw(
+            KeyError(rid)
+        )
+        update = FakeUpdate.with_callback("reject:ghost")
+        await handlers.on_callback(update, FakeContext())
+        assert "not found" in messenger.text_for(100).lower()
