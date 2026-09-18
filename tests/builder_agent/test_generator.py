@@ -22,7 +22,7 @@ from services.builder_agent.generator import (
 OLLAMA_BASE = "http://ollama:11434"
 
 
-def _ollama_generate_response(text: str) -> dict:
+def _ollama_generate_response(text: str) -> dict[str, object]:
     return {
         "model": "qwen2.5-coder",
         "created_at": "2026-01-01T00:00:00Z",

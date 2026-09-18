@@ -177,9 +177,11 @@ class TestApproveReject:
         self, handlers: TelegramHandlers, messenger: FakeMessenger
     ) -> None:
         calls: list[tuple[str, str, int]] = []
-        handlers.approve_fn = lambda rid, chat, tier: calls.append(
-            (rid, "approve", chat)
-        ) or {"ok": True}
+        def _approve(rid: str, chat: int, tier: int) -> dict[str, bool]:
+            calls.append((rid, "approve", chat))
+            return {"ok": True}
+
+        handlers.approve_fn = _approve
         await handlers.cmd_approve(
             _update("/approve a1"), FakeContext(args=["a1"])
         )
@@ -190,9 +192,11 @@ class TestApproveReject:
         self, handlers: TelegramHandlers, messenger: FakeMessenger
     ) -> None:
         calls: list[tuple[str, str]] = []
-        handlers.reject_fn = lambda rid, chat, reason: calls.append(
-            (rid, reason)
-        ) or {"ok": True}
+        def _reject(rid: str, chat: int, reason: str) -> dict[str, bool]:
+            calls.append((rid, reason))
+            return {"ok": True}
+
+        handlers.reject_fn = _reject
         await handlers.cmd_reject(
             _update("/reject a1 bad idea"), FakeContext(args=["a1", "bad", "idea"])
         )
@@ -281,9 +285,11 @@ class TestInlineApproval:
         self, handlers: TelegramHandlers, messenger: FakeMessenger
     ) -> None:
         calls: list[tuple[str, str, int]] = []
-        handlers.approve_fn = lambda rid, chat, tier: calls.append(
-            (rid, "approve", chat)
-        ) or {"ok": True}
+        def _approve(rid: str, chat: int, tier: int) -> dict[str, bool]:
+            calls.append((rid, "approve", chat))
+            return {"ok": True}
+
+        handlers.approve_fn = _approve
         update = FakeUpdate.with_callback("approve:a1")
         await handlers.on_callback(update, FakeContext())
         assert calls == [("a1", "approve", 100)]
@@ -293,9 +299,11 @@ class TestInlineApproval:
         self, handlers: TelegramHandlers, messenger: FakeMessenger
     ) -> None:
         calls: list[tuple[str, str]] = []
-        handlers.reject_fn = lambda rid, chat, reason: calls.append(
-            (rid, reason)
-        ) or {"ok": True}
+        def _reject(rid: str, chat: int, reason: str) -> dict[str, bool]:
+            calls.append((rid, reason))
+            return {"ok": True}
+
+        handlers.reject_fn = _reject
         update = FakeUpdate.with_callback("reject:a1")
         await handlers.on_callback(update, FakeContext())
         assert calls == [("a1", "")]

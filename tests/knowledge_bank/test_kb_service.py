@@ -41,7 +41,9 @@ def malware_scanner() -> MalwareScanner:
 
 @pytest.fixture
 def stage_manager(tmp_path: str) -> KBStageManager:
-    return KBStageManager(staging_root=tmp_path)
+    from pathlib import Path
+
+    return KBStageManager(staging_root=Path(tmp_path))
 
 
 @pytest.fixture

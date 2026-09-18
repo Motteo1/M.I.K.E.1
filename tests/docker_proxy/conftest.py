@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session, sessionmaker  # noqa: E402
 
 os.environ.setdefault("DATABASE_URL", "sqlite:///./.pytest-dockerproxy.db")
 
-from typing import TYPE_CHECKING  # noqa: E402
+from typing import TYPE_CHECKING, Any, cast  # noqa: E402
 
 from mike_common.db import Base  # noqa: E402
 from mike_common.db.models import ALL_MODEL_CLASSES  # noqa: E402, F401
@@ -46,8 +46,8 @@ def db_session() -> Iterator[Session]:
     eng = create_engine(f"sqlite:///{TEST_DB_FILE}", connect_args={"check_same_thread": False})
 
     @event.listens_for(eng, "connect")
-    def _fk_on(dbapi_conn: object, _record: object) -> None:
-        cursor = dbapi_conn.cursor()  # type: ignore[attr-defined]
+    def _fk_on(dbapi_conn: Any, _record: Any) -> None:
+        cursor = dbapi_conn.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.close()
 
@@ -72,7 +72,7 @@ def service_minter() -> ServiceTokenMinter:
 @pytest.fixture()
 def proxy(db_session: Session) -> object:
     """In-memory docker executor stub wired into the proxy app."""
-    from docker_proxy.executor import InMemoryExecutor
+    from services.docker_proxy.executor import InMemoryExecutor
 
     return InMemoryExecutor()
 
@@ -84,12 +84,15 @@ def client(
     proxy: object,
 ) -> Iterator[TestClient]:
     """Create a TestClient wired to the test DB and test HMAC secret."""
-    from docker_proxy.main import create_app
+    from services.docker_proxy.executor import (  # noqa: TC001 - runtime cast target
+        DockerExecutor,
+    )
+    from services.docker_proxy.main import create_app
 
     app = create_app(
-        db_session_factory=lambda: db_session,  # type: ignore[arg-type]
+        db_session_factory=lambda: db_session,
         service_minter=service_minter,
-        executor=proxy,  # type: ignore[arg-type]
+        executor=cast("DockerExecutor", proxy),
     )
     with TestClient(app) as c:
         yield c

@@ -86,4 +86,4 @@ ALL_MODEL_CLASSES: tuple[type, ...] = (
     TraceLog,                       # 2.17 (1)
 )
 
-__all__ = ["ALL_MODEL_CLASSES"]
+__all__ = ["ALL_MODEL_CLASSES", "AgentPlan", "ApprovalBatch", "ApprovalRequest", "AuditLog", "AuthToken", "BuilderJob", "CalendarAccount", "CalendarEvent", "CodeReview", "Conversation", "ConversationMessage", "DiagnosticRun", "DocumentTemplate", "GeneratedDocument", "InboxMessage", "InterestKeyword", "KnowledgeDomain", "KnowledgeEntity", "KnowledgeItem", "KnowledgeRelationship", "NewsItem", "NotificationRule", "OutboxMessage", "RegisteredTool", "SearchQuery", "SearchResult", "SystemPatch", "Task", "ToolFunction", "TraceLog", "UsageMetric", "User", "UserLocation", "WeatherCache"]

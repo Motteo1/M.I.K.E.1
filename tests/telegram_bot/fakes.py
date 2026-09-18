@@ -72,7 +72,8 @@ class FakeUpdate:
     @property
     def effective_chat_id(self) -> int:
         if self.callback_query is not None:
-            return self.callback_query.message.chat.id
+            chat_id: int = self.callback_query.message.chat.id
+            return chat_id
         return self.message.chat.id
 
     @classmethod

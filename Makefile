@@ -11,13 +11,13 @@ install: ## Install all dependencies (editable)
 	pip install -e ".[dev,docker]"
 
 lint: ## Run ruff linter
-	ruff check services/ tests/
+	.venv/bin/python -m ruff check services/ tests/
 
 format: ## Auto-format code
 	ruff format services/ tests/
 
-typecheck: ## Run mypy strict type checking
-	mypy services/
+typecheck: ## Run mypy strict type checking (services + tests)
+	MYPYPATH=$(CURDIR)/services/shared .venv/bin/python -m mypy --explicit-package-bases services/ tests/
 
 # ── Testing ───────────────────────────────────────────────────────────────────
 test: ## Run unit tests (no Docker required)

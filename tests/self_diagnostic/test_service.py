@@ -15,9 +15,9 @@ from __future__ import annotations
 
 import ast
 import textwrap
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -40,7 +40,9 @@ RunFn = Callable[..., Any]
 
 def _proc(stdout: str, returncode: int = 0) -> RunFn:
     class _Proc:
-        pass
+        stdout: str
+        stderr: str
+        returncode: int
 
     proc = _Proc()
     proc.stdout = stdout
@@ -255,8 +257,8 @@ def _make_buggy_module(bug: _Bug) -> str:
 BUG = _Bug(bad="total", good="total / len(prices)")  # semantic diff, compiles either way
 
 
-def _diff_fn_returns(diff_text: str) -> Callable[[str, list[Finding]], str]:
-    def _diff(_src: str, findings: list[Finding]) -> str:
+def _diff_fn_returns(diff_text: str) -> Callable[[str, Sequence[Finding]], str]:
+    def _diff(_src: str, findings: Sequence[Finding]) -> str:
         return diff_text
 
     return _diff
@@ -287,7 +289,7 @@ class TestPatchGeneration:
     def test_patch_diff_fn_receives_findings(self) -> None:
         seen: dict[str, object] = {}
 
-        def diff_fn(src: str, findings: list[Finding]) -> str:
+        def diff_fn(src: str, findings: Sequence[Finding]) -> str:
             seen["count"] = len(findings)
             return "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n"
 
@@ -476,8 +478,11 @@ class TestAcceptanceCriteria:
         # 3) "prior tests" — the untouched second function still behaves
         ns: dict[str, object] = {}
         exec(compile(tree, "module.py", "exec"), ns)
-        assert ns["format_total"](3.14159) == "Total: 3.14"  # type: ignore[no-any-return]
-        assert ns["compute_total"]([10, 20, 12]) == 14.0  # type: ignore[no-any-return]
+
+        format_total = cast("Callable[[float], str]", ns["format_total"])
+        compute_total = cast("Callable[[list[float]], float]", ns["compute_total"])
+        assert format_total(3.14159) == "Total: 3.14"
+        assert compute_total([10, 20, 12]) == 14.0
 
         # 4) PatchProposal round-trips the same diff without rejection
         proposal = PatchProposal.from_findings(

@@ -44,20 +44,20 @@ class TestTextParser:
 
 class TestEnums:
     def test_item_type_values(self) -> None:
-        assert KnowledgeItemType.NOTE == "note"
-        assert KnowledgeItemType.AUTO_DISCOVERED == "auto_discovered"
+        assert KnowledgeItemType.NOTE.value == "note"
+        assert KnowledgeItemType.AUTO_DISCOVERED.value == "auto_discovered"
 
     def test_source_values(self) -> None:
-        assert KnowledgeSource.MANUAL == "manual"
-        assert KnowledgeSource.UPLOADED == "uploaded"
+        assert KnowledgeSource.MANUAL.value == "manual"
+        assert KnowledgeSource.UPLOADED.value == "uploaded"
 
     def test_format_values(self) -> None:
-        assert KnowledgeFormat.PDF == "pdf"
-        assert KnowledgeFormat.MD == "md"
+        assert KnowledgeFormat.PDF.value == "pdf"
+        assert KnowledgeFormat.MD.value == "md"
 
     def test_status_values(self) -> None:
-        assert KnowledgeItemStatus.STAGED == "staged"
-        assert KnowledgeItemStatus.ACTIVE == "active"
+        assert KnowledgeItemStatus.STAGED.value == "staged"
+        assert KnowledgeItemStatus.ACTIVE.value == "active"
 
 
 class TestDomainModels:
@@ -77,7 +77,7 @@ class TestDomainModels:
 
 
 class TestItemModels:
-    def _item_kwargs(self) -> dict:
+    def _item_kwargs(self) -> dict[str, object]:
         return {
             "title": "Design notes",
             "type": KnowledgeItemType.NOTE,

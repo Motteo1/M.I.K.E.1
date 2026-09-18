@@ -47,7 +47,7 @@ def _fresh_engine() -> Iterator[None]:
         cursor.close()
 
     Base.metadata.create_all(eng)
-    yield  # type: ignore[misc]
+    yield
     eng.dispose()
     if db.exists():
         db.unlink()
@@ -100,7 +100,7 @@ def rsa_public_pem(rsa_private_pem: bytes) -> bytes:
     from cryptography.hazmat.primitives import serialization
 
     key = serialization.load_pem_private_key(rsa_private_pem, password=None)
-    pub = key.public_key()  # type: ignore[attr-defined]
+    pub = key.public_key()
     return pub.public_bytes(
         encoding=serialization.Encoding.PEM,
         format=serialization.PublicFormat.SubjectPublicKeyInfo,
@@ -121,10 +121,10 @@ def jwt_mgr(rsa_private_pem: bytes, rsa_public_pem: bytes) -> JWTManager:
 @pytest.fixture()
 def client(db_session: Session, jwt_mgr: JWTManager) -> Iterator[TestClient]:
     """Create a TestClient wired to the test DB and test JWT keys."""
-    from api_gateway.main import create_app
+    from services.api_gateway.main import create_app
 
     app = create_app(
-        db_session_factory=lambda: db_session,  # type: ignore[arg-type]
+        db_session_factory=lambda: db_session,
         jwt_manager=jwt_mgr,
     )
     with TestClient(app) as c:

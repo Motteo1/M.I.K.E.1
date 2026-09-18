@@ -320,12 +320,17 @@ class TestReminders:
         assert compute_reminder_times(start, []) == []
 
     def test_scheduler_creates_jobs(self) -> None:
-        start = datetime(2026, 9, 17, 10, 0, tzinfo=UTC)
+        # Anchored relative to ``now`` so the test cannot time-bomb: the
+        # event is 2h in the future, reminder fires 15 min before start.
+        now = datetime.now(UTC)
+        start = now + timedelta(hours=2)
         scheduler = ReminderScheduler()
-        jobs = scheduler.schedule(event_id="e1", start=start, reminder_minutes=[15])
+        jobs = scheduler.schedule(
+            event_id="e1", start=start, reminder_minutes=[15], now=now
+        )
         assert len(jobs) == 1
         assert jobs[0].event_id == "e1"
-        assert jobs[0].fire_at == datetime(2026, 9, 17, 9, 45, tzinfo=UTC)
+        assert jobs[0].fire_at == start - timedelta(minutes=15)
 
     def test_scheduler_cancels_reminders(self) -> None:
         scheduler = ReminderScheduler()
@@ -336,21 +341,26 @@ class TestReminders:
         assert scheduler.due_jobs(now=datetime.now(UTC)) == []
 
     def test_scheduler_due_jobs_window(self) -> None:
+        # Same relative-time anchoring: fire_at is 1h before the (future) start.
+        now = datetime.now(UTC)
+        start = now + timedelta(hours=10)
+        fire_at = start - timedelta(hours=1)  # 9h from now
         scheduler = ReminderScheduler()
-        start = datetime(2026, 9, 17, 10, 0, tzinfo=UTC)
-        scheduler.schedule(event_id="e1", start=start, reminder_minutes=[60])
-        # at 07:45 with a 15-min window the 09:00 job is NOT yet due
+        scheduler.schedule(
+            event_id="e1", start=start, reminder_minutes=[60], now=now
+        )
+        # 8h30m from now with a 15-min window: horizon 8h45m < fire time 9h — not due
         assert scheduler.due_jobs(
-            now=datetime(2026, 9, 17, 7, 45, tzinfo=UTC), window_s=15 * 60
+            now=now + timedelta(hours=8, minutes=30), window_s=15 * 60
         ) == []
-        # at 08:45 with a 15-min window the 09:00 job enters the horizon
+        # 8h50m from now: horizon 9h05m >= fire time 9h — due
         due = scheduler.due_jobs(
-            now=datetime(2026, 9, 17, 8, 45, tzinfo=UTC), window_s=15 * 60
+            now=now + timedelta(hours=8, minutes=50), window_s=15 * 60
         )
         assert len(due) == 1
         assert due[0].event_id == "e1"
         # overdue jobs (fire_at in the past) are always due
-        overdue = scheduler.due_jobs(now=datetime(2026, 9, 17, 9, 5, tzinfo=UTC))
+        overdue = scheduler.due_jobs(now=fire_at + timedelta(minutes=5))
         assert len(overdue) == 1
 
     def test_past_event_no_reminder(self) -> None:
