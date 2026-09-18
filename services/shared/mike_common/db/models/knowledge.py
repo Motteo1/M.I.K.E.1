@@ -134,7 +134,7 @@ class KnowledgeEntity(UUIDPkMixin, Base):
 
 __all__ = [
     "KnowledgeDomain",
+    "KnowledgeEntity",
     "KnowledgeItem",
     "KnowledgeRelationship",
-    "KnowledgeEntity",
 ]

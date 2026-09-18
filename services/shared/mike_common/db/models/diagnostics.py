@@ -63,4 +63,4 @@ class DiagnosticRun(UUIDPkMixin, Base):
     overall_status: Mapped[str] = mapped_column(String(16), nullable=False, default="running")
 
 
-__all__ = ["SystemPatch", "DiagnosticRun"]
+__all__ = ["DiagnosticRun", "SystemPatch"]

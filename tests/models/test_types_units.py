@@ -6,6 +6,9 @@ import uuid
 from datetime import UTC, datetime
 
 import pytest
+from sqlalchemy.dialects import postgresql, sqlite
+from sqlalchemy.dialects.postgresql import JSONB
+
 from mike_common.db.base import Base, TimestampMixin, UUIDPkMixin
 from mike_common.db.types import (
     GUID,
@@ -15,8 +18,6 @@ from mike_common.db.types import (
     NetworkAddress,
     StringArray,
 )
-from sqlalchemy.dialects import postgresql, sqlite
-from sqlalchemy.dialects.postgresql import JSONB
 
 PG = postgresql.dialect()
 SQ = sqlite.dialect()

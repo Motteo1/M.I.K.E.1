@@ -52,7 +52,7 @@ class TokenResponse(BaseModel):
 
 
 def _get_jwt_manager(request: Request) -> JWTManager:
-    mgr = getattr(request.app.state, "jwt_manager", None)
+    mgr: JWTManager | None = getattr(request.app.state, "jwt_manager", None)
     if mgr is None:
         raise RuntimeError("JWT manager not initialized on app.state")
     return mgr

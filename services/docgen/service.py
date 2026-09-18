@@ -87,7 +87,7 @@ class TemplateRegistry:
 
     def __init__(self) -> None:
         self._templates: dict[uuid.UUID, Template] = {}
-        self._env = Environment(loader=BaseLoader(), undefined=StrictUndefined)
+        self._env = Environment(loader=BaseLoader(), undefined=StrictUndefined, autoescape=True)  # B701
 
     def create(
         self,
@@ -148,7 +148,7 @@ def _check_schema(
 
 
 def _render_jinja2(template_content: str, data: dict[str, Any]) -> str:
-    env = Environment(loader=BaseLoader(), undefined=StrictUndefined)
+    env = Environment(loader=BaseLoader(), undefined=StrictUndefined, autoescape=True)  # B701
     try:
         return env.from_string(template_content).render(**data)
     except Exception as exc:

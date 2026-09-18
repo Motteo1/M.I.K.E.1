@@ -77,12 +77,12 @@ class TimestampMixin:
 
 
 __all__ = [
-    "Base",
-    "TimestampMixin",
-    "UUIDPkMixin",
     "NAMING_CONVENTION",
+    "Base",
     "BigInteger",
     "CheckConstraint",
     "Index",
     "SmallInteger",
+    "TimestampMixin",
+    "UUIDPkMixin",
 ]

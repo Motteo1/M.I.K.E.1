@@ -12,6 +12,10 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, sessionmaker
+
 from mike_common.db import Base
 from mike_common.db.models import (
     ApprovalRequest,
@@ -19,16 +23,13 @@ from mike_common.db.models import (
     NewsItem,
     User,
 )
-from sqlalchemy import create_engine, text
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, sessionmaker
 
 pytestmark = pytest.mark.docker
 
 
 def _postgres_available() -> bool:
     try:
-        import docker  # noqa: PLC0415
+        import docker
 
         docker.from_env().ping()
         return True
@@ -38,7 +39,7 @@ def _postgres_available() -> bool:
 
 def _pg_url() -> str:
     """Start a disposable PG 16 container and return its SQLAlchemy URL."""
-    from testcontainers.postgres import PostgresContainer  # noqa: PLC0415
+    from testcontainers.postgres import PostgresContainer
 
     with PostgresContainer("postgres:16-alpine") as pg:
         return pg.get_connection_url()
@@ -48,7 +49,7 @@ def _pg_url() -> str:
 def pg_engine():
     if not _postgres_available():
         pytest.skip("Docker runtime unavailable — skipping PG harness")
-    from testcontainers.postgres import PostgresContainer  # noqa: PLC0415
+    from testcontainers.postgres import PostgresContainer
 
     with PostgresContainer("postgres:16-alpine") as pg:
         url = pg.get_connection_url()
@@ -114,7 +115,7 @@ def test_pg_jsonb_column_type(pgsession: Session) -> None:
             pgsession.bind.dialect
         )
     )
-    from sqlalchemy.dialects.postgresql import JSONB  # noqa: PLC0415
+    from sqlalchemy.dialects.postgresql import JSONB
 
     assert isinstance(coltype, JSONB)
 

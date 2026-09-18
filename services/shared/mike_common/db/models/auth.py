@@ -73,4 +73,4 @@ class AuthToken(UUIDPkMixin, Base):
     user_agent: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
-__all__ = ["User", "AuthToken"]
+__all__ = ["AuthToken", "User"]

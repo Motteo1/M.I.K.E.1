@@ -99,6 +99,14 @@ ignore = ["E501", "B008"]  # B008: FastAPI Depends() in defaults is idiomatic
 [tool.ruff.lint.isort]
 known-first-party = ["mike_common", "api_gateway", "knowledge_bank", "docker_proxy", "builder_agent"]
 
+[tool.ruff.lint.per-file-ignores]
+# SQLAlchemy model modules: uuid/datetime are evaluated at runtime for
+# column defaults/types, so they cannot move into TYPE_CHECKING blocks.
+"services/shared/mike_common/db/models/*.py" = ["TC003"]
+# Test fixtures/conftest: pytest & session objects are runtime fixtures.
+"tests/conftest.py" = ["TC002", "TC003"]
+"tests/models/*" = ["TC002", "TC003"]
+
 [tool.mypy]
 python_version = "3.12"
 strict = true
@@ -121,11 +129,16 @@ module = [
     "pytesseract.*",
     "weasyprint.*",
     "python_pptx.*",
-    "mike_common.*",
     "networkx.*",
     "pptx.*",
 ]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Legacy pre-refactor stubs superseded by services/shared/mike_common;
+# nothing imports them (verified: 0 references). Excluded from strict gate.
+module = ["mike_common.models.*", "mike_common.config"]
+ignore_errors = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

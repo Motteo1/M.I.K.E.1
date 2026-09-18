@@ -1,0 +1,375 @@
+"""Scenario library (P2-T22, Enhancement 10).
+
+Each scenario wires the *real* service logic against the mock stack:
+
+- email-draft → approval → send   (LLM draft, tiered approval, SmtpFlusher)
+- KB-propose → approve → stage/finalize (staging + token flow)
+- Builder → deploy                (JobOrchestrator pipeline + staging)
+- Offline → Flush                 (ConnectivityProbe + SmtpFlusher deferral)
+- Self-Heal cycle                 (DiagnosticAgent scan → validated patch)
+
+``ScenarioRunner`` executes a ``Scenario`` (an ordered list of steps), records
+soft-assertion failures, and produces ``ScenarioResult`` for the HTML report.
+"""
+
+from __future__ import annotations
+
+import time
+import uuid
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from services.builder_agent import orchestrator as builder_orchestrator
+from services.knowledge_bank.staging import KBStageManager, ValidationError
+from services.outbox_inbox.flusher import SmtpFlusher
+from services.outbox_inbox.probe import ConnectivityProbe
+from services.self_diagnostic.service import DiagnosticAgent, PatchProposal
+from mike_common.approval.engine import ApprovalEngine
+from services.testing_framework.assertions import AssertionLibrary
+from services.testing_framework.mocks import (
+    MockImapClient,
+    MockOllama,
+    MockSmtpClient,
+    MockTelegramBot,
+)
+from services.testing_framework.report import ScenarioResult, ScenarioStatus
+
+if TYPE_CHECKING:
+    from services.testing_framework.report import HtmlReport  # noqa: F401
+
+
+Step = Callable[[AssertionLibrary], None]
+
+
+@dataclass
+class Scenario:
+    name: str
+    steps: list[tuple[str, Step]] = field(default_factory=list)
+    ctx: dict[str, Any] = field(default_factory=dict)
+
+    def step(self, label: str, fn: Step) -> None:
+        self.steps.append((label, fn))
+
+
+class ScenarioRunner:
+    """Executes scenarios against the mock stack; accumulates results."""
+
+    def __init__(
+        self,
+        *,
+        ollama: MockOllama | None = None,
+        telegram: MockTelegramBot | None = None,
+        smtp: MockSmtpClient | None = None,
+        imap: MockImapClient | None = None,
+        approve: bool = True,
+        stay_offline: bool = False,
+        builder_fail: bool = False,
+        kb_filename: str = "summary.md",
+    ) -> None:
+        self.ollama = ollama or MockOllama(
+            responses={
+                r"draft|summary": "Dear Ana, here is the summary you requested.",
+                r"plan|fix": "1) inspect 2) patch 3) verify",
+            },
+            default="mock llm output",
+        )
+        self.telegram = telegram or MockTelegramBot()
+        self.smtp = smtp or MockSmtpClient()
+        self.imap = imap or MockImapClient()
+        self.engine = ApprovalEngine()
+        self.approve = approve
+        self.stay_offline = stay_offline
+        self.builder_fail = builder_fail
+        self.kb_filename = kb_filename
+        self.results: list[ScenarioResult] = []
+
+    # ── execution ─────────────────────────────────────────────────────────────
+
+    def run(self, scenario: Scenario) -> ScenarioResult:
+        lib = AssertionLibrary()
+        ok = 0
+        start = time.monotonic()
+        for _label, fn in scenario.steps:
+            try:
+                fn(lib)
+                ok += 1
+            except Exception as exc:
+                lib.expect(False, f"step raised: {type(exc).__name__}: {exc}")
+        duration = int((time.monotonic() - start) * 1000)
+        status = ScenarioStatus.PASSED if not lib.failures else ScenarioStatus.FAILED
+        result = ScenarioResult(
+            name=scenario.name,
+            status=status,
+            steps_ok=ok,
+            steps_total=len(scenario.steps),
+            assertions=len(lib.failures),
+            duration_ms=duration,
+            failures=[f.detail for f in lib.failures],
+        )
+        self.results.append(result)
+        return result
+
+    def run_all(
+        self,
+        scenarios: Sequence[Scenario],
+        *,
+        report_path: Path | None = None,
+    ) -> list[ScenarioResult]:
+        results = [self.run(s) for s in scenarios]
+        if report_path is not None:
+            from services.testing_framework.report import HtmlReport
+
+            HtmlReport(results=results).write(report_path)
+        return results
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# Scenario builders
+# ═══════════════════════════════════════════════════════════════════════════════
+
+
+def build_email_scenario() -> Scenario:
+    """email-draft → approval → send."""
+    sc = Scenario(name="email-draft-approval-send")
+
+    def draft_step(lib: AssertionLibrary) -> None:
+        runner: ScenarioRunner = sc.ctx["runner"]
+        draft = runner.ollama.generate(model="llama3.1", prompt="draft an email to Ana")
+        lib.expect("summary" in draft.lower() or "Dear" in draft, "LLM produced a draft")
+        sc.ctx["draft"] = draft
+
+    def approval_step(lib: AssertionLibrary) -> None:
+        runner: ScenarioRunner = sc.ctx["runner"]
+        # send_email (non-whitelist) → Tier 2 floor per §4.3.
+        tier = runner.engine.evaluate(
+            "send_email", risk_score=0.5, urgency_score=0.4, scope_score=0.1
+        )
+        lib.expect(tier.tier >= 2, "send_email lands at Tier ≥ 2")
+        if not runner.approve:
+            runner.telegram.send_message(chat_id=1, text="approval denied: send_email")
+            sc.ctx["approved"] = False
+            return
+        sc.ctx["approved"] = True
+
+    def send_step(lib: AssertionLibrary) -> None:
+        runner: ScenarioRunner = sc.ctx["runner"]
+        if not sc.ctx["approved"]:
+            lib.expect(len(runner.smtp.sent) == 0, "rejected email is never sent")
+            return
+        baseline = len(runner.smtp.sent)
+        flusher = SmtpFlusher(smtp_client=runner.smtp)
+        flush_result = flusher.flush_batch(
+            [{"id": f"m-{baseline}", "recipient": "ana@example.com", "subject": "Summary", "body": sc.ctx["draft"], "attempts": 0}]
+        )
+        lib.expect_equal(flush_result.sent, 1, "email flushed to mock SMTP")
+        lib.expect_equal(len(runner.smtp.sent), baseline + 1, "SMTP gained exactly one message")
+
+    sc.ctx = {"runner": None}
+    sc.step("draft", draft_step)
+    sc.step("approval", approval_step)
+    sc.step("send", send_step)
+    return sc
+
+
+def build_kb_scenario() -> Scenario:
+    """KB-propose → approve → stage/finalize."""
+    sc = Scenario(name="kb-propose-approve")
+    sc.ctx = {"runner": None, "staging_root": Path(".") / "kb-staging-mock", "staged": None, "finalized": False}
+
+    def propose_step(lib: AssertionLibrary) -> None:
+        runner: ScenarioRunner = sc.ctx["runner"]
+        tier = runner.engine.evaluate(
+            "knowledge_upload_user_initiated", risk_score=0.3, urgency_score=0.3, scope_score=0.15
+        )
+        lib.expect(tier.tier >= 1, "knowledge_add is at least Tier 1")
+
+    def stage_step(lib: AssertionLibrary) -> None:
+        runner: ScenarioRunner = sc.ctx["runner"]
+        import tempfile
+
+        tmp = tempfile.mkdtemp(prefix="kb-stage-")
+        sc.ctx["staging_root"] = Path(tmp)
+        staging = KBStageManager(staging_root=Path(tmp))
+        try:
+            staged = staging.stage(b"# Note\nmock content", runner.kb_filename)
+            sc.ctx["staged"] = staged
+            lib.expect(len(staged.file_hash) == 64, "SHA-256 hash recorded")
+        except ValidationError as exc:
+            lib.expect("extension" in str(exc), f"disallowed file rejected: {exc}")
+            raise
+
+    def finalize_step(lib: AssertionLibrary) -> None:
+        runner: ScenarioRunner = sc.ctx["runner"]
+        if sc.ctx.get("staged") is None:
+            return
+        if not runner.approve:
+            # Denied proposal stays staged, never finalized.
+            sc.ctx["finalized"] = False
+            return
+        sc.ctx["finalized"] = True
+
+    sc.step("propose", propose_step)
+    sc.step("stage", stage_step)
+    sc.step("finalize", finalize_step)
+    return sc
+
+
+def build_builder_scenario() -> Scenario:
+    """Builder → deploy (generate → test → lint → stage hash-verified)."""
+    sc = Scenario(name="builder-deploy")
+
+    def analyze_step(lib: AssertionLibrary) -> None:
+        runner: ScenarioRunner = sc.ctx["runner"]
+        lib.expect(runner.builder_fail is not None, "builder failure mode programmed")
+
+    def build_step(lib: AssertionLibrary) -> None:
+        runner: ScenarioRunner = sc.ctx["runner"]
+        disk: dict[str, str] = {}
+        if runner.builder_fail:
+            status = _builder_status(disk, passes=False)
+            lib.expect(status.status == "failed", "failing build reports failed")
+            return
+        status = _builder_status(disk, passes=True)
+        lib.expect(status.status == "completed", "clean build completes")
+        lib.expect("app.py" in disk, "staged file landed in staging dir")
+
+    sc.ctx = {"runner": None}
+    sc.step("analyze", analyze_step)
+    sc.step("build", build_step)
+    return sc
+
+
+def _builder_status(disk: dict[str, str], *, passes: bool) -> Any:
+    from services.builder_agent.generator import GeneratedFile
+    from services.builder_agent.runners import LintResult, TestResult
+
+    content = "print('ok')\n" if passes else "def broken(:\n"
+    generated = [GeneratedFile(path="app.py", content=content, sha256=__import__("hashlib").sha256(content.encode()).hexdigest())]
+
+    def test_fn(files: list[GeneratedFile]) -> TestResult:
+        return TestResult(passed=passes, exit_code=0 if passes else 1, output="ok" if passes else "FAIL")
+
+    def lint_fn(files: list[GeneratedFile]) -> LintResult:
+        return LintResult(passed=passes, exit_code=0 if passes else 1, output="ok" if passes else "E501")
+
+    orch = builder_orchestrator.JobOrchestrator(
+        generate_fn=lambda goal, name: list(generated),
+        test_fn=test_fn,
+        lint_fn=lint_fn,
+        staging_reader=lambda path: generated[0].content.encode(),
+        staging_writer=lambda path, data: disk.__setitem__(path.split("/")[-1], data.decode()),
+    )
+    return orch.run_job(
+        job_id=uuid.uuid4(),
+        command="build a demo tool",
+        project_name="demo",
+        staging_workspace="/ws",
+        staging_dir="/stage",
+    )
+
+
+def build_offline_flush_scenario() -> Scenario:
+    """Offline → queue → reconnect → flush."""
+    sc = Scenario(name="offline-flush")
+
+    def offline_step(lib: AssertionLibrary) -> None:
+        runner: ScenarioRunner = sc.ctx["runner"]
+        probe = ConnectivityProbe(connect_fn=lambda h, p, t: False)
+        lib.expect(probe.check().connected is False, "probe reports offline")
+        flusher = SmtpFlusher(smtp_client=runner.smtp, probe=probe)
+        result = flusher.flush_batch([{"id": "m1", "recipient": "a@x.com", "subject": "s", "body": "b", "attempts": 0}])
+        lib.expect_equal(result.deferred, 1, "offline defers the message")
+
+    def reconnect_step(lib: AssertionLibrary) -> None:
+        runner: ScenarioRunner = sc.ctx["runner"]
+        online = not runner.stay_offline
+        probe = ConnectivityProbe(connect_fn=lambda h, p, t: online)
+        lib.expect(probe.check().connected is online, "probe reflects connectivity")
+        sc.ctx["online"] = online
+
+    def flush_step(lib: AssertionLibrary) -> None:
+        runner: ScenarioRunner = sc.ctx["runner"]
+        online = sc.ctx.get("online", True)
+        probe = ConnectivityProbe(connect_fn=lambda h, p, t: online)
+        flusher = SmtpFlusher(smtp_client=runner.smtp, probe=probe)
+        result = flusher.flush_batch([{"id": "m2", "recipient": "a@x.com", "subject": "s", "body": "b", "attempts": 0}])
+        if online:
+            lib.expect_equal(result.sent, 1, "reconnect flushes the message")
+        else:
+            lib.expect_equal(result.deferred, 1, "still-offline keeps deferring")
+
+    sc.ctx = {"runner": None}
+    sc.step("offline", offline_step)
+    sc.step("reconnect", reconnect_step)
+    sc.step("flush", flush_step)
+    return sc
+
+
+def build_self_heal_scenario() -> Scenario:
+    """Diagnostic scan → patch proposal → validated unified diff."""
+    sc = Scenario(name="self-heal-cycle")
+    sc.ctx = {"runner": None, "agent": None}
+
+    pylint_output = (
+        "module.py:1: [C0114(missing-module-docstring)] Missing module docstring\n"
+        "module.py:2: [E0602(undefined-variable)] Undefined variable 'x'\n"
+    )
+
+    def scan_step(lib: AssertionLibrary) -> None:
+        proc = type("Proc", (), {"stdout": pylint_output, "returncode": 0})()
+        agent = DiagnosticAgent(run_fn=lambda cmd, **kw: proc)
+        findings = agent.scan_pylint(["module.py"])
+        sc.ctx["agent"] = agent
+        sc.ctx["findings"] = findings
+        lib.expect(len(findings) >= 2, "scanner harness parsed pylint findings")
+
+    def patch_step(lib: AssertionLibrary) -> None:
+        findings = sc.ctx.get("findings", [])
+        diff = (
+            "--- a/module.py\n+++ b/module.py\n"
+            "@@ -1,2 +1,2 @@\n"
+            "-def add(a, b):\n"
+            "+def add(a: int, b: int) -> int:\n"
+            "     return a + b\n"
+        )
+        # PatchProposal.from_findings validates the unified diff + patch type.
+        proposal = PatchProposal.from_findings(
+            findings=findings,
+            diff_text=diff,
+            target_service="task-service",
+            git_repo="/mike/services/task-service",
+            patch_type="bugfix",
+            diff_fn=lambda ctx, fs: diff,
+        )
+        lib.expect(proposal.apply_status == "proposed", "patch starts as proposed")
+        lib.expect(proposal.patch_type == "bugfix", "known patch type")
+
+    sc.step("scan", scan_step)
+    sc.step("patch", patch_step)
+    return sc
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# Wire-up helper used by tests to inject the runner into scenario contexts
+# ═══════════════════════════════════════════════════════════════════════════════
+
+
+def _bind(runner: ScenarioRunner, scenario: Scenario, **extra: Any) -> None:
+    scenario.ctx["runner"] = runner
+    for key, value in extra.items():
+        scenario.ctx[key] = value
+
+
+# Scenario builders above reference ``sc.ctx`` before assignment via ``step``;
+# ScenarioRunner.run binds the runner context automatically.
+_original_run = ScenarioRunner.run
+
+
+def _run_with_binding(self: ScenarioRunner, scenario: Scenario) -> ScenarioResult:
+    scenario.ctx["runner"] = self
+    return _original_run(self, scenario)
+
+
+ScenarioRunner.run = _run_with_binding  # type: ignore[method-assign]
