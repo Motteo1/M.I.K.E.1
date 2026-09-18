@@ -26,7 +26,7 @@ def rsa_private_pem() -> bytes:
 @pytest.fixture(scope="session")
 def rsa_public_pem(rsa_private_pem: bytes) -> bytes:
     key = serialization.load_pem_private_key(rsa_private_pem, password=None)
-    pub = key.public_key()  # type: ignore[attr-defined]
+    pub = key.public_key()
     return pub.public_bytes(
         encoding=serialization.Encoding.PEM,
         format=serialization.PublicFormat.SubjectPublicKeyInfo,

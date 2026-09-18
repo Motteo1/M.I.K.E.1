@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 from PyPDF2 import PdfReader
 
-from services.docgen.service import (
+from services.document_generator.service import (
     DocumentGenerator,
     DocumentValidationError,
     Template,

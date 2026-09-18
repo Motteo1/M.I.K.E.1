@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from typing import Any, cast
+
 from sqlalchemy import String, text
 from sqlalchemy.dialects import postgresql, sqlite
+from sqlalchemy.engine import Dialect
 from sqlalchemy.sql.ddl import CreateTable
 
 from mike_common.db import Base
@@ -77,7 +80,7 @@ def test_every_table_has_primary_key() -> None:
 def test_every_table_has_indexes() -> None:
     """Spec: 'appropriate indexes' — PK indexes excluded from the count."""
     for table in Base.metadata.tables.values():
-        non_pk_indexes = [ix for ix in table.indexes if not ix.name.startswith("pk_")]
+        non_pk_indexes = [ix for ix in table.indexes if not cast("str", ix.name).startswith("pk_")]
         assert non_pk_indexes or table.primary_key.columns, (
             f"{table.name} has no indexes"
         )
@@ -104,10 +107,11 @@ def test_bigserial_pk_variant() -> None:
     for tname in ("usage_metric", "trace_log"):
         table = Base.metadata.tables[tname]
         pg_ddl = str(
-            CreateTable(table).compile(dialect=postgresql.dialect())
+            CreateTable(table).compile(dialect=cast("Dialect", postgresql.dialect()))  # type: ignore[no-untyped-call]
         ).lower()
+
         sqlite_ddl = str(
-            CreateTable(table).compile(dialect=sqlite.dialect())
+            CreateTable(table).compile(dialect=cast("Dialect", sqlite.dialect()))
         ).lower()
         assert "bigserial" in pg_ddl, f"{tname} not BIGSERIAL on PG"
         assert "integer" in sqlite_ddl, f"{tname} not INTEGER on SQLite"
@@ -116,7 +120,7 @@ def test_bigserial_pk_variant() -> None:
 def test_uuid_pk_compiles_native_on_pg() -> None:
     """user.id compiles as native UUID on PG and CHAR(32)-ish on SQLite."""
     user_table = Base.metadata.tables["user"]
-    pg_ddl = str(CreateTable(user_table).compile(dialect=postgresql.dialect())).lower()
+    pg_ddl = str(CreateTable(user_table).compile(dialect=cast("Dialect", postgresql.dialect()))).lower()  # type: ignore[no-untyped-call]
     assert "uuid" in pg_ddl
 
 
@@ -125,7 +129,8 @@ def test_naming_convention_applied() -> None:
     fk = Base.metadata.tables["approval_request"].c.batch_id.foreign_keys
     assert fk, "approval_request.batch_id missing FK"
     fk_constraint = next(iter(fk)).constraint
-    assert fk_constraint.name.startswith("fk_approval_request_batch_id")
+    fk_name = cast("str | None", getattr(fk_constraint, "name", None))
+    assert fk_name is not None and fk_name.startswith("fk_approval_request_batch_id")
 
 
 def test_audit_log_has_no_onupdate() -> None:
@@ -138,7 +143,13 @@ def test_audit_log_has_no_onupdate() -> None:
 def test_jsonb_on_postgres_text_on_sqlite() -> None:
     """forecast_data (weather_cache) is JSONB on PG, portable JSON on SQLite."""
     col = Base.metadata.tables["weather_cache"].c.forecast_data
-    pg_type = col.type.load_dialect_impl(postgresql.dialect())
-    sqlite_type = col.type.load_dialect_impl(sqlite.dialect())
+    pg_type = cast(
+        "Any",
+        cast("Any", col.type).load_dialect_impl(cast("Dialect", postgresql.dialect())),  # type: ignore[no-untyped-call]
+    )
+    sqlite_type = cast(
+        "Any",
+        cast("Any", col.type).load_dialect_impl(cast("Dialect", sqlite.dialect())),
+    )
     assert isinstance(pg_type, postgresql.JSONB)
     assert isinstance(sqlite_type, String)

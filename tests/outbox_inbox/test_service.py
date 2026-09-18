@@ -103,7 +103,7 @@ class TestInboxPoller:
                           subject="Hi", body_plain="hello",
                           received_at=datetime.now(UTC))]]
         )
-        poller = InboxPoller(client=client, seen_uids=set())  # type: ignore[arg-type]
+        poller = InboxPoller(client=client, seen_uids=set())
         emails = poller.poll_once()
         assert len(emails) == 1
         assert emails[0].uid == "1"
@@ -113,7 +113,7 @@ class TestInboxPoller:
                             subject="Hi", body_plain="hello",
                             received_at=datetime.now(UTC))
         client = FakeImapClient([[email]])
-        poller = InboxPoller(client=client, seen_uids={"7"})  # type: ignore[arg-type]
+        poller = InboxPoller(client=client, seen_uids={"7"})
         assert poller.poll_once() == []
 
     def test_seen_set_grows(self) -> None:
@@ -122,13 +122,13 @@ class TestInboxPoller:
                           body_plain="b", received_at=datetime.now(UTC))]]
         )
         seen: set[str] = set()
-        poller = InboxPoller(client=client, seen_uids=seen)  # type: ignore[arg-type]
+        poller = InboxPoller(client=client, seen_uids=seen)
         poller.poll_once()
         assert seen == {"1"}
 
     def test_processed_flag_via_client(self) -> None:
         client = FakeImapClient([])
-        poller = InboxPoller(client=client, seen_uids=set())  # type: ignore[arg-type]
+        poller = InboxPoller(client=client, seen_uids=set())
         poller.mark_processed("42")
         assert client.marked_uids == ["42"]
 
@@ -177,7 +177,7 @@ class FakeSmtpClient:
 class TestSmtpFlusher:
     def test_flush_delivers_pending(self) -> None:
         smtp = FakeSmtpClient()
-        flusher = SmtpFlusher(smtp_client=smtp)  # type: ignore[arg-type]
+        flusher = SmtpFlusher(smtp_client=smtp)
         result = flusher.flush_batch([_outbox_row()])
         assert isinstance(result, FlushResult)
         assert result.sent == 1
@@ -186,7 +186,7 @@ class TestSmtpFlusher:
 
     def test_failure_marks_failed_and_keeps_message(self) -> None:
         smtp = FakeSmtpClient(fail_next=1)
-        flusher = SmtpFlusher(smtp_client=smtp)  # type: ignore[arg-type]
+        flusher = SmtpFlusher(smtp_client=smtp)
         result = flusher.flush_batch([_outbox_row()])
         assert result.sent == 0
         assert result.failed == 1
@@ -195,20 +195,20 @@ class TestSmtpFlusher:
 
     def test_mixed_batch(self) -> None:
         smtp = FakeSmtpClient(fail_next=1)
-        flusher = SmtpFlusher(smtp_client=smtp)  # type: ignore[arg-type]
+        flusher = SmtpFlusher(smtp_client=smtp)
         result = flusher.flush_batch([_outbox_row(id="a"), _outbox_row(id="b")])
         assert result.sent == 1
         assert result.failed == 1
 
     def test_empty_batch_is_noop(self) -> None:
         smtp = FakeSmtpClient()
-        flusher = SmtpFlusher(smtp_client=smtp)  # type: ignore[arg-type]
+        flusher = SmtpFlusher(smtp_client=smtp)
         result = flusher.flush_batch([])
         assert result.sent == 0 and result.failed == 0
 
     def test_attachment_payload_passed_through(self) -> None:
         smtp = FakeSmtpClient()
-        flusher = SmtpFlusher(smtp_client=smtp)  # type: ignore[arg-type]
+        flusher = SmtpFlusher(smtp_client=smtp)
         row = _outbox_row(attachments=[{"path": "/tmp/x.pdf", "size": 10, "mime": "application/pdf"}])
         flusher.flush_batch([row])
         assert len(smtp.sent) == 1
@@ -238,7 +238,7 @@ class TestBackoffPolicy:
             connect_fn=lambda h, p, t: (_ for _ in ()).throw(OSError("down")),
         )
         smtp = FakeSmtpClient()
-        flusher = SmtpFlusher(smtp_client=smtp, probe=probe)  # type: ignore[arg-type]
+        flusher = SmtpFlusher(smtp_client=smtp, probe=probe)
         result = flusher.flush_batch([_outbox_row()])
         assert result.sent == 0
         assert result.deferred == 1
@@ -249,14 +249,14 @@ class TestBackoffPolicy:
             host="1.1.1.1", port=443, timeout_s=2.0, connect_fn=lambda h, p, t: True
         )
         smtp = FakeSmtpClient()
-        flusher = SmtpFlusher(smtp_client=smtp, probe=probe)  # type: ignore[arg-type]
+        flusher = SmtpFlusher(smtp_client=smtp, probe=probe)
         result = flusher.flush_batch([_outbox_row()])
         assert result.sent == 1
         assert result.deferred == 0
 
     def test_retry_attempts_increment(self) -> None:
         smtp = FakeSmtpClient(fail_next=2)
-        flusher = SmtpFlusher(smtp_client=smtp)  # type: ignore[arg-type]
+        flusher = SmtpFlusher(smtp_client=smtp)
         rows = [_outbox_row(attempts=0)]
         result = flusher.flush_batch(rows)
         assert result.failed == 1
@@ -265,7 +265,7 @@ class TestBackoffPolicy:
 
     def test_max_attempts_exhausted(self) -> None:
         smtp = FakeSmtpClient(fail_next=100)
-        flusher = SmtpFlusher(smtp_client=smtp, max_attempts=3)  # type: ignore[arg-type]
+        flusher = SmtpFlusher(smtp_client=smtp, max_attempts=3)
         result = flusher.flush_batch([_outbox_row(attempts=3)])
         assert result.failed == 1
         assert result.exhausted_ids == ["11111111-1111-1111-1111-111111111111"]

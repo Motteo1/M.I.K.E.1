@@ -313,7 +313,7 @@ class TestScenarioMatrix:
         approve: bool,
         stay_offline: bool,
     ) -> None:
-        runner = ScenarioRunner(approve=approve, stay_offline=stay_offline)  # type: ignore[arg-type]
+        runner = ScenarioRunner(approve=approve, stay_offline=stay_offline)
         result = runner.run(builder())  # type: ignore[operator]
         assert result.status is ScenarioStatus.PASSED, result.failures
 

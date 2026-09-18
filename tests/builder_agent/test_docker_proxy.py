@@ -66,11 +66,11 @@ class TestAllowlist:
 
     def test_exec_is_denied_locally(self, client: DockerProxyClient) -> None:
         with pytest.raises(ProxyDeniedError):
-            client.exec_in_container("c1", ["sh"])  # type: ignore[arg-type]
+            client.exec_in_container("c1", ["sh"])
 
     def test_volume_ops_denied_locally(self, client: DockerProxyClient) -> None:
         with pytest.raises(ProxyDeniedError):
-            client.create_volume("v")  # type: ignore[arg-type]
+            client.create_volume("v")
 
 
 class TestGuards:

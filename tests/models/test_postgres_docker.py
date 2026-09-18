@@ -9,10 +9,13 @@ from __future__ import annotations
 
 import os
 import uuid
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from typing import Any, cast
 
 import pytest
 from sqlalchemy import create_engine, text
+from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -31,7 +34,8 @@ def _postgres_available() -> bool:
     try:
         import docker
 
-        docker.from_env().ping()
+        docker_client = cast("Any", docker).from_env()
+        docker_client.ping()
         return True
     except Exception:
         return False
@@ -46,12 +50,13 @@ def _pg_url() -> str:
 
 
 @pytest.fixture(scope="module")
-def pg_engine():
+def pg_engine() -> Iterator[Engine]:
     if not _postgres_available():
         pytest.skip("Docker runtime unavailable — skipping PG harness")
     from testcontainers.postgres import PostgresContainer
 
-    with PostgresContainer("postgres:16-alpine") as pg:
+    container: Any = PostgresContainer("postgres:16-alpine")
+    with container as pg:
         url = pg.get_connection_url()
         os.environ["DATABASE_URL"] = url  # flip dialect guards to PG
         engine = create_engine(url, future=True)
@@ -61,7 +66,7 @@ def pg_engine():
 
 
 @pytest.fixture()
-def pgsession(pg_engine) -> Session:
+def pgsession(pg_engine: Engine) -> Iterator[Session]:
     factory = sessionmaker(bind=pg_engine, expire_on_commit=False)
     session = factory()
     try:
@@ -110,10 +115,11 @@ def test_pg_jsonb_column_type(pgsession: Session) -> None:
     )
     pgsession.add(ar)
     pgsession.commit()
-    coltype = (
-        ApprovalRequest.__table__.c.diff.type.load_dialect_impl(
-            pgsession.bind.dialect
-        )
+    coltype = cast(
+        "Any",
+        ApprovalRequest.__table__.c.diff.type.load_dialect_impl(  # type: ignore[attr-defined]
+            pgsession.get_bind().dialect
+        ),
     )
     from sqlalchemy.dialects.postgresql import JSONB
 
@@ -153,7 +159,7 @@ def test_pg_unique_and_check_enforced(pgsession: Session) -> None:
         pgsession.commit()
 
 
-def test_pg_all_34_tables_created(pg_engine) -> None:
+def test_pg_all_34_tables_created(pg_engine: Engine) -> None:
     insp = __import__("sqlalchemy").inspect(pg_engine)
     tables = {
         t for t in insp.get_table_names() if not t.startswith("alembic")

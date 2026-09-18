@@ -11,6 +11,8 @@ dependencies = [
     # Web framework
     "fastapi>=0.115.0,<1.0",
     "uvicorn[standard]>=0.32.0,<1.0",
+    # Hardened XML parsing (B405/B313 mitigation)
+    "defusedxml>=0.7.1,<1.0",
     # Database
     "sqlalchemy[asyncio]>=2.0.36,<3.0",
     "asyncpg>=0.30.0,<1.0",

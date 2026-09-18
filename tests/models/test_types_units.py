@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any, cast
 
 import pytest
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.engine import Dialect
 
 from mike_common.db.base import Base, TimestampMixin, UUIDPkMixin
 from mike_common.db.types import (
@@ -19,8 +21,10 @@ from mike_common.db.types import (
     StringArray,
 )
 
-PG = postgresql.dialect()
-SQ = sqlite.dialect()
+PG = cast("Dialect", postgresql.dialect())  # type: ignore[no-untyped-call]
+
+SQ = cast("Dialect", sqlite.dialect())
+
 
 
 class TestGUID:
@@ -85,11 +89,11 @@ class TestStringArray:
 
 class TestTIMESTAMPZ:
     def test_pg_impl_is_tz_aware(self) -> None:
-        ts = TIMESTAMPZ().load_dialect_impl(PG)
+        ts = cast("Any", TIMESTAMPZ().load_dialect_impl(PG))
         assert ts.timezone is True
 
     def test_sqlite_impl_is_naive(self) -> None:
-        ts = TIMESTAMPZ().load_dialect_impl(SQ)
+        ts = cast("Any", TIMESTAMPZ().load_dialect_impl(SQ))
         assert ts.timezone is False
 
     def test_datetime_roundtrip(self) -> None:
@@ -120,7 +124,8 @@ def test_bigserial_pk_variants() -> None:
 
     meta = MetaData()
     table = Table("t_probe", meta, Column("id", BigSerialPk(), primary_key=True))
-    pg_ddl = str(CreateTable(table).compile(dialect=pg_d.dialect())).lower()
+    pg_ddl = str(CreateTable(table).compile(dialect=cast("Dialect", pg_d.dialect()))).lower()  # type: ignore[no-untyped-call]
+
     sq_ddl = str(CreateTable(table).compile(dialect=SQ)).lower()
     assert "bigserial" in pg_ddl
     assert "integer" in sq_ddl
@@ -165,11 +170,11 @@ def test_shared_types_enums() -> None:
     )
 
     assert ApprovalTier.ALL == (0, 1, 2, 3)
-    assert ApprovalStatus.PENDING == "pending"
-    assert KnowledgeItemType.AUTO_DISCOVERED == "auto_discovered"
-    assert KnowledgeItemStatus.STAGED == "staged"
-    assert TaskStatus.DONE == "done"
-    assert BuilderJobStatus.AWAITING_APPROVAL == "awaiting_approval"
+    assert ApprovalStatus.PENDING.value == "pending"
+    assert KnowledgeItemType.AUTO_DISCOVERED.value == "auto_discovered"
+    assert KnowledgeItemStatus.STAGED.value == "staged"
+    assert TaskStatus.DONE.value == "done"
+    assert BuilderJobStatus.AWAITING_APPROVAL.value == "awaiting_approval"
 
 
 def test_base_metadata_naming_convention() -> None:

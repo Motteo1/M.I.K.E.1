@@ -77,7 +77,9 @@ class RSSFetcher:
             raise FetchError(f"HTTP {resp.status_code} from {feed_url}")
 
         try:
-            root = ET.fromstring(resp.text)
+            import defusedxml.ElementTree  # type: ignore[import-untyped]
+
+            root = defusedxml.ElementTree.fromstring(resp.text)
         except ET.ParseError as exc:
             raise FetchError(f"failed to parse feed XML: {feed_url}") from exc
 

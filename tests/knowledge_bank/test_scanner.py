@@ -6,7 +6,7 @@ import uuid
 
 import pytest
 
-from services.knowledge_bank.scanners.models import ScanStatus
+from services.knowledge_bank.scanners.models import ScanResult, ScanStatus
 from services.knowledge_bank.scanners.scanner import (
     MalwareScanner,
     _extension_from_filename,
@@ -19,7 +19,9 @@ def scanner() -> MalwareScanner:
     return MalwareScanner()
 
 
-def _scan(scanner: MalwareScanner, content: bytes, filename: str, file_type: str | None = None):
+def _scan(
+    scanner: MalwareScanner, content: bytes, filename: str, file_type: str | None = None
+) -> ScanResult:
     return scanner.scan(content, filename=filename, file_type=file_type)
 
 

@@ -21,12 +21,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from mike_common.approval.engine import ApprovalEngine
 from services.builder_agent import orchestrator as builder_orchestrator
 from services.knowledge_bank.staging import KBStageManager, ValidationError
 from services.outbox_inbox.flusher import SmtpFlusher
 from services.outbox_inbox.probe import ConnectivityProbe
 from services.self_diagnostic.service import DiagnosticAgent, PatchProposal
-from mike_common.approval.engine import ApprovalEngine
 from services.testing_framework.assertions import AssertionLibrary
 from services.testing_framework.mocks import (
     MockImapClient,
