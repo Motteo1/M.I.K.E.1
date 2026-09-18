@@ -496,7 +496,7 @@ class TestIncrementalRegeneration:
     def test_incremental_result_contains_diff_summary(self) -> None:
         from services.builder_agent.incremental import IncrementalResult
 
-        r = IncrementalResult(files=[], diff_summary="Added settings.py", rounds=1)
+        r = IncrementalResult(files=(), diff_summary="Added settings.py", rounds=1)
         assert r.diff_summary == "Added settings.py"
         assert r.rounds == 1
 

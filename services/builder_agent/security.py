@@ -13,7 +13,7 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final
 
-
+if TYPE_CHECKING:
     from services.builder_agent.generator import GeneratedFile
 
 __all__ = ["SecretFinding", "SecurityPreScan", "SecurityScanResult"]

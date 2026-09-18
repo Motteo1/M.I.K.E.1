@@ -10,7 +10,7 @@ builder-reported hash before writing to the staging directory.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable  # noqa: TC003 - runtime use in factory type
 from dataclasses import dataclass
 
 __all__ = ["HashMismatchError", "StagingCompositor", "StagingResult"]
