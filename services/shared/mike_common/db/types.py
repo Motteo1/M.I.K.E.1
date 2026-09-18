@@ -120,7 +120,7 @@ class StringArray(TypeDecorator[Any]):
 
     def load_dialect_impl(self, dialect: Any) -> TypeEngine[Any]:
         if dialect.name == "postgresql":
-            from sqlalchemy.dialects.postgresql import ARRAY  # noqa: PLC0415
+            from sqlalchemy.dialects.postgresql import ARRAY
 
             return cast("TypeEngine[Any]", dialect.type_descriptor(ARRAY(Text())))
         return cast("TypeEngine[Any]", dialect.type_descriptor(Text()))
@@ -144,7 +144,7 @@ class IntegerArray(TypeDecorator[Any]):
 
     def load_dialect_impl(self, dialect: Any) -> TypeEngine[Any]:
         if dialect.name == "postgresql":
-            from sqlalchemy.dialects.postgresql import ARRAY  # noqa: PLC0415
+            from sqlalchemy.dialects.postgresql import ARRAY
 
             return cast("TypeEngine[Any]", dialect.type_descriptor(ARRAY(Integer())))
         return cast("TypeEngine[Any]", dialect.type_descriptor(Text()))
@@ -163,10 +163,10 @@ class IntegerArray(TypeDecorator[Any]):
 # --- BIGSERIAL surrogate for high-volume tables -------------------------------
 
 
-def BigSerialPk() -> Any:
+def BigSerialPk() -> Any:  # noqa: N802 - SQLAlchemy factory naming convention
     """BIGSERIAL primary key on PostgreSQL (BigInteger PK renders BIGSERIAL);
     INTEGER autoincrement elsewhere."""
-    from sqlalchemy import BigInteger  # noqa: PLC0415
+    from sqlalchemy import BigInteger
 
     return BigInteger().with_variant(Integer(), "sqlite")
 
@@ -178,7 +178,7 @@ EMPTY_ARRAY_DEFAULT = text("'{}'")
 
 def with_empty_array_default(column_kwargs: dict[str, Any]) -> dict[str, Any]:
     """Attach server_default '{}' for TEXT[] columns (PG-only, dialect-guarded)."""
-    from mike_common.db.dialect import is_postgresql  # noqa: PLC0415
+    from mike_common.db.dialect import is_postgresql
 
     if is_postgresql():
         column_kwargs["server_default"] = EMPTY_ARRAY_DEFAULT
@@ -186,14 +186,14 @@ def with_empty_array_default(column_kwargs: dict[str, Any]) -> dict[str, Any]:
 
 
 __all__ = [
+    "EMPTY_ARRAY_DEFAULT",
     "GUID",
-    "JSONText",
+    "INET",
     "TIMESTAMPZ",
+    "BigSerialPk",
+    "IntegerArray",
+    "JSONText",
     "NetworkAddress",
     "StringArray",
-    "IntegerArray",
-    "BigSerialPk",
-    "INET",
-    "EMPTY_ARRAY_DEFAULT",
     "with_empty_array_default",
 ]

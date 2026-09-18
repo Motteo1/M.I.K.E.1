@@ -25,4 +25,5 @@ __all__ = [
     "TaskRequest",
     "TaskService",
     "TaskValidationError",
+    "parse_task_text",
 ]

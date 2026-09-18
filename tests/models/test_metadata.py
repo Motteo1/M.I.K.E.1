@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from mike_common.db import Base
-from mike_common.db.models import ALL_MODEL_CLASSES
 from sqlalchemy import String, text
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.sql.ddl import CreateTable
+
+from mike_common.db import Base
+from mike_common.db.models import ALL_MODEL_CLASSES
 
 EXPECTED_TABLES: set[str] = {
     # 2.1
@@ -95,7 +96,7 @@ def test_createall_smoke_all_tables() -> None:
         ).fetchall()
     engine.dispose()
     names = {r[0] for r in rows}
-    assert EXPECTED_TABLES <= names
+    assert names >= EXPECTED_TABLES
 
 
 def test_bigserial_pk_variant() -> None:

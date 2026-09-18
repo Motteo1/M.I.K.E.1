@@ -6,6 +6,9 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
 from mike_common.db.models import (
     ApprovalBatch,
     ApprovalRequest,
@@ -24,8 +27,6 @@ from mike_common.db.models import (
     User,
     WeatherCache,
 )
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
 
 
 @pytest.fixture()

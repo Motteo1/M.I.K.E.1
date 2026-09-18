@@ -114,4 +114,4 @@ class ToolFunction(UUIDPkMixin, Base):
     )
 
 
-__all__ = ["RegisteredTool", "BuilderJob", "ToolFunction"]
+__all__ = ["BuilderJob", "RegisteredTool", "ToolFunction"]

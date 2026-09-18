@@ -62,4 +62,4 @@ class InboxMessage(Base):
     ai_draft_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
 
 
-__all__ = ["OutboxMessage", "InboxMessage"]
+__all__ = ["InboxMessage", "OutboxMessage"]

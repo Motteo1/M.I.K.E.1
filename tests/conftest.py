@@ -21,8 +21,8 @@ from sqlalchemy.orm import Session, sessionmaker
 # ambient environment (DATABASE_URL may point at real PG in dev).
 os.environ["DATABASE_URL"] = "sqlite:///./.pytest-mike.db"
 
-from mike_common.db import Base  # noqa: E402
-from mike_common.db.models import ALL_MODEL_CLASSES  # noqa: E402, F401
+from mike_common.db import Base
+from mike_common.db.models import ALL_MODEL_CLASSES  # noqa: F401
 
 TEST_DB_FILE = Path("./.pytest-mike.db")
 

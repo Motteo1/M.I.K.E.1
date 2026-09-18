@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import DateTime, String, Text
-from sqlalchemy.dialects.postgresql import INET, JSONB, UUID as PG_UUID
+from sqlalchemy.dialects.postgresql import INET, JSONB
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import (
     DeclarativeBase,
     Mapped,
     mapped_column,
 )
-
 
 # ── Portable custom types ────────────────────────────────────────────────────
 
@@ -170,7 +170,7 @@ def generate_uuid() -> uuid.UUID:
 
 def utcnow() -> datetime:
     """Return current UTC time with timezone."""
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 # ── Declarative base ─────────────────────────────────────────────────────────
