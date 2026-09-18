@@ -1,0 +1,76 @@
+:root {
+  --tier-0: #4caf50;
+  --tier-1: #8bc34a;
+  --tier-2: #ff9800;
+  --tier-3: #f44336;
+  --bg: #f5f6f8;
+  --card: #ffffff;
+  --text: #1c1e21;
+  --muted: #65676b;
+  --accent: #1f6feb;
+  --border: #d8dadf;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.app { max-width: 960px; margin: 0 auto; padding: 1rem; }
+.app-header h1 { font-size: 1.4rem; }
+
+/* ── Chat ─────────────────────────────────────────────── */
+.chat-history { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 1rem; }
+.chat-msg { padding: 0.5rem 0.75rem; border-radius: 12px; max-width: 75%; }
+.chat-msg.user { align-self: flex-end; background: var(--accent); color: #fff; }
+.chat-msg.assistant { align-self: flex-start; background: var(--card); border: 1px solid var(--border); }
+.chat-composer { display: flex; gap: 0.5rem; }
+.chat-composer input { flex: 1; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 8px; }
+
+/* ── Approval dashboard ───────────────────────────────── */
+.approval-dashboard { display: grid; gap: 0.75rem; margin-top: 1rem; }
+.approval-card { background: var(--card); border: 1px solid var(--border); border-left-width: 6px; border-radius: 10px; padding: 0.75rem 1rem; }
+.approval-card.tier-0 { border-left-color: var(--tier-0); }
+.approval-card.tier-1 { border-left-color: var(--tier-1); }
+.approval-card.tier-2 { border-left-color: var(--tier-2); }
+.approval-card.tier-3 { border-left-color: var(--tier-3); }
+.tier-badge { font-size: 0.72rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; color: #fff; }
+.tier-badge-0 { background: var(--tier-0); }
+.tier-badge-1 { background: var(--tier-1); }
+.tier-badge-2 { background: var(--tier-2); }
+.tier-badge-3 { background: var(--tier-3); }
+.action-type { margin-left: 0.5rem; color: var(--muted); font-size: 0.8rem; }
+.dimensions { margin: 0.5rem 0; display: grid; gap: 4px; }
+.dim-row { display: grid; grid-template-columns: 60px 1fr 40px; align-items: center; gap: 0.5rem; font-size: 0.78rem; }
+.dim-track { background: #e9ebee; border-radius: 4px; height: 8px; overflow: hidden; }
+.dim-fill { height: 100%; background: var(--accent); }
+.approval-card footer { display: flex; gap: 0.5rem; }
+.approval-card footer button { flex: 1; padding: 6px 0; border-radius: 6px; border: 1px solid var(--border); background: #fff; cursor: pointer; }
+.batch { border: 2px dashed var(--border); border-radius: 12px; padding: 0.75rem; }
+.batch h3 { margin: 0 0 0.5rem; font-size: 0.85rem; color: var(--muted); }
+
+/* ── Domain browser ───────────────────────────────────── */
+.domain-node button { display: flex; justify-content: space-between; width: 100%; padding: 4px 8px; background: none; border: none; cursor: pointer; }
+.domain-node[data-selected="true"] > button { background: #e8f0fe; border-radius: 6px; }
+.domain-count { color: var(--muted); }
+
+/* ── Tasks / calendar / charts ────────────────────────── */
+.task.done span { text-decoration: line-through; color: var(--muted); }
+.task.priority-high { border-left: 4px solid var(--tier-3); }
+.task.priority-medium { border-left: 4px solid var(--tier-2); }
+.task.priority-low { border-left: 4px solid var(--tier-0); }
+.bars { display: flex; align-items: flex-end; gap: 8px; height: 120px; }
+.bar { background: var(--accent); width: 32px; }
+
+/* ── Code review / plan / debug ───────────────────────── */
+.sev-high h4 { color: var(--tier-3); }
+.sev-medium h4 { color: var(--tier-2); }
+.sev-low h4 { color: var(--tier-0); }
+.plan-step.checkpoint { border-left: 4px solid var(--tier-2); padding-left: 8px; }
+.plan-step.status-awaiting_approval { background: #fff8e1; }
+.trace.level-error { color: var(--tier-3); }
+.trace.level-warn { color: var(--tier-2); }
+.restricted { color: var(--muted); font-style: italic; }
