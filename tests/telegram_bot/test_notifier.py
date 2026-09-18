@@ -75,6 +75,18 @@ class TestNotifierDelivery:
         notifier.flush()
         assert transport.sent == ["1:any"]
 
+    def test_quiet_window_configured_but_inactive_sends(self) -> None:
+        """P3-T01 coverage: quiet hours configured but not currently active."""
+        transport = RecordingTransport()
+        queue = OutboxQueue(transport=transport, connected=True)
+        notifier = TelegramNotifier(
+            queue=queue,
+            quiet_window=lambda: None,  # window exists, but it's not quiet now
+        )
+        notifier.notify(chat_id=1, text="daytime news", silent=True)
+        notifier.flush()
+        assert transport.sent == ["1:daytime news"]
+
     def test_payload_includes_message_id(self) -> None:
         transport = RecordingTransport()
         queue = OutboxQueue(transport=transport, connected=False)
