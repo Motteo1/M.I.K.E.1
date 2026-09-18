@@ -83,7 +83,7 @@ class BuildPipeline:
         lint_result = None if skip_lint else self._run_lint(stream, files)
         if test_result.passed and (skip_lint or (lint_result is not None and lint_result.passed)):
             stream.emit("done", "completed", "all checks passed")
-            return self._result(True, files, stream, 0, False, start)
+            return self._result(True, files, stream, 0, False, start, test_result, lint_result)
 
         rounds = 0
         while rounds < self._max_fix_rounds:
@@ -98,11 +98,13 @@ class BuildPipeline:
             lint_result = None if skip_lint else self._run_lint(stream, files)
             if test_result.passed and (skip_lint or (lint_result is not None and lint_result.passed)):
                 stream.emit("done", "completed", f"fixed after {rounds + 1} round(s)")
-                return self._result(True, files, stream, rounds + 1, False, start)
+                return self._result(True, files, stream, rounds + 1, False, start, test_result, lint_result)
             rounds += 1
 
         stream.emit("failed", "failed", f"exhausted {self._max_fix_rounds} fix rounds")
-        return self._result(False, files, stream, rounds, rounds >= self._max_fix_rounds, start)
+        return self._result(
+            False, files, stream, rounds, rounds >= self._max_fix_rounds, start, test_result, lint_result
+        )
 
     def _run_test(self, stream: EventStream, files: list[GeneratedFile]) -> TestResult:
         stream.emit("test", "started", "running tests")
@@ -126,6 +128,8 @@ class BuildPipeline:
         rounds: int,
         rounds_exceeded: bool,
         start: float,
+        test_result: TestResult | None = None,
+        lint_result: LintResult | None = None,
     ) -> BuildResult:
         duration_ms = int((time.monotonic() - start) * 1000)
         return BuildResult(
@@ -135,4 +139,6 @@ class BuildPipeline:
             rounds=rounds,
             rounds_exceeded=rounds_exceeded,
             total_duration_ms=duration_ms,
+            test_result=test_result,
+            lint_result=lint_result,
         )
