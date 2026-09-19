@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import uuid
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 
 from mike_common.db import Base
+from mike_common.db.models.audit import AuditLog
 
 from ..dependencies import get_current_user
 
@@ -108,6 +109,29 @@ def _row_to_card(row: Any) -> ApprovalCard:
     )
 
 
+def _audit(
+    session: Any,
+    *,
+    actor: str,
+    action: str,
+    target: str,
+    result: str,
+    metadata: dict[str, Any] | None = None,
+) -> None:
+    """Append an immutable audit_log row (§4.7: approval lifecycle is audited)."""
+    session.add(
+        AuditLog(
+            actor=actor[:64],
+            actor_type="user",
+            action=action,
+            target=target[:512],
+            metadata_json=metadata or {},
+            result=result,
+        )
+    )
+    session.commit()
+
+
 # ── Endpoints ───────────────────────────────────────────────────────────────
 
 
@@ -164,7 +188,12 @@ def get_approval(approval_id: str, request: Request) -> ApprovalCard:
 
 
 @router.post("/{approval_id}/approve")
-def approve_request(approval_id: str, body: ApproveRequest, request: Request) -> dict[str, str]:
+def approve_request(
+    approval_id: str,
+    body: ApproveRequest,
+    request: Request,
+    current_user: Annotated[dict[str, str], Depends(get_current_user)],
+) -> dict[str, str]:
     """Approve an approval request."""
     session_factory = _get_session_factory(request)
     session = session_factory()
@@ -177,7 +206,16 @@ def approve_request(approval_id: str, body: ApproveRequest, request: Request) ->
         ).fetchone()
         if not row:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approval not found")
+        actor = current_user.get("sub", "unknown")
         if row.status != "pending":
+            _audit(
+                session,
+                actor=actor,
+                action="approval.approve",
+                target=approval_id,
+                result="denied",
+                metadata={"reason": f"status={row.status}"},
+            )
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Cannot approve: status={row.status}")
 
         session.execute(
@@ -185,14 +223,18 @@ def approve_request(approval_id: str, body: ApproveRequest, request: Request) ->
             .where(table.c.id == uuid.UUID(approval_id))
             .values(status="approved")
         )
-        session.commit()
+        _audit(session, actor=actor, action="approval.approve", target=approval_id, result="success")
         return {"status": "approved", "approval_id": approval_id}
     finally:
         session.close()
 
 
 @router.post("/{approval_id}/reject")
-def reject_request(approval_id: str, request: Request) -> dict[str, str]:
+def reject_request(
+    approval_id: str,
+    request: Request,
+    current_user: Annotated[dict[str, str], Depends(get_current_user)],
+) -> dict[str, str]:
     """Reject an approval request."""
     session_factory = _get_session_factory(request)
     session = session_factory()
@@ -205,7 +247,16 @@ def reject_request(approval_id: str, request: Request) -> dict[str, str]:
         ).fetchone()
         if not row:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approval not found")
+        actor = current_user.get("sub", "unknown")
         if row.status != "pending":
+            _audit(
+                session,
+                actor=actor,
+                action="approval.reject",
+                target=approval_id,
+                result="denied",
+                metadata={"reason": f"status={row.status}"},
+            )
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Cannot reject: status={row.status}")
 
         session.execute(
@@ -213,7 +264,7 @@ def reject_request(approval_id: str, request: Request) -> dict[str, str]:
             .where(table.c.id == uuid.UUID(approval_id))
             .values(status="rejected")
         )
-        session.commit()
+        _audit(session, actor=actor, action="approval.reject", target=approval_id, result="success")
         return {"status": "rejected", "approval_id": approval_id}
     finally:
         session.close()
