@@ -229,7 +229,7 @@ class TestFixLoopWiring:
 
 class TestSecurityGate:
     def test_secret_in_generated_file_blocks_job(self) -> None:
-        secret_files = [_file("config.py", "AWS_ACCESS_KEY_ID = 'AKIAIOSFODNN7EXAMPLE'\n")]
+        secret_files = [_file("config.py", "AWS_ACCESS_KEY_ID = 'AKIAIOSFODNN7EXAMPLE'\n")]  # secrets-scan: ok AWS doc example
         writes: list[str] = []
         def record_write(path: str, data: bytes) -> None:
             writes.append(path)

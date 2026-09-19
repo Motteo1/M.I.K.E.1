@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 TEST_DB_FILE = ".pytest-dockerproxy.db"
 
 # Base64-encoded 32-byte secret (same shape production uses).
-TEST_HMAC_SECRET = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+TEST_HMAC_SECRET = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="  # secrets-scan: ok fake 32B test fixture
 
 
 @pytest.fixture()

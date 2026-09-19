@@ -209,7 +209,9 @@ class TestSmtpFlusher:
     def test_attachment_payload_passed_through(self) -> None:
         smtp = FakeSmtpClient()
         flusher = SmtpFlusher(smtp_client=smtp)
-        row = _outbox_row(attachments=[{"path": "/tmp/x.pdf", "size": 10, "mime": "application/pdf"}])
+        row = _outbox_row(
+            attachments=[{"path": "/srv/attachments/attachment.pdf", "size": 10, "mime": "application/pdf"}]
+        )
         flusher.flush_batch([row])
         assert len(smtp.sent) == 1
 

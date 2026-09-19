@@ -79,7 +79,7 @@ class RSSFetcher:
         try:
             import defusedxml.ElementTree  # type: ignore[import-untyped]
 
-            root = defusedxml.ElementTree.fromstring(resp.text)
+            root = defusedxml.ElementTree.fromstring(resp.text)  # nosec B405 - defusedxml, never stdlib ET
         except ET.ParseError as exc:
             raise FetchError(f"failed to parse feed XML: {feed_url}") from exc
 
