@@ -12,7 +12,7 @@ from mike_common.db import Base
 from services.api_gateway.schemas import ToolCall  # noqa: TC001 - runtime pydantic model
 from services.knowledge_bank.schemas import KnowledgeSearchResult  # noqa: TC001 - runtime pydantic model
 
-from ..dependencies import get_current_user
+from ..dependencies import CurrentUser, get_current_user
 
 router = APIRouter(
     prefix="/api/v1",
@@ -50,7 +50,7 @@ class ChatRequest(BaseModel):
     attachments: list[AttachmentRef] = []
     channel: str = "ui"
     function_calling_enabled: bool = True
-    force_offline: bool = False
+    force_offline: bool = False  # §1.1 air-gapped degradation flag
 
 
 class ChatResponse(BaseModel):
@@ -106,16 +106,122 @@ def _get_session_factory(request: Request) -> Any:
 
 
 @router.post("/chat", response_model=ChatResponse)
-def send_chat(body: ChatRequest, request: Request) -> ChatResponse:
-    """Send a chat message — routes through n8n webhook (stubbed for now)."""
+def send_chat(
+    body: ChatRequest,
+    request: Request,
+    current_user: CurrentUser,
+) -> ChatResponse:
+    """Send a chat message — routes through n8n webhook (stubbed for now).
+
+    The conversation turn is always persisted (§2.9 conversation memory,
+    Enhancement 3) and ``offline_mode`` reflects the air-gapped degradation
+    path (§1.1: local inference keeps working when the internet is down).
+    """
     conversation_id = body.conversation_id or str(uuid.uuid4())
+    offline_mode = bool(body.force_offline)
     # In production, this forwards to n8n webhook and returns the LLM response.
     # For now, return a stubbed response.
+    _persist_chat_turn(
+        request,
+        user_sub=current_user.get("sub", ""),
+        conversation_id=conversation_id,
+        user_message=body.message,
+        assistant_reply=f"[Stubbed response to: {body.message}]",
+        channel=body.channel,
+        offline_mode=offline_mode,
+    )
     return ChatResponse(
         reply=f"[Stubbed response to: {body.message}]",
         conversation_id=conversation_id,
         tokens_used=0,
+        offline_mode=offline_mode,
     )
+
+
+def _persist_chat_turn(
+    request: Request,
+    *,
+    user_sub: str,
+    conversation_id: str,
+    user_message: str,
+    assistant_reply: str,
+    channel: str,
+    offline_mode: bool,
+) -> None:
+    """Persist one chat turn: conversation row + user/assistant messages.
+
+    Best-effort (chat must never fail because memory write failed) but
+    verifies cleanly in the E2E suite: P3-T07 sim 5 asserts message_count.
+    """
+    import uuid as _uuid
+    from datetime import UTC, datetime
+
+    from sqlalchemy import select, update
+
+    convo_table = Base.metadata.tables.get("conversation")
+    msg_table = Base.metadata.tables.get("conversation_message")
+    user_table = Base.metadata.tables.get("user")
+    if convo_table is None or msg_table is None:
+        return
+    try:
+        convo_uuid = _uuid.UUID(conversation_id)
+    except ValueError:
+        return
+    session_factory = _get_session_factory(request)
+    session = session_factory()
+    try:
+        now = datetime.now(UTC)
+        user_id: _uuid.UUID | None = None
+        if user_table is not None and user_sub:
+            # JWT sub is the user UUID (auth.py issues tokens with sub=user_id).
+            user_row = session.execute(
+                select(user_table.c.id).where(user_table.c.id == _uuid.UUID(user_sub))
+            ).fetchone()
+            if user_row is not None:
+                user_id = user_row.id
+        if user_id is None:
+            return  # §2.9: conversation rows are user-owned; skip anonymous turns
+        existing = session.execute(
+            convo_table.select().where(convo_table.c.id == convo_uuid)
+        ).fetchone()
+        if existing is None:
+            session.execute(
+                convo_table.insert().values(
+                    id=convo_uuid,
+                    user_id=user_id,
+                    title=user_message[:512] or None,
+                    started_at=now,
+                    last_message_at=now,
+                    message_count=2,
+                    summary_status="unsummarized",
+                )
+            )
+        else:
+            session.execute(
+                update(convo_table)
+                .where(convo_table.c.id == convo_uuid)
+                .values(last_message_at=now, message_count=existing.message_count + 2)
+            )
+        session.execute(
+            msg_table.insert().values(
+                conversation_id=convo_uuid,
+                role="user",
+                content=user_message,
+                channel=channel,
+            )
+        )
+        session.execute(
+            msg_table.insert().values(
+                conversation_id=convo_uuid,
+                role="assistant",
+                content=assistant_reply,
+                channel=channel,
+                injected_context={"offline_mode": offline_mode},
+            )
+        )
+        session.commit()
+    except Exception:  # memory persistence is best-effort
+        session.rollback()
 
 
 @router.get("/conversations", response_model=list[ConversationSummary])
