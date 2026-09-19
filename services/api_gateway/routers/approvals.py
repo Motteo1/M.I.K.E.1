@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -230,6 +231,7 @@ def approve_request(
             .values(
                 status="approved",
                 approval_token_hash=hashlib.sha256(raw_token.encode()).hexdigest(),
+                resolved_at=datetime.now(UTC),
             )
         )
         _audit(session, actor=actor, action="approval.approve", target=approval_id, result="success")
@@ -275,7 +277,7 @@ def reject_request(
         session.execute(
             table.update()
             .where(table.c.id == uuid.UUID(approval_id))
-            .values(status="rejected")
+            .values(status="rejected", resolved_at=datetime.now(UTC))
         )
         _audit(session, actor=actor, action="approval.reject", target=approval_id, result="success")
         return {"status": "rejected", "approval_id": approval_id}
