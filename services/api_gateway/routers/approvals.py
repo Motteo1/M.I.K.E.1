@@ -218,13 +218,26 @@ def approve_request(
             )
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Cannot approve: status={row.status}")
 
+        # §4.6 step 4: one-time 32-byte nonce, hashed onto the row, 60s TTL
+        # downstream (the Docker Proxy validates + consumes it).
+        import hashlib
+        import secrets
+
+        raw_token = secrets.token_urlsafe(32)
         session.execute(
             table.update()
             .where(table.c.id == uuid.UUID(approval_id))
-            .values(status="approved")
+            .values(
+                status="approved",
+                approval_token_hash=hashlib.sha256(raw_token.encode()).hexdigest(),
+            )
         )
         _audit(session, actor=actor, action="approval.approve", target=approval_id, result="success")
-        return {"status": "approved", "approval_id": approval_id}
+        return {
+            "status": "approved",
+            "approval_id": approval_id,
+            "approval_token": raw_token,
+        }
     finally:
         session.close()
 
