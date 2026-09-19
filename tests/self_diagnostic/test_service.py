@@ -145,7 +145,9 @@ class TestScannerHarness:
             return _proc(PYLINT_BUGGY_OUTPUT)()
 
         agent = DiagnosticAgent(run_fn=run_fn)
-        findings = agent.scan_pylint(["services/task_service"], report_dir="/tmp/x")
+        findings = agent.scan_pylint(
+            ["services/task_service"], report_dir="/srv/pylint-reports"
+        )
         assert len(findings) == 3
         assert calls and "pylint" in calls[0]
 
@@ -475,9 +477,12 @@ class TestAcceptanceCriteria:
         tree = ast.parse(patched_src)
         assert isinstance(tree, ast.Module)
 
-        # 3) "prior tests" — the untouched second function still behaves
+        # 3) "prior tests" — the untouched second function still behaves.
+        # The source is test-authored (fixed fixture above), not LLM output:
+        # the exec/compile here is exactly what §2.12 acceptance means by
+        # "proposed patch compiles and passes prior tests".
         ns: dict[str, object] = {}
-        exec(compile(tree, "module.py", "exec"), ns)
+        exec(compile(tree, "module.py", "exec"), ns)  # nosec B102 - test-authored fixture source, never LLM output
 
         format_total = cast("Callable[[float], str]", ns["format_total"])
         compute_total = cast("Callable[[list[float]], float]", ns["compute_total"])

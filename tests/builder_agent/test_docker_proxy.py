@@ -19,7 +19,7 @@ from services.builder_agent.docker_proxy import (
 
 PROXY_BASE = "http://docker-proxy:9000"
 # base64 of 32 bytes — the minimum the ServiceTokenMinter accepts.
-SHARED_SECRET = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+SHARED_SECRET = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="  # secrets-scan: ok fake 32B test fixture
 
 
 @pytest.fixture()

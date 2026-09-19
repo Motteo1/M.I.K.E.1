@@ -43,7 +43,7 @@ class FinalizeResult:
 
 def _git(repo: Path, *args: str) -> str:
     """Run a git command as the KB role; raises FinalizeError on failure."""
-    result = subprocess.run(
+    result = subprocess.run(  # nosec B603, B607 - fixed "git" argv, scrubbed env, no shell
         ["git", "-C", str(repo), *args],
         capture_output=True,
         text=True,

@@ -45,7 +45,10 @@ class OcrEngine:
 
             if pytesseract.get_tesseract_version() is not None:
                 return "tesseract"
-        except Exception:
+        except Exception:  # nosec B110 - probe: pytesseract raises EnvironmentError subclasses when tesseract is absent; must fall through to fallback
+            # Probe only: pytesseract raises EnvironmentError subclasses (not
+            # ImportError) when the tesseract binary is absent. OCR is strictly
+            # optional, so any probe failure must fall through to fallback.
             pass
         return "fallback"
 
@@ -74,6 +77,7 @@ def is_ocr_available() -> bool:
 
         return pytesseract.get_tesseract_version() is not None
     except Exception:
+        # Probe only (see _detect_engine): never let optional-dep failure raise.
         return False
 
 

@@ -96,7 +96,7 @@ class TestSecurityPreScan:
     def test_hardcoded_api_key_detected(self) -> None:
         from services.builder_agent.security import SecretFinding, SecurityPreScan
 
-        src = 'API_KEY = "sk-1234567890abcdef1234567890abcdef"\n'
+        src = 'API_KEY = "sk-1234567890abcdef1234567890abcdef"\n'  # secrets-scan: ok fake fixture
         scan = SecurityPreScan()
         result = scan.scan([_file("config.py", src)])
         assert result.clean is False
@@ -119,7 +119,7 @@ class TestSecurityPreScan:
     def test_aws_key_pattern_detected(self) -> None:
         from services.builder_agent.security import SecurityPreScan
 
-        src = 'aws_key = "AKIAIOSFODNN7EXAMPLE"\n'
+        src = 'aws_key = "AKIAIOSFODNN7EXAMPLE"\n'  # secrets-scan: ok AWS doc example
         scan = SecurityPreScan()
         result = scan.scan([_file("deploy.py", src)])
         assert result.clean is False

@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
 TEST_DB_FILE = Path("./.pytest-integration.db")
-TEST_HMAC_SECRET = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="  # base64 32B
+TEST_HMAC_SECRET = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="  # base64 32B  # secrets-scan: ok fake fixture
 
 
 def _fresh_engine() -> Iterator[Engine]:
@@ -164,7 +164,7 @@ def create_user(session: Session, username: str | None = None) -> dict[str, str]
     """Insert a user row; returns credentials + id."""
     user_id = uuid.uuid4()
     username = username or f"integ-{uuid.uuid4().hex[:8]}"
-    password = "integration-pass-123"
+    password = "integration-pass-123"  # secrets-scan: ok fake test fixture
     session.execute(
         Base.metadata.tables["user"].insert().values(
             id=user_id,
@@ -181,7 +181,7 @@ def create_user(session: Session, username: str | None = None) -> dict[str, str]
 def register_and_login(client: TestClient) -> dict[str, str]:
     """Register through the real endpoint and return an auth header."""
     username = f"integ-{uuid.uuid4().hex[:8]}"
-    password = "integration-pass-123"
+    password = "integration-pass-123"  # secrets-scan: ok fake test fixture
     resp = client.post(
         "/auth/register", json={"username": username, "password": password}
     )
