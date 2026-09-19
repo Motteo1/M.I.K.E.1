@@ -90,6 +90,24 @@ def _audit_send(
     )
 
 
+def _audit_defer(conn: Any, *, count: int) -> None:
+    """Append one immutable audit_log row for a connectivity deferral (§4.7)."""
+    from mike_common.db import Base
+
+    conn.execute(
+        Base.metadata.tables["audit_log"]
+        .insert()
+        .values(
+            actor="outbox_inbox",
+            actor_type="service",
+            action="email.defer",
+            target=f"outbox:deferred:{count}",
+            **{"metadata": {"reason": "connectivity_probe_down", "deferred": count}},
+            result="success",
+        )
+    )
+
+
 def flush_outbox(
     engine: Engine,
     *,
@@ -203,6 +221,10 @@ def flush_outbox(
             else:
                 # Connectivity-gated: the whole batch was deferred, stays pending.
                 deferred_ids.append(row_id)
+
+        if deferred_ids and not sent_ids and not failed_ids and not exhausted_ids:
+            # §4.7: an offline deferral is an email-queue outcome worth auditing.
+            _audit_defer(conn, count=len(deferred_ids))
 
     return {
         "sent": result.sent,
