@@ -87,6 +87,82 @@ def _get_session_factory(request: Request) -> Any:
     return factory
 
 
+TIER_3_COOLDOWN_SECONDS = 300  # §4.2/§4.3: 5 minutes after a Tier 3 decision
+
+
+def _verify_tier3_credentials(
+    session: Any,
+    *,
+    actor_sub: str,
+    row: Any,
+    totp_code: str | None,
+    password: str | None,
+    approval_id: str,
+) -> None:
+    """§4.2 UI channel, Tier 3: TOTP + Password + 5-min cooldown.
+
+    Raises HTTPException 403 when any factor fails or the actor is still in
+    a Tier 3 cooldown window from a previous decision.  Every refusal is
+    audit-logged (§4.7: authentication success/fail, tier escalations).
+    """
+    from datetime import UTC, datetime
+
+    from sqlalchemy import select
+
+    from mike_common.security.passwords import verify_password
+    from mike_common.security.totp import TotpManager
+
+    def _deny(reason: str) -> None:
+        _audit(
+            session,
+            actor=actor_sub,
+            action="approval.approve",
+            target=approval_id,
+            result="denied",
+            metadata={"reason": reason, "mfa": True},
+        )
+        raise HTTPException(status_code=403, detail=reason)
+
+    user_table = Base.metadata.tables["user"]
+    user_row = session.execute(
+        select(user_table).where(user_table.c.id == row.requester)
+    ).fetchone()
+    if user_row is None:
+        _deny("requester not found")
+
+    # Cooldown: any Tier 3 decision by this user within the window blocks.
+    approval = Base.metadata.tables["approval_request"]
+
+    last_decided = session.execute(
+        select(approval.c.resolved_at)
+        .where(approval.c.requester == row.requester)
+        .where(approval.c.tier >= 3)
+        .where(approval.c.resolved_at.is_not(None))
+        .order_by(approval.c.resolved_at.desc())
+        .limit(1)
+    ).fetchone()
+    if last_decided is not None and last_decided.resolved_at is not None:
+        decided_at = last_decided.resolved_at
+        if decided_at.tzinfo is None:  # SQLite returns naive UTC
+            decided_at = decided_at.replace(tzinfo=UTC)
+        elapsed = (datetime.now(UTC) - decided_at).total_seconds()
+        if elapsed < TIER_3_COOLDOWN_SECONDS:
+            _deny(
+                f"tier 3 cooldown active: retry in {int(TIER_3_COOLDOWN_SECONDS - elapsed)}s"
+            )
+
+    # Factor 1: password.
+    if not password or not verify_password(password, user_row.password_hash):
+        _deny("tier 3 requires the account password")
+
+    # Factor 2: TOTP (must be enrolled; scratch codes handled out of band).
+    if not user_row.totp_enabled or not user_row.totp_secret:
+        _deny("tier 3 requires TOTP enrollment")
+    manager = TotpManager()
+    if not totp_code or not manager.verify(user_row.totp_secret, totp_code):
+        _deny("invalid TOTP code")
+
+
 def _row_to_card(row: Any) -> ApprovalCard:
     """Convert a DB row to an ApprovalCard."""
     return ApprovalCard(
@@ -218,6 +294,17 @@ def approve_request(
                 metadata={"reason": f"status={row.status}"},
             )
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Cannot approve: status={row.status}")
+
+        # §4.2: Tier 3 (MFA + cooldown) enforced server-side.
+        if row.tier >= 3:
+            _verify_tier3_credentials(
+                session,
+                actor_sub=actor,
+                row=row,
+                totp_code=body.totp_code,
+                password=body.password,
+                approval_id=approval_id,
+            )
 
         # §4.6 step 4: one-time 32-byte nonce, hashed onto the row, 60s TTL
         # downstream (the Docker Proxy validates + consumes it).

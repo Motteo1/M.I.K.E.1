@@ -48,7 +48,8 @@ def _fresh_engine() -> Iterator[Engine]:
     if TEST_DB_FILE.exists():
         TEST_DB_FILE.unlink()
     eng = create_engine(
-        f"sqlite:///{TEST_DB_FILE}", connect_args={"check_same_thread": False}
+        f"sqlite:///{TEST_DB_FILE}",
+        connect_args={"check_same_thread": False, "timeout": 30},
     )
 
     @event.listens_for(eng, "connect")

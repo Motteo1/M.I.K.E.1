@@ -61,7 +61,7 @@ VALID_TRIGGERS = frozenset({"scheduled", "manual", "alert"})
 VALID_PATCH_TYPES = frozenset({"bugfix", "security", "perf", "refactor"})
 VALID_SCANNERS = frozenset({"pylint", "bandit", "trivy", "integration"})
 
-_SEVERITY_ORDER = {"low": 1, "medium": 2, "high": 3, "critical": 4}
+_SEVERITY_ORDER = {"low": 1, "medium": 2, "high": 3, "critical": 4, "error": 4}
 
 _PYLINT_RE = re.compile(
     r"^(?P<file>[^:]+):(?P<line>\d+):\s*\[(?P<code>[A-Z]\d+)\((?P<symbol>[a-z0-9-]+)\)[^\]]*\]\s*(?P<msg>.*)$"
