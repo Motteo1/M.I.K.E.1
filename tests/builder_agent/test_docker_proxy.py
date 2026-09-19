@@ -18,7 +18,8 @@ from services.builder_agent.docker_proxy import (
 )
 
 PROXY_BASE = "http://docker-proxy:9000"
-SHARED_SECRET = "test-secret"
+# base64 of 32 bytes — the minimum the ServiceTokenMinter accepts.
+SHARED_SECRET = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
 
 
 @pytest.fixture()
@@ -44,7 +45,10 @@ class TestAllowlist:
             return_value=httpx.Response(200, json={"container_id": "c1", "exit_code": 0})
         )
         resp = client.run_test_container(
-            image="localhost:5000/u/n:abc", cmd=["pytest"], timeout_s=60
+            image="localhost:5000/u/n:abc",
+            cmd=["pytest"],
+            timeout_s=60,
+            approval_token="tok",
         )
         assert resp["exit_code"] == 0
         assert route.called
@@ -54,7 +58,9 @@ class TestAllowlist:
         route = respx.post(f"{PROXY_BASE}/internal/docker/push-local-registry").mock(
             return_value=httpx.Response(200, json={"pushed": True})
         )
-        assert client.push_local_registry("localhost:5000/u/n:abc")["pushed"] is True
+        assert client.push_local_registry(
+            "localhost:5000/u/n:abc", approval_token="tok"
+        )["pushed"] is True
         assert route.called
 
     @respx.mock
@@ -80,7 +86,7 @@ class TestGuards:
 
     def test_push_non_local_rejected(self, client: DockerProxyClient) -> None:
         with pytest.raises(ProxyDeniedError, match="localhost:5000"):
-            client.push_local_registry("ghcr.io/u/n:1")
+            client.push_local_registry("ghcr.io/u/n:1", approval_token="tok")
 
     def test_run_with_volumes_rejected(self, client: DockerProxyClient) -> None:
         with pytest.raises(ProxyDeniedError, match="volume"):
@@ -103,13 +109,19 @@ class TestGuards:
 
 class TestAuthAndErrors:
     @respx.mock
-    def test_shared_secret_sent_as_header(self, client: DockerProxyClient) -> None:
+    def test_service_token_sent_as_header(self, client: DockerProxyClient) -> None:
+        """§P1-T06: builder authenticates with an HMAC service token."""
+        from mike_common.security.service_tokens import ServiceTokenMinter
+
         route = respx.post(f"{PROXY_BASE}/internal/docker/build").mock(
             return_value=httpx.Response(200, json={})
         )
         client.build_image(context_dir="/w", image_tag="localhost:5000/u/n:abc")
         request = route.calls.last.request
-        assert request.headers["x-shared-secret"] == SHARED_SECRET
+        token = request.headers["x-service-token"]
+        minter = ServiceTokenMinter(secret=SHARED_SECRET)
+        claims = minter.verify(token, "builder-agent", "docker-proxy")
+        assert claims.sender == "builder-agent"
 
     @respx.mock
     def test_403_raises_denied(self, client: DockerProxyClient) -> None:

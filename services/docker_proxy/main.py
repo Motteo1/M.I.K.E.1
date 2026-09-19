@@ -14,6 +14,7 @@ All requests (allowed or denied) write to the immutable ``audit_log``.
 from __future__ import annotations
 
 import contextlib
+import json
 import uuid
 from typing import TYPE_CHECKING, Any
 
@@ -122,7 +123,7 @@ def _audit(
                 "actor_type": "service",
                 "action": action,
                 "target": target,
-                "metadata": str(metadata or {}),
+                "metadata": json.dumps(metadata or {}),
                 "ip_address": None,
                 "request_id": str(uuid.uuid4()),
                 "result": result,

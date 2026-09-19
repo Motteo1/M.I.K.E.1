@@ -7,6 +7,11 @@ locally *before* any HTTP request leaves the Builder container:
   POST /internal/docker/stop-container      (approval_token required)
   POST /internal/docker/push-local-registry (localhost:5000 only)
 Everything else is denied without a network round-trip.
+
+Authentication (§P1-T06): every request carries an HMAC-signed short-lived
+service token (``X-Service-Token``) minted with sender ``builder-agent``
+and audience ``docker-proxy`` — the exact contract the proxy's
+``require_service_token`` dependency enforces.
 """
 
 from __future__ import annotations
@@ -15,7 +20,11 @@ from typing import Any
 
 import httpx
 
+from mike_common.security.service_tokens import ServiceTokenMinter
+
 _LOCAL_REGISTRY_PREFIX = "localhost:5000/"
+_BUILDER_SENDER = "builder-agent"
+_PROXY_AUDIENCE = "docker-proxy"
 
 
 class ProxyError(Exception):
@@ -39,6 +48,8 @@ class DockerProxyClient:
         self._base_url = base_url.rstrip("/")
         self._secret = shared_secret
         self._timeout_s = timeout_s
+        # Fail fast on a malformed HMAC secret (mirrors the proxy's minter).
+        self._minter = ServiceTokenMinter(secret=shared_secret)
 
     # ── public allowlisted operations ────────────────────────────────────
 
@@ -57,17 +68,23 @@ class DockerProxyClient:
         timeout_s: float,
         volumes: list[dict[str, str]] | None = None,
         network: str | None = None,
+        approval_token: str | None = None,
+        approval_id: str | None = None,
     ) -> dict[str, Any]:
         if volumes:
             raise ProxyDeniedError("volumes are forbidden in the sandbox allowlist")
         if network:
             raise ProxyDeniedError("network modes are forbidden in the sandbox allowlist")
+        if not approval_token:
+            raise ProxyDeniedError("run-container requires a one-time approval_token")
         self._require_local_registry(image)
         return self._post("/internal/docker/run-container", {
             "image": image,
             "cmd": cmd,
             "timeout": timeout_s,
             "network_disabled": True,
+            "approval_token": approval_token,
+            "approval_id": approval_id,
         })
 
     def stop_container(self, container_id: str, *, approval_token: str) -> dict[str, Any]:
@@ -78,9 +95,14 @@ class DockerProxyClient:
             "approval_token": approval_token,
         })
 
-    def push_local_registry(self, image_tag: str) -> dict[str, Any]:
+    def push_local_registry(self, image_tag: str, *, approval_token: str) -> dict[str, Any]:
+        if not approval_token:
+            raise ProxyDeniedError("push-local-registry requires a one-time approval_token")
         self._require_local_registry(image_tag)
-        return self._post("/internal/docker/push-local-registry", {"image_tag": image_tag})
+        return self._post("/internal/docker/push-local-registry", {
+            "image_tag": image_tag,
+            "approval_token": approval_token,
+        })
 
     # ── deliberately unsupported operations (fail locally) ───────────────
 
@@ -105,7 +127,11 @@ class DockerProxyClient:
             response = httpx.post(
                 f"{self._base_url}{path}",
                 json=payload,
-                headers={"x-shared-secret": self._secret},
+                headers={
+                    "X-Service-Token": self._minter.mint(
+                        sender=_BUILDER_SENDER, audience=_PROXY_AUDIENCE
+                    )
+                },
                 timeout=self._timeout_s,
             )
         except httpx.TimeoutException as exc:
