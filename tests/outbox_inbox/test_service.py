@@ -22,14 +22,14 @@ from services.outbox_inbox.poller import (
     InboxPoller,
     PolledEmail,
 )
-from services.outbox_inbox.probe import ConnectivityProbe, ProbeResult
+from services.outbox_inbox.probe import ProbeResult, TcpConnectivityProbe
 
 # ── probe ────────────────────────────────────────────────────────────────
 
 
 class TestConnectivityProbe:
     def test_probe_up(self) -> None:
-        probe = ConnectivityProbe(
+        probe = TcpConnectivityProbe(
             host="1.1.1.1", port=443, timeout_s=2.0, connect_fn=lambda h, p, t: True
         )
         result = probe.check()
@@ -40,15 +40,15 @@ class TestConnectivityProbe:
         def _refuse(host: str, port: int, timeout: float) -> bool:
             raise OSError("connection refused")
 
-        probe = ConnectivityProbe(
+        probe = TcpConnectivityProbe(
             host="1.1.1.1", port=443, timeout_s=2.0, connect_fn=_refuse
         )
         assert probe.check().connected is False
 
     def test_probe_no_dns_by_default(self) -> None:
         """The default connect target must be a raw IP, not a hostname."""
-        assert ConnectivityProbe.DEFAULT_HOST == "1.1.1.1"
-        assert ConnectivityProbe.DEFAULT_PORT == 443
+        assert TcpConnectivityProbe.DEFAULT_HOST == "1.1.1.1"
+        assert TcpConnectivityProbe.DEFAULT_PORT == 443
 
     def test_probe_tracks_state_transitions(self) -> None:
         states = [False, False, True, True, False]
@@ -61,7 +61,7 @@ class TestConnectivityProbe:
                 raise OSError("down")
             return True
 
-        probe = ConnectivityProbe(
+        probe = TcpConnectivityProbe(
             host="1.1.1.1", port=443, timeout_s=2.0, connect_fn=_flaky
         )
         assert probe.check().connected is False
@@ -235,7 +235,7 @@ class TestBackoffPolicy:
 
     def test_offline_blocks_flush(self) -> None:
         """Probe down → flusher returns zero sends and defers everything."""
-        probe = ConnectivityProbe(
+        probe = TcpConnectivityProbe(
             host="1.1.1.1", port=443, timeout_s=2.0,
             connect_fn=lambda h, p, t: (_ for _ in ()).throw(OSError("down")),
         )
@@ -247,7 +247,7 @@ class TestBackoffPolicy:
         assert smtp.sent == []
 
     def test_online_allows_flush(self) -> None:
-        probe = ConnectivityProbe(
+        probe = TcpConnectivityProbe(
             host="1.1.1.1", port=443, timeout_s=2.0, connect_fn=lambda h, p, t: True
         )
         smtp = FakeSmtpClient()

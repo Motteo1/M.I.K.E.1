@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import socket
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -22,7 +22,18 @@ class ProbeResult:
     transitioned: bool = False  # True when the state flipped vs the previous check
 
 
-class ConnectivityProbe:
+class ConnectivityProbe(Protocol):
+    """Structural probe interface: ``check()`` reports current connectivity.
+
+    A Protocol (not a concrete class) so tests and the runtime worker can
+    substitute fakes without inheritance; ``ConnectivityProbe`` below is the
+    production TCP implementation.
+    """
+
+    def check(self) -> ProbeResult: ...
+
+
+class TcpConnectivityProbe:
     DEFAULT_HOST = "1.1.1.1"
     DEFAULT_PORT = 443
 

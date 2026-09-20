@@ -26,6 +26,19 @@ test: ## Run unit tests (no Docker required)
 test-docker: ## Run all tests including Docker-dependent ones
 	python -m pytest tests/ -v --tb=short
 
+# ── Docker images (P4-T01) ──────────────────────────────────────────────────
+
+build-base: ## Build the shared hardened base image
+	docker build -t mike-base:local -f docker/base/Dockerfile .
+
+build-images: ## Build every per-service image (base first)
+	docker build -t mike-base:local -f docker/base/Dockerfile .
+	@for d in docker/services/*/; do \
+		name=mike/`basename $$d`; \
+		echo "building $$name"; \
+		docker build -t $$name -f $$d/Dockerfile . || exit 1; \
+	done
+
 test-coverage: ## Run tests with coverage report
 	python -m pytest tests/ -v -m "not docker" \
 		--cov=services/shared/mike_common \

@@ -1,0 +1,42 @@
+# M.I.K.E. Caddyfile (P4-T01, §1.2 service 1).
+#
+# TLS termination with the self-signed cert pair provisioned by setup.sh
+# (P4-T04 mounts them at /etc/caddy/certs/). The SPA is served from /srv/ui;
+# /api/* is proxied to the API Gateway on the frontend network. Health
+# endpoint is unauthenticated and unproxied for compose probes (P4-T05).
+
+{
+	admin off
+	auto_https off
+}
+
+:8443 {
+	tls /etc/caddy/certs/cert.pem /etc/caddy/certs/key.pem
+
+	# Liveness probe target.
+	respond /health "ok" 200
+
+	# Static SPA (React/Vite build from the ui/ stage).
+	root * /srv/ui
+	encode gzip zstd
+
+	# API surface → gateway (§3 public API lives under /api/v1/*).
+	handle /api/* {
+		reverse_proxy api-gateway:8000
+	}
+
+	# Everything else: SPA with history-API fallback.
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		# Baseline hardening for the UI surface.
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+}
