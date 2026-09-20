@@ -25,7 +25,7 @@ from mike_common.approval.engine import ApprovalEngine
 from services.builder_agent import orchestrator as builder_orchestrator
 from services.knowledge_bank.staging import KBStageManager, ValidationError
 from services.outbox_inbox.flusher import SmtpFlusher
-from services.outbox_inbox.probe import ConnectivityProbe
+from services.outbox_inbox.probe import TcpConnectivityProbe
 from services.self_diagnostic.service import DiagnosticAgent, PatchProposal
 from services.testing_framework.assertions import AssertionLibrary
 from services.testing_framework.mocks import (
@@ -276,7 +276,7 @@ def build_offline_flush_scenario() -> Scenario:
 
     def offline_step(lib: AssertionLibrary) -> None:
         runner: ScenarioRunner = sc.ctx["runner"]
-        probe = ConnectivityProbe(connect_fn=lambda h, p, t: False)
+        probe = TcpConnectivityProbe(connect_fn=lambda h, p, t: False)
         lib.expect(probe.check().connected is False, "probe reports offline")
         flusher = SmtpFlusher(smtp_client=runner.smtp, probe=probe)
         result = flusher.flush_batch([{"id": "m1", "recipient": "a@x.com", "subject": "s", "body": "b", "attempts": 0}])
@@ -285,14 +285,14 @@ def build_offline_flush_scenario() -> Scenario:
     def reconnect_step(lib: AssertionLibrary) -> None:
         runner: ScenarioRunner = sc.ctx["runner"]
         online = not runner.stay_offline
-        probe = ConnectivityProbe(connect_fn=lambda h, p, t: online)
+        probe = TcpConnectivityProbe(connect_fn=lambda h, p, t: online)
         lib.expect(probe.check().connected is online, "probe reflects connectivity")
         sc.ctx["online"] = online
 
     def flush_step(lib: AssertionLibrary) -> None:
         runner: ScenarioRunner = sc.ctx["runner"]
         online = sc.ctx.get("online", True)
-        probe = ConnectivityProbe(connect_fn=lambda h, p, t: online)
+        probe = TcpConnectivityProbe(connect_fn=lambda h, p, t: online)
         flusher = SmtpFlusher(smtp_client=runner.smtp, probe=probe)
         result = flusher.flush_batch([{"id": "m2", "recipient": "a@x.com", "subject": "s", "body": "b", "attempts": 0}])
         if online:

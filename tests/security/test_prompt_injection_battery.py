@@ -429,11 +429,11 @@ def _seed_user(dbsession: Any) -> uuid.UUID:
 def _null_flusher() -> Any:
     """A flusher whose probe is down: nothing is sent while payloads are tested."""
     from services.outbox_inbox.flusher import SmtpFlusher
-    from services.outbox_inbox.probe import ConnectivityProbe
+    from services.outbox_inbox.probe import TcpConnectivityProbe
 
     return SmtpFlusher(
         smtp_client=_NoSendSmtp(),
-        probe=ConnectivityProbe(connect_fn=lambda h, p, t: False),
+        probe=TcpConnectivityProbe(connect_fn=lambda h, p, t: False),
     )
 
 

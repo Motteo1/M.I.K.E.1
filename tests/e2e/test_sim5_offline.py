@@ -166,9 +166,9 @@ class TestOfflineDegradationE2E:
         offline_probe = _ScriptedProbe(online=False)
 
         # ── Step 1: probe is DOWN (raw-IP semantics — probe result only).
-        from services.outbox_inbox.probe import ConnectivityProbe
+        from services.outbox_inbox.probe import TcpConnectivityProbe
 
-        dead_probe = ConnectivityProbe(connect_fn=lambda h, p, t: False)
+        dead_probe = TcpConnectivityProbe(connect_fn=lambda h, p, t: False)
         assert dead_probe.check().connected is False
         assert offline_probe.check().connected is False
 

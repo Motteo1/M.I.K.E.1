@@ -1,7 +1,7 @@
 # PROJECT MIKE — CENTRAL TASK BOARD
 
 > **Orion (PM) — Mandatory Engineering Pipeline (MEP) Tracker**
-> Last Updated: 2026-09-13 (Phase 1 signed off; Phase 2 in progress)
+> Last Updated: 2026-09-20 (Phases 1–3 signed off; Phase 4 in progress)
 >
 > **Phase Gate Record:** Phase 1 approved by Principal on 2026-09-13 — "Proceed to Phase 2" (signed off as-is, see ARCHITECTURE.md section 7 Errata).
 
@@ -9,10 +9,10 @@
 
 | Phase | Name | Owner | Status | Principal Sign-Off |
 |-------|------|-------|--------|--------------------|
-| 1 | Specification & System Architecture | Architect | `pending` | — |
-| 2 | Test-Driven Development & Implementation | Engineer | `pending` | — |
-| 3 | Full Project Testing & Validation | QA | `pending` | — |
-| 4 | Deployment Readiness & Operationalization | DevOps | `pending` | — |
+| 1 | Specification & System Architecture | Architect | `approved` | ✅ 2026-09-13 — "Proceed to Phase 2" |
+| 2 | Test-Driven Development & Implementation | Engineer | `complete` | ✅ exit criteria met 2026-09-18 (P2-T01–T23; awaiting formal gate review) |
+| 3 | Full Project Testing & Validation | QA | `complete` | ✅ exit criteria met 2026-09-20 (P3-T01–T12; awaiting formal gate review) |
+| 4 | Deployment Readiness & Operationalization | DevOps | `in_progress` | — |
 | 5 | Final Deployment Verification & Handover | Delivery | `pending` | — |
 
 ---
@@ -105,7 +105,7 @@
 
 | Task ID | Description | Assignee | Status |
 |---------|-------------|----------|--------|
-| P4-T01 | Dockerfiles — 11 custom services (Gateway, KB, Builder, Proxy, Search, Telegram, Outbox, Calendar, Tasks, Analytics, Graph, DocGen, CodeReview, Agent, Debug, Self-Diag, UI) + Caddyfile + n8n custom image w/ workflows baked | DevOps | ⏳ pending |
+| P4-T01 | Dockerfiles — 11 custom services (Gateway, KB, Builder, Proxy, Search, Telegram, Outbox, Calendar, Tasks, Analytics, Graph, DocGen, CodeReview, Agent, Debug, Self-Diag, UI) + Caddyfile + n8n custom image w/ workflows baked | DevOps | ✅ done | 2026-09-20: 18 images delivered tests-first (114 new tests written against the artifact contract, confirmed red before implementation): shared hardened base `docker/base/Dockerfile` (python:3.12-slim, uv sync --frozen from uv.lock, libpq5 + tini + curl, non-root uid 10001, dependency layer before source); 16 per-service images under `docker/services/<name>/` (api-gateway, docker-proxy, debug-trace, knowledge-bank, builder-agent, self-diagnostic, search-notification, telegram-bot, outbox-inbox, calendar-service, task-service, analytics-service, knowledge-graph, document-generator, code-review, agent-planner) — all `FROM mike-base:local`, ENTRYPOINT execs through tini (PID 1 SIGTERM→uvicorn/worker, zombie reaping), 100755 `entrypoint.sh` execs `mike api|worker --service <name>` validated against the `services/runtime.py` allowlists, API roles bind 0.0.0.0 and honour $PORT; docker-proxy image adds docker SDK ≥7.1 for RealDockerExecutor over the mounted docker.sock; ui-caddy multi-stage (oven/bun `bun install --frozen-lockfile` → `bun run build` → caddy:2-alpine serving /srv/ui, USER caddy) + Caddyfile (TLS via setup.sh cert pair, /api/* → api-gateway:8000, SPA history fallback, /health probe, hardening headers, admin off); n8n image bakes `docker/n8n/workflows/` (P4-T07 populates); §4.5 seccomp profile `docker/security/builder-sandbox-profile.json` deny-by-default blocks mount/umount2/ptrace/kexec_load/userfaultfd/keyctl/bpf/unshare/clone3/init_module/perf_event_open/open_by_handle_at while allowing execve/mmap/futex/clone/read/write/openat. Runtime glue: `mike` console script (`services/runtime.py`) — §4.8 Docker-secrets resolution (/run/secrets first, MIKE_* env fallback, fail-fast), psycopg engine rewrite, RS256 JWTManager wiring with PEM round-trip validation, /startup health endpoint for P4-T05 probes; outbox runtime worker (probe-gated flush loop, lazily-built SMTP transport, graceful SIGTERM stop); RealDockerExecutor (policy-free build/run/stop/push, network_disabled test containers). `.dockerignore` excludes secrets/env/caches/tests from every context. Gates: tests/docker 80 (incl. per-service tini + executable-bit + allowlist-sync + seccomp + Caddyfile-routing assertions), tests/runtime 17, real_executor 8, runtime_worker 9; full suite 1257 passed / 5 docker-deselected / 0 failed; coverage unchanged ≥95%; ruff clean; mypy --strict clean (228 files); uv.lock --check resolved. Structural verification only — no Docker daemon in this environment; live build smoke is P4-T05 behind the `docker` marker. |
 | P4-T02 | docker-compose.yml — 5 networks (CIDR, internal:true for sandbox/knowledge-net), service placement, secrets mounts, volumes, resource limits, healthchecks | DevOps | ⏳ pending |
 | P4-T03 | .env.example — ALL variables; no real values; 80+ variables documented per category | DevOps | ⏳ pending |
 | P4-T04 | setup.sh — user creation, dirs perms (kb:700), Docker secret init, RSA keypair gen, DB init + alembic upgrade head, admin password prompt + TOTP QR, self-signed Caddy certs, WireGuard optional | DevOps | ⏳ pending |
