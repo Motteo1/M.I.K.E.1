@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+
 from argon2 import PasswordHasher as _Argon2Hasher
 from argon2.exceptions import VerifyMismatchError
 
@@ -72,3 +75,23 @@ def verify_password(password: str, hash_str: str) -> bool:
 def needs_rehash(hash_str: str) -> bool:
     """Check whether a hash needs rehashing with stronger parameters."""
     return _default.check_needs_rehash(hash_str)
+
+
+# ── PIN hashing (§4.2 Tier 2 second factor) ──────────────────────────────────
+#
+# UI/Telegram PINs are short (4-8 digits) by design, so Argon2id's memory
+# hardness adds nothing over salted SHA-256 for this threat model (an offline
+# attacker with the hash brute-forces any 4-digit PIN in milliseconds either
+# way).  Same salted-SHA-256 scheme as the Telegram channel's hash_token.
+
+_PIN_SALT = "mike-pin-v1"
+
+
+def hash_pin(pin: str) -> str:
+    """Hash a short UI/Telegram PIN for at-rest storage (§4.2)."""
+    return hashlib.sha256(f"{_PIN_SALT}:{pin}".encode()).hexdigest()
+
+
+def verify_pin(pin: str, pin_hash: str) -> bool:
+    """Constant-time comparison of a PIN against its stored hash."""
+    return hmac.compare_digest(hash_pin(pin), pin_hash)

@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 from fastapi import FastAPI
 
 from .dependencies import set_dependencies
+from .routers.approvals import batch_router as batches_router
 from .routers.approvals import router as approvals_router
 from .routers.auth import router as auth_router
 from .routers.chat import router as chat_router
@@ -45,6 +46,7 @@ def create_app(
     app.include_router(health_router)
     app.include_router(auth_router)
     app.include_router(approvals_router)
+    app.include_router(batches_router)
     app.include_router(chat_router)
 
     return app

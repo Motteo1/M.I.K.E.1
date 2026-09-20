@@ -69,9 +69,18 @@ class TestApprovalsFlow:
         self, gateway_client: TestClient, db_session: Session
     ) -> None:
         headers = register_and_login(gateway_client)
-        from tests.integration.conftest import insert_approval
+        from tests.integration.conftest import (
+            INTEGRATION_PASSWORD,
+            insert_approval,
+            jwt_sub,
+        )
 
-        approval_id = insert_approval(db_session, action_type="deploy_tool", tier=2)
+        approval_id = insert_approval(
+            db_session,
+            action_type="deploy_tool",
+            tier=2,
+            requester=uuid.UUID(jwt_sub(headers)),
+        )
 
         listing = gateway_client.get("/api/v1/approvals", headers=headers)
         assert listing.status_code == 200
@@ -90,7 +99,7 @@ class TestApprovalsFlow:
         approve = gateway_client.post(
             f"/api/v1/approvals/{approval_id}/approve",
             headers=headers,
-            json={"comment": "ship it"},
+            json={"comment": "ship it", "password": INTEGRATION_PASSWORD},
         )
         assert approve.status_code == 200
         assert approve.json()["status"] == "approved"
@@ -111,9 +120,11 @@ class TestApprovalsFlow:
 
     def test_reject_flow(self, gateway_client: TestClient, db_session: Session) -> None:
         headers = register_and_login(gateway_client)
-        from tests.integration.conftest import insert_approval
+        from tests.integration.conftest import insert_approval, jwt_sub
 
-        approval_id = insert_approval(db_session, status="pending", tier=1)
+        approval_id = insert_approval(
+            db_session, status="pending", tier=1, requester=uuid.UUID(jwt_sub(headers))
+        )
         resp = gateway_client.post(
             f"/api/v1/approvals/{approval_id}/reject", headers=headers
         )
@@ -129,10 +140,11 @@ class TestApprovalsFlow:
 
     def test_tier_filter(self, gateway_client: TestClient, db_session: Session) -> None:
         headers = register_and_login(gateway_client)
-        from tests.integration.conftest import insert_approval
+        from tests.integration.conftest import insert_approval, jwt_sub
 
-        t1 = insert_approval(db_session, tier=1)
-        insert_approval(db_session, tier=3, action_type="system_patch")
+        owner = uuid.UUID(jwt_sub(headers))
+        t1 = insert_approval(db_session, tier=1, requester=owner)
+        insert_approval(db_session, tier=3, action_type="system_patch", requester=owner)
         resp = gateway_client.get(
             "/api/v1/approvals", headers=headers, params={"tier": 3}
         )

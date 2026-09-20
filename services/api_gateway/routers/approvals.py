@@ -68,13 +68,13 @@ class ApprovalOption(BaseModel):
     channel_requirements: list[str]  # ui / telegram / offline
 
 
-class BatchApproveRequest(BaseModel):
+class BatchActionRequest(BaseModel):
     """§3.2 batch endpoint body (approve-all / reject-all)."""
 
-    batch_id: uuid.UUID
-    approve_all: bool = True
     comment: str | None = None
-    totp_code: str | None = None  # if any in batch Tier 3
+    totp_code: str | None = None  # if any item in the batch is Tier 3
+    password: str | None = None  # Tier 2/Tier 3 re-prompt factor
+    ui_pin: str | None = None  # §4.2 Tier 2 alternative factor
 
 
 # ── Helpers ─────────────────────────────────────────────────────────────────
@@ -88,6 +88,14 @@ def _get_session_factory(request: Request) -> Any:
 
 
 TIER_3_COOLDOWN_SECONDS = 300  # §4.2/§4.3: 5 minutes after a Tier 3 decision
+
+
+def _actor_uuid(actor_sub: str) -> uuid.UUID | None:
+    """Parse the JWT ``sub`` claim into a user UUID (None if not a user id)."""
+    try:
+        return uuid.UUID(actor_sub)
+    except (ValueError, AttributeError):
+        return None
 
 
 def _verify_tier3_credentials(
@@ -163,6 +171,61 @@ def _verify_tier3_credentials(
         _deny("invalid TOTP code")
 
 
+def _verify_tier2_factor(
+    session: Any,
+    *,
+    actor_sub: str,
+    password: str | None,
+    ui_pin: str | None,
+    approval_id: str,
+) -> None:
+    """§4.2 UI channel, Tier 2: password OR UI PIN (server-validated re-prompt).
+
+    Either supplied factor must verify against the actor's stored
+    credentials; the §4.2 matrix is enforced here, not in the client.
+    Every refusal is audit-logged (§4.7).
+    """
+    from sqlalchemy import select
+
+    from mike_common.security.passwords import verify_password, verify_pin
+
+    def _deny(reason: str) -> None:
+        _audit(
+            session,
+            actor=actor_sub,
+            action="approval.approve",
+            target=approval_id,
+            result="denied",
+            metadata={"reason": reason, "mfa": True},
+        )
+        raise HTTPException(status_code=403, detail=reason)
+
+    owner = _actor_uuid(actor_sub)
+    if owner is None:
+        _deny("actor not resolvable")
+    user_table = Base.metadata.tables["user"]
+    user_row = session.execute(
+        select(user_table).where(user_table.c.id == owner)
+    ).fetchone()
+    if user_row is None:
+        _deny("actor not found")
+
+    pin_ok = (
+        ui_pin is not None
+        and bool(user_row.ui_pin_hash)
+        and verify_pin(ui_pin, user_row.ui_pin_hash)
+    )
+    password_ok = (
+        password is not None and verify_password(password, user_row.password_hash)
+    )
+    if not (pin_ok or password_ok):
+        supplied = [name for name, value in (("ui_pin", ui_pin), ("password", password)) if value]
+        detail = "tier 2 requires the account password or UI PIN"
+        if supplied:
+            detail += f" (invalid: {', '.join(supplied)})"
+        _deny(detail)
+
+
 def _row_to_card(row: Any) -> ApprovalCard:
     """Convert a DB row to an ApprovalCard."""
     return ApprovalCard(
@@ -215,6 +278,7 @@ def _audit(
 @router.get("", response_model=ApprovalListResponse)
 def list_approvals(
     request: Request,
+    current_user: Annotated[dict[str, str], Depends(get_current_user)],
     status_filter: str | None = None,
     tier: int | None = None,
     batch_id: str | None = None,
@@ -229,6 +293,9 @@ def list_approvals(
             return ApprovalListResponse(total=0, by_tier={}, items=[])
 
         query = table.select()
+        owner = _actor_uuid(current_user.get("sub", ""))
+        if owner is not None:
+            query = query.where(table.c.requester == owner)
         if status_filter:
             query = query.where(table.c.status == status_filter)
         if tier is not None:
@@ -246,8 +313,12 @@ def list_approvals(
 
 
 @router.get("/{approval_id}", response_model=ApprovalCard)
-def get_approval(approval_id: str, request: Request) -> ApprovalCard:
-    """Get a single approval request by ID."""
+def get_approval(
+    approval_id: str,
+    request: Request,
+    current_user: Annotated[dict[str, str], Depends(get_current_user)],
+) -> ApprovalCard:
+    """Get a single approval request by ID (404 for other users' requests)."""
     session_factory = _get_session_factory(request)
     session = session_factory()
     try:
@@ -257,7 +328,8 @@ def get_approval(approval_id: str, request: Request) -> ApprovalCard:
         row = session.execute(
             table.select().where(table.c.id == uuid.UUID(approval_id))
         ).fetchone()
-        if not row:
+        if not row or row.requester != _actor_uuid(current_user.get("sub", "")):
+            # 404 (not 403) so existence of another user's request never leaks.
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approval not found")
         return _row_to_card(row)
     finally:
@@ -284,6 +356,16 @@ def approve_request(
         if not row:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approval not found")
         actor = current_user.get("sub", "unknown")
+        if row.requester != _actor_uuid(actor):
+            _audit(
+                session,
+                actor=actor,
+                action="approval.approve",
+                target=approval_id,
+                result="denied",
+                metadata={"reason": "not requester"},
+            )
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not the requester of this approval")
         if row.status != "pending":
             _audit(
                 session,
@@ -303,6 +385,16 @@ def approve_request(
                 row=row,
                 totp_code=body.totp_code,
                 password=body.password,
+                approval_id=approval_id,
+            )
+
+        # §4.2: Tier 2 (password OR UI PIN) enforced server-side.
+        if row.tier == 2:
+            _verify_tier2_factor(
+                session,
+                actor_sub=actor,
+                password=body.password,
+                ui_pin=body.ui_pin,
                 approval_id=approval_id,
             )
 
@@ -350,6 +442,16 @@ def reject_request(
         if not row:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approval not found")
         actor = current_user.get("sub", "unknown")
+        if row.requester != _actor_uuid(actor):
+            _audit(
+                session,
+                actor=actor,
+                action="approval.reject",
+                target=approval_id,
+                result="denied",
+                metadata={"reason": "not requester"},
+            )
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not the requester of this approval")
         if row.status != "pending":
             _audit(
                 session,
@@ -370,3 +472,141 @@ def reject_request(
         return {"status": "rejected", "approval_id": approval_id}
     finally:
         session.close()
+
+
+# ── §3.2 batch endpoints (/api/v1/batches/{id}/approve-all|reject-all) ─────
+
+
+batch_router = APIRouter(
+    prefix="/api/v1/batches",
+    tags=["approvals"],
+    dependencies=[Depends(get_current_user)],
+)
+
+
+def _batch_action(
+    batch_id: str,
+    request: Request,
+    current_user: dict[str, str],
+    body: BatchActionRequest,
+    *,
+    new_status: str,
+) -> dict[str, Any]:
+    """§4.3: batch approve = all items approve; batch reject = all reject.
+
+    Only *pending* items are acted on (already-resolved decisions are left
+    untouched).  The strongest tier present decides the §4.2 factor
+    challenge, verified once BEFORE any update so a multi-Tier-3 batch
+    cannot trip its own cooldown mid-way.
+    """
+    action = f"approval.batch_{new_status}"
+    session_factory = _get_session_factory(request)
+    session = session_factory()
+    try:
+        table = Base.metadata.tables.get("approval_request")
+        if table is None:
+            raise HTTPException(status_code=500, detail="Table not found")
+        try:
+            bid = uuid.UUID(batch_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail="Batch not found") from exc
+        rows = session.execute(table.select().where(table.c.batch_id == bid)).fetchall()
+        if not rows:
+            raise HTTPException(status_code=404, detail="Batch not found")
+
+        actor = current_user.get("sub", "unknown")
+        owner = _actor_uuid(actor)
+        if owner is None or any(r.requester != owner for r in rows):
+            _audit(
+                session,
+                actor=actor,
+                action=action,
+                target=batch_id,
+                result="denied",
+                metadata={"reason": "not requester"},
+            )
+            raise HTTPException(status_code=403, detail="Not the requester of this batch")
+
+        pending = [r for r in rows if r.status == "pending"]
+        if pending:
+            max_tier = max(r.tier for r in pending)
+            if max_tier >= 3:
+                _verify_tier3_credentials(
+                    session,
+                    actor_sub=actor,
+                    row=pending[0],
+                    totp_code=body.totp_code,
+                    password=body.password,
+                    approval_id=str(pending[0].id),
+                )
+            elif max_tier == 2:
+                _verify_tier2_factor(
+                    session,
+                    actor_sub=actor,
+                    password=body.password,
+                    ui_pin=body.ui_pin,
+                    approval_id=str(bid),
+                )
+
+        changed: list[str] = []
+        for row in pending:
+            values: dict[str, Any] = {"status": new_status, "resolved_at": datetime.now(UTC)}
+            if new_status == "approved":
+                import hashlib
+                import secrets
+
+                raw_token = secrets.token_urlsafe(32)
+                values["approval_token_hash"] = hashlib.sha256(raw_token.encode()).hexdigest()
+            session.execute(table.update().where(table.c.id == row.id).values(**values))
+            changed.append(str(row.id))
+
+        # Once nothing is pending, the batch itself resolves (§2.4 lifecycle).
+        still_pending = session.execute(
+            table.select().where(table.c.batch_id == bid).where(table.c.status == "pending")
+        ).fetchall()
+        if not still_pending:
+            batch_table = Base.metadata.tables["approval_batch"]
+            session.execute(
+                batch_table.update()
+                .where(batch_table.c.id == bid)
+                .values(status=new_status, resolved_at=datetime.now(UTC))
+            )
+        session.commit()
+        _audit(
+            session,
+            actor=actor,
+            action=action,
+            target=batch_id,
+            result="success",
+            metadata={new_status: len(changed)},
+        )
+        return {
+            "batch_id": batch_id,
+            "status": new_status,
+            new_status: len(changed),
+            "items": changed,
+        }
+    finally:
+        session.close()
+
+
+@batch_router.post("/{batch_id}/approve-all")
+def batch_approve_all(
+    batch_id: str,
+    body: BatchActionRequest,
+    request: Request,
+    current_user: Annotated[dict[str, str], Depends(get_current_user)],
+) -> dict[str, Any]:
+    """§3.2: approve every pending request in the batch."""
+    return _batch_action(batch_id, request, current_user, body, new_status="approved")
+
+
+@batch_router.post("/{batch_id}/reject-all")
+def batch_reject_all(
+    batch_id: str,
+    body: BatchActionRequest,
+    request: Request,
+    current_user: Annotated[dict[str, str], Depends(get_current_user)],
+) -> dict[str, Any]:
+    """§3.2: reject every pending request in the batch."""
+    return _batch_action(batch_id, request, current_user, body, new_status="rejected")

@@ -32,7 +32,12 @@ from services.builder_agent.docker_proxy import DockerProxyClient
 from services.builder_agent.orchestrator import JobOrchestrator
 from services.builder_agent.runners import LintResult
 from services.builder_agent.runners import TestResult as _BuilderTestResult
-from tests.integration.conftest import TEST_HMAC_SECRET, register_and_login
+from tests.integration.conftest import (
+    INTEGRATION_PASSWORD,
+    TEST_HMAC_SECRET,
+    jwt_sub,
+    register_and_login,
+)
 from tests.integration.test_builder_proxy import asgi_http
 
 if TYPE_CHECKING:
@@ -195,14 +200,10 @@ class TestBuilderDeployE2E:
         builder: DockerProxyClient,
     ) -> None:
         # ── Step 1: Builder job row + natural-language command.
-        from tests.integration.conftest import create_user
-
-        create_user(db_session)
-        user_row = db_session.execute(
-            Base.metadata.tables["user"].select().limit(1)
-        ).fetchone()
-        assert user_row is not None
-        job_id = _insert_builder_job(db_session, user_row.id)
+        # One human end-to-end: register via the real endpoint, then act.
+        headers = register_and_login(gateway_client)
+        user_id = uuid.UUID(jwt_sub(headers))
+        job_id = _insert_builder_job(db_session, user_id)
 
         # ── Step 2: Builder generates → tests → lints → stages.
         status = orchestrator.run_job(
@@ -226,11 +227,13 @@ class TestBuilderDeployE2E:
         ).fetchone()
         assert job_row is not None
 
-        # ── Step 3: Tier 2 deploy approval via the REAL HTTP endpoint.
-        headers = register_and_login(gateway_client)
-        approval_row = _seed_pending_deploy_approval(db_session, user_row.id)
+        # ── Step 3: Tier 2 deploy approval via the REAL HTTP endpoint
+        # (§4.2: the re-prompt factor is validated server-side).
+        approval_row = _seed_pending_deploy_approval(db_session, user_id)
         resp = gateway_client.post(
-            f"/api/v1/approvals/{approval_row}/approve", headers=headers, json={}
+            f"/api/v1/approvals/{approval_row}/approve",
+            headers=headers,
+            json={"password": INTEGRATION_PASSWORD},
         )
         assert resp.status_code == 200, resp.text
         approval_token = resp.json()["approval_token"]
@@ -266,7 +269,7 @@ class TestBuilderDeployE2E:
         # ── Step 5: Deploy — register the tool + link the job.
         tool = register_deployed_tool(
             engine,
-            user_id=str(user_row.id),
+            user_id=str(user_id),
             name="Expense Tracker",
             project_slug="expense-tracker",
             description="Track shared household expenses",
