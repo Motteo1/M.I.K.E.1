@@ -24,7 +24,7 @@ from services.knowledge_bank.finalize import (
     finalize_kb_item,
     semantic_search,
 )
-from tests.integration.conftest import register_and_login
+from tests.integration.conftest import jwt_sub, register_and_login
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -75,13 +75,9 @@ class TestKnowledgePipelineE2E:
         kb_env: dict[str, Any],
     ) -> None:
         """Happy path: propose → Tier 1 approve → git commit → Chroma hit."""
-        from tests.integration.conftest import create_user
-
-        create_user(db_session)
-        user_row = db_session.execute(
-            Base.metadata.tables["user"].select().limit(1)
-        ).fetchone()
-        assert user_row is not None
+        # One human end-to-end: register via the real endpoint, then act.
+        headers = register_and_login(gateway_client)
+        user_id = uuid.UUID(jwt_sub(headers))
 
         # ── Step 1: Propose — engine keeps knowledge_add at Tier 1.
         from mike_common.approval.engine import ApprovalEngine
@@ -93,7 +89,7 @@ class TestKnowledgePipelineE2E:
             urgency_score=0.3,
             scope_score=0.1,
             profile="knowledge_save_auto_discovered",
-            user_id=str(user_row.id),
+            user_id=str(user_id),
         )
         assert result.tier == 1, "knowledge_add floor is Tier 1"
 
@@ -104,7 +100,7 @@ class TestKnowledgePipelineE2E:
             .insert()
             .values(
                 id=approval_id,
-                requester=user_row.id,
+                requester=user_id,
                 actor_service="api_gateway",
                 action_type="knowledge_add",
                 summary="Knowledge propose: Household Budget Playbook",
@@ -125,7 +121,6 @@ class TestKnowledgePipelineE2E:
         db_session.commit()
 
         # ── Step 2: Tier 1 approval via the REAL endpoint (single tap).
-        headers = register_and_login(gateway_client)
         resp = gateway_client.post(
             f"/api/v1/approvals/{approval_id}/approve", headers=headers, json={}
         )
@@ -157,7 +152,7 @@ class TestKnowledgePipelineE2E:
             filename="household-budget-playbook.md",
             domain_path="Finance",
             title="Household Budget Playbook",
-            user_id=str(user_row.id),
+            user_id=str(user_id),
         )
 
         # (b) Token single-use: replay must be refused.
@@ -173,7 +168,7 @@ class TestKnowledgePipelineE2E:
                 filename="household-budget-playbook.md",
                 domain_path="Finance",
                 title="Household Budget Playbook",
-                user_id=str(user_row.id),
+                user_id=str(user_id),
             )
 
         # (d) Git commit with the §4.6 message format.

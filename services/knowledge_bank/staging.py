@@ -7,7 +7,8 @@ ARCHITECTURE.md §4.6 (Approval Token Flow):
   4. On approval → finalize (move staged → live)
 
 This module models the staging step (steps 2-3).  It does NOT touch
-git; that is done by the finalize pipeline (not yet implemented).
+git; that is done by the finalize pipeline (implemented in finalize.py,
+P3-T05).
 """
 
 from __future__ import annotations

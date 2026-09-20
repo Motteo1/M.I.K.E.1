@@ -45,21 +45,29 @@ class TestApprovalSchemas:
                 channel_requirements=[],
             )
 
-    def test_batch_approve_request_defaults(self) -> None:
-        from services.api_gateway.routers.approvals import BatchApproveRequest
+    def test_batch_action_request_defaults(self) -> None:
+        from services.api_gateway.routers.approvals import BatchActionRequest
 
-        batch_id = uuid.uuid4()
-        req = BatchApproveRequest(batch_id=batch_id)
-        assert req.approve_all is True
+        req = BatchActionRequest()
         assert req.comment is None
         assert req.totp_code is None
-        assert req.batch_id == batch_id
+        assert req.password is None
+        assert req.ui_pin is None
 
-    def test_batch_approve_rejects_bad_uuid(self) -> None:
-        from services.api_gateway.routers.approvals import BatchApproveRequest
+    def test_batch_action_request_factors(self) -> None:
+        """§3.2: the batch id lives in the path; the body carries MFA factors."""
+        from services.api_gateway.routers.approvals import BatchActionRequest
 
-        with pytest.raises(ValidationError):
-            BatchApproveRequest(batch_id="not-a-uuid")
+        req = BatchActionRequest(
+            comment="ship it",
+            totp_code="123456",
+            password="deployment-pass-123",
+            ui_pin="2468",
+        )
+        assert req.comment == "ship it"
+        assert req.totp_code == "123456"
+        assert req.password == "deployment-pass-123"
+        assert req.ui_pin == "2468"
 
 
 # ── §3.3 Knowledge Management ────────────────────────────────────────────────

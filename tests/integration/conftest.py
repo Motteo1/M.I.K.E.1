@@ -160,11 +160,14 @@ def proxy_client(
         yield c
 
 
+INTEGRATION_PASSWORD = "integration-pass-123"  # secrets-scan: ok fake test fixture
+
+
 def create_user(session: Session, username: str | None = None) -> dict[str, str]:
     """Insert a user row; returns credentials + id."""
     user_id = uuid.uuid4()
     username = username or f"integ-{uuid.uuid4().hex[:8]}"
-    password = "integration-pass-123"  # secrets-scan: ok fake test fixture
+    password = INTEGRATION_PASSWORD
     session.execute(
         Base.metadata.tables["user"].insert().values(
             id=user_id,
@@ -181,12 +184,26 @@ def create_user(session: Session, username: str | None = None) -> dict[str, str]
 def register_and_login(client: TestClient) -> dict[str, str]:
     """Register through the real endpoint and return an auth header."""
     username = f"integ-{uuid.uuid4().hex[:8]}"
-    password = "integration-pass-123"  # secrets-scan: ok fake test fixture
+    password = INTEGRATION_PASSWORD
     resp = client.post(
         "/auth/register", json={"username": username, "password": password}
     )
     assert resp.status_code == 200, resp.text
     return {"Authorization": f"Bearer {resp.json()['access_token']}"}
+
+
+def jwt_sub(auth_header: dict[str, str]) -> str:
+    """Extract the ``sub`` claim from a test-minted JWT (no verification)."""
+    import base64
+    import json
+
+    token = auth_header["Authorization"].removeprefix("Bearer ")
+    payload_b64 = token.split(".")[1]
+    payload_b64 += "=" * (-len(payload_b64) % 4)
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64))
+    sub = claims["sub"]
+    assert isinstance(sub, str)
+    return sub
 
 
 def insert_approval(
@@ -196,18 +213,24 @@ def insert_approval(
     tier: int = 2,
     status: str = "pending",
     approval_token_hash: str | None = None,
+    requester: uuid.UUID | None = None,
 ) -> uuid.UUID:
-    """Seed an approval_request row for cross-service flows."""
-    requester = uuid.uuid4()
-    session.execute(
-        Base.metadata.tables["user"].insert().values(
-            id=requester,
-            username=f"svc-{uuid.uuid4().hex[:8]}",
-            password_hash="x",
-            totp_enabled=False,
-            role="user",
+    """Seed an approval_request row for cross-service flows.
+
+    ``requester`` defaults to a throwaway service user; pass the acting
+    user's id when the row must be visible to / approvable by that user.
+    """
+    if requester is None:
+        requester = uuid.uuid4()
+        session.execute(
+            Base.metadata.tables["user"].insert().values(
+                id=requester,
+                username=f"svc-{uuid.uuid4().hex[:8]}",
+                password_hash="x",
+                totp_enabled=False,
+                role="user",
+            )
         )
-    )
     approval_id = uuid.uuid4()
     now = datetime.now(UTC)
     session.execute(

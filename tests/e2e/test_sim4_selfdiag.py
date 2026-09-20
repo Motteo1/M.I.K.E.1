@@ -28,7 +28,11 @@ from services.self_diagnostic.service import (
     Finding,
     PatchValidationError,
 )
-from tests.integration.conftest import register_and_login
+from tests.integration.conftest import (
+    INTEGRATION_PASSWORD,
+    jwt_sub,
+    register_and_login,
+)
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient
@@ -123,13 +127,9 @@ class TestSelfDiagPatchE2E:
         db_session: Session,
         engine: Engine,
     ) -> None:
-        from tests.integration.conftest import create_user
-
-        creds = create_user(db_session)
-        user_row = db_session.execute(
-            Base.metadata.tables["user"].select().limit(1)
-        ).fetchone()
-        assert user_row is not None
+        # One human end-to-end: register via the real endpoint, then act.
+        headers = register_and_login(gateway_client)
+        user_id = uuid.UUID(jwt_sub(headers))
 
         # Enroll the user in TOTP (§4.2 tier 3 requirement).
         totp_mgr = TotpManager()
@@ -137,7 +137,7 @@ class TestSelfDiagPatchE2E:
         user_table = Base.metadata.tables["user"]
         db_session.execute(
             user_table.update()
-            .where(user_table.c.id == user_row.id)
+            .where(user_table.c.id == user_id)
             .values(totp_secret=secret, totp_enabled=True)
         )
         db_session.commit()
@@ -178,8 +178,7 @@ class TestSelfDiagPatchE2E:
         db_session.commit()
 
         # ── Step 3: Tier 3 approval via the REAL endpoint.
-        headers = register_and_login(gateway_client)
-        approval_id = _seed_tier3_approval(db_session, user_row.id)
+        approval_id = _seed_tier3_approval(db_session, user_id)
 
         # 3a. MFA refused: no factors at all.
         no_mfa = gateway_client.post(
@@ -192,7 +191,7 @@ class TestSelfDiagPatchE2E:
         pw_only = gateway_client.post(
             f"/api/v1/approvals/{approval_id}/approve",
             headers=headers,
-            json={"password": creds["password"]},
+            json={"password": INTEGRATION_PASSWORD},
         )
         assert pw_only.status_code == 403
         assert "TOTP" in pw_only.json()["detail"]
@@ -201,7 +200,7 @@ class TestSelfDiagPatchE2E:
         bad_totp = gateway_client.post(
             f"/api/v1/approvals/{approval_id}/approve",
             headers=headers,
-            json={"password": creds["password"], "totp_code": "000000"},
+            json={"password": INTEGRATION_PASSWORD, "totp_code": "000000"},
         )
         assert bad_totp.status_code == 403
         assert "TOTP" in bad_totp.json()["detail"]
@@ -211,7 +210,7 @@ class TestSelfDiagPatchE2E:
             f"/api/v1/approvals/{approval_id}/approve",
             headers=headers,
             json={
-                "password": creds["password"],
+                "password": INTEGRATION_PASSWORD,
                 "totp_code": totp_mgr.now_code(secret),
             },
         )
@@ -220,12 +219,12 @@ class TestSelfDiagPatchE2E:
         assert approval_token
 
         # Cooldown now active: a second Tier 3 decision is refused.
-        approval2 = _seed_tier3_approval(db_session, user_row.id)
+        approval2 = _seed_tier3_approval(db_session, user_id)
         cooldown = gateway_client.post(
             f"/api/v1/approvals/{approval2}/approve",
             headers=headers,
             json={
-                "password": creds["password"],
+                "password": INTEGRATION_PASSWORD,
                 "totp_code": totp_mgr.now_code(secret),
             },
         )
