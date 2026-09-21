@@ -817,4 +817,7 @@ def downgrade() -> None:
         batch_op.drop_index('ix_audit_log_action')
 
     op.drop_table('audit_log')
+    # P4-T06: the version table itself is dropped by alembic/env.py after
+    # `downgrade base` completes (Alembic updates it *after* this function
+    # returns, so dropping it here would break bookkeeping).
     # ### end Alembic commands ###

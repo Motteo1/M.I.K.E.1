@@ -57,6 +57,47 @@ def test_upgrade_downgrade_upgrade_idempotent(migration_db: Path) -> None:
     assert tables_second == tables_first, "second upgrade diverged from first"
 
 
+def test_downgrade_base_leaves_no_alembic_version_table(migration_db: Path) -> None:
+    """P4-T06: `downgrade base` must return the database to a pristine state.
+
+    Alembic's default behaviour drops every schema table but keeps its own
+    ``alembic_version`` bookkeeping table.  A fresh deployment host must be
+    able to (re)run `upgrade head` cleanly, and P4-T06's acceptance is that
+    downgrade-to-base leaves NOTHING behind — the env.py post-step drops
+    the version table when the destination is base.
+    """
+    cfg = _alembic_cfg(migration_db)
+    command.upgrade(cfg, "head")
+    command.downgrade(cfg, "base")
+
+    engine = create_engine(f"sqlite:///{migration_db}")
+    try:
+        insp = inspect(engine)
+        remaining = insp.get_table_names()
+    finally:
+        engine.dispose()
+    assert "alembic_version" not in remaining, (
+        f"alembic_version survived downgrade base: {remaining}"
+    )
+
+    # And the database is immediately reusable for a fresh upgrade.
+    command.upgrade(cfg, "head")
+    assert len(_table_names(migration_db)) >= 34
+
+
+def test_upgrade_head_is_stamped_with_single_revision(migration_db: Path) -> None:
+    """P4-T06: upgrade head stamps exactly the v1.0.0 revision (68fae8433f0f)."""
+    cfg = _alembic_cfg(migration_db)
+    command.upgrade(cfg, "head")
+    engine = create_engine(f"sqlite:///{migration_db}")
+    try:
+        with engine.connect() as conn:
+            ver = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
+    finally:
+        engine.dispose()
+    assert ver == "68fae8433f0f"
+
+
 def test_migration_head_matches_single_revision(migration_db: Path) -> None:
     """Exactly one head revision in the migration chain (v1.0.0)."""
     script_dir = REPO_ROOT / "alembic" / "versions"
