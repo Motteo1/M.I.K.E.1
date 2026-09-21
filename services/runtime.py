@@ -13,18 +13,16 @@ One module, three roles:
              runs it with SIGTERM/SIGINT → ``stop`` for graceful shutdown.
 
 ``telegram`` Reserved for the Telegram bot's long-polling loop (§3.6) —
-             fails fast until the bot wiring lands (P4-T02 compose wiring).
+             runs via the ``worker`` role against the python-telegram-bot
+             long-polling loop (P4-T02).
 
-Container status (P4-T01):
-  - ``api_gateway``   real  (services.api_gateway.main.create_app)
-  - ``docker_proxy``  real  (services.docker_proxy.main.create_app +
-                       RealDockerExecutor over the mounted docker.sock)
-  - ``debug_trace``   real  (services.debug_trace.api.create_app)
-  - ``outbox_inbox``  real  (connectivity-gated flush loop over
-                       services.outbox_inbox.pipeline.flush_outbox)
-  - every other service: library complete, process wiring pending —
-    this entrypoint fails fast with an actionable message instead of
-    pretending to run. Tracked on TASK_BOARD P4-T02.
+Container status (P4-T02):
+  - API services:  api_gateway, docker_proxy, debug_trace, knowledge_bank,
+    document_generator (real create_app factories)
+  - Workers:       outbox_inbox, search_notification, telegram_bot,
+    self_diagnostic, calendar_service, knowledge_graph, agent_planner
+  - Keepalive:     builder_agent, task_service, analytics_service,
+    code_review, personalization (idle loop; library invoked via API GW/n8n)
 
 Usage (via the ``mike`` console script defined in pyproject.toml):
 
@@ -39,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import importlib
 import os
 import signal
@@ -60,33 +59,38 @@ API_SERVICES: dict[str, tuple[str, str]] = {
     "api_gateway": ("services.api_gateway.main", "create_app"),
     "docker_proxy": ("services.docker_proxy.main", "create_app"),
     "debug_trace": ("services.debug_trace.api", "create_app"),
+    # P4-T02: knowledge-bank + document-generator get real FastAPI surfaces.
+    "knowledge_bank": ("services.knowledge_bank.api", "create_app"),
+    "document_generator": ("services.document_generator.api", "create_app"),
 }
 
 WORKER_SERVICES: dict[str, str] = {
     "outbox_inbox": "services.outbox_inbox.runtime_worker",
+    # P4-T02 long-running loop services.
+    "search_notification": "services.search_notification.runtime_worker",
+    "telegram_bot": "services.telegram_bot.runtime_worker",
+    "self_diagnostic": "services.self_diagnostic.runtime_worker",
+    "calendar_service": "services.calendar_service.runtime_worker",
 }
 
-# Library-complete services whose long-running process wiring is pending
-# (compose wiring tracked in TASK_BOARD P4-T02).
-PENDING_SERVICES: frozenset[str] = frozenset(
+# Library-complete services whose containers run an idle keepalive worker:
+# their libraries are stateless domain logic invoked through the API GW / n8n
+# (process wiring tracked until P4-T07 wires n8n callbacks).
+KEEPALIVE_SERVICES: frozenset[str] = frozenset(
     {
-        "knowledge_bank",
-        "self_diagnostic",
-        "search_notification",
-        "telegram_bot",
         "builder_agent",
-        "calendar_service",
         "task_service",
         "analytics_service",
-        "knowledge_graph",
-        "document_generator",
         "code_review",
+        # Request-driven compute (n8n/API GW invokes per job, P4-T07 wiring):
+        "knowledge_graph",
         "agent_planner",
-        "personalization",
     }
 )
 
-_ALL_SERVICES = frozenset(API_SERVICES) | frozenset(WORKER_SERVICES) | PENDING_SERVICES
+_ALL_SERVICES = (
+    frozenset(API_SERVICES) | frozenset(WORKER_SERVICES) | KEEPALIVE_SERVICES
+)
 
 # Docker secrets mount point (§4.8); module constant so tests can redirect it.
 RUN_SECRETS_DIR = Path("/run/secrets")
@@ -179,6 +183,19 @@ def _run_api(service: str, host: str, port: int) -> None:
             db_session_factory=_build_session_factory(),
             jwt_manager=_build_jwt_manager(),
         )
+    elif service == "knowledge_bank":
+        from services.knowledge_bank.api import KBApiDeps
+
+        deps = KBApiDeps.from_runtime(
+            session_factory=_build_session_factory(),
+            secret_reader=_secret,
+        )
+        app = factory(deps=deps)
+    elif service == "document_generator":
+        from services.document_generator.api import DocGenApiDeps
+
+        docgen_deps = DocGenApiDeps.from_runtime(secret_reader=_secret)
+        app = factory(deps=docgen_deps)
     else:  # debug_trace
         app = factory(db_session_factory=_build_session_factory())
 
@@ -212,11 +229,38 @@ def _run_worker_loop(service: str, interval: int, stop: asyncio.Event) -> int:
     return 0
 
 
+def _run_keepalive(service: str, interval: int) -> int:
+    """Idle keepalive for stateless domain services: loop until stopped.
+
+    These libraries are invoked through the API GW / n8n orchestration; their
+    container exists for §1.2 placement and future function-call dispatch, so
+    the process just proves liveness (healthcheck) and handles SIGTERM.
+    """
+    stop = asyncio.Event()
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(sig, stop.set)
+    try:
+        loop.run_until_complete(_keepalive_loop(service, interval, stop))
+        return 0
+    finally:
+        loop.close()
+        asyncio.set_event_loop(None)
+
+
+async def _keepalive_loop(service: str, interval: int, stop: asyncio.Event) -> int:
+    while not stop.is_set():
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(stop.wait(), timeout=interval)
+    return 0
+
+
 def _refuse_pending(service: str, role: str) -> None:
     raise SystemExit(
         f"service '{service}' has no container entrypoint yet: the library "
         f"(services.{service}) is complete, but its {role} process wiring is "
-        "pending — see TASK_BOARD P4-T02 (docker-compose service placement). "
+        "pending — see TASK_BOARD P4-T07 (n8n orchestration callbacks). "
         f"Available {role} services: "
         f"{sorted(API_SERVICES if role == 'api' else WORKER_SERVICES)}"
     )
@@ -240,6 +284,12 @@ def main(argv: list[str] | None = None) -> int:
         "--interval", type=int, default=30, help="Loop interval hint in seconds"
     )
 
+    keepalive = sub.add_parser(
+        "keepalive", help="Idle liveness loop for stateless domain services"
+    )
+    keepalive.add_argument("--service", required=True, choices=sorted(_ALL_SERVICES))
+    keepalive.add_argument("--interval", type=int, default=60)
+
     args = parser.parse_args(argv)
 
     if args.role == "api":
@@ -247,6 +297,11 @@ def main(argv: list[str] | None = None) -> int:
             _refuse_pending(args.service, "api")
         _run_api(args.service, args.host, args.port)
         return 0
+
+    if args.role == "keepalive":
+        if args.service not in KEEPALIVE_SERVICES:
+            _refuse_pending(args.service, "keepalive")
+        return _run_keepalive(args.service, args.interval)
 
     if args.service not in WORKER_SERVICES:
         _refuse_pending(args.service, "worker")

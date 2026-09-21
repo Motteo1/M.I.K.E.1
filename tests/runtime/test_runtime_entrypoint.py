@@ -164,20 +164,28 @@ def test_cli_rejects_unknown_service(capsys: pytest.CaptureFixture[str]) -> None
         main(["api", "--service", "not_a_service"])
 
 
-def test_cli_rejects_pending_api_service(capsys: pytest.CaptureFixture[str]) -> None:
+def test_cli_rejects_wrong_role_worker_service(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Keepalive-only services must refuse the worker role (P4-T02 roles)."""
+    from services import runtime
+    from services.runtime import main
+
+    service = sorted(runtime.KEEPALIVE_SERVICES)[0]
+    with pytest.raises(SystemExit) as excinfo:
+        main(["worker", "--service", service])
+    message = str(excinfo.value)
+    assert "keepalive" in message or "worker" in message
+
+
+def test_cli_rejects_wrong_role_api_service(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     from services.runtime import main
 
     with pytest.raises(SystemExit) as excinfo:
-        main(["api", "--service", "knowledge_bank"])
-    assert "P4-T02" in str(excinfo.value)
-
-
-def test_cli_rejects_pending_worker_service(capsys: pytest.CaptureFixture[str]) -> None:
-    from services.runtime import main
-
-    with pytest.raises(SystemExit) as excinfo:
-        main(["worker", "--service", "task_service"])
-    assert "P4-T02" in str(excinfo.value)
+        main(["api", "--service", "calendar_service"])
+    assert "api" in str(excinfo.value)
 
 
 def test_cli_rejects_traversal_service_name() -> None:

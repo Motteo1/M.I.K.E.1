@@ -1,2 +1,2 @@
 #!/bin/sh
-exec mike worker --service code_review
+exec mike keepalive --service code_review --interval "${MIKE_KEEPALIVE_INTERVAL:-60}"

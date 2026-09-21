@@ -1,2 +1,2 @@
 #!/bin/sh
-exec mike worker --service builder_agent
+exec mike keepalive --service builder_agent --interval "${MIKE_KEEPALIVE_INTERVAL:-60}"

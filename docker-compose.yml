@@ -1,0 +1,669 @@
+# M.I.K.E. docker-compose (P4-T02).
+#
+# Topology per ARCHITECTURE.md:
+#   §1.2  service inventory → network placement (every container below)
+#   §4.1  5 networks, CIDR-pinned, bridge ICC disabled; sandbox +
+#         knowledge-net are internal (no internet egress)
+#   §4.5  builder envelope: read-only rootfs, tmpfs, caps dropped, seccomp
+#         profile, pids/mem/cpu limits, no docker.sock, no /mike/data mounts
+#   §4.6  KB three-volume isolation (kb / kb-staging / kb-archive → ONLY the
+#         knowledge-bank container)
+#   §4.8  secrets are file-backed under docker/secrets/ (setup.sh, P4-T04);
+#         NO secret values in environment: blocks
+#
+# Images: mike/* are built by `make build-images` (P4-T01); third-party
+# images are pinned by major version.
+
+name: mike
+
+x-mike-base: &mike-base
+  restart: unless-stopped
+  env_file:
+    - env.runtime
+
+services:
+  # ── frontend network (§1.2 services 1–3) ────────────────────────────────
+  caddy:
+    image: mike/ui-caddy
+    build:
+      context: .
+      dockerfile: docker/services/ui-caddy/Dockerfile
+    container_name: mike-caddy
+    networks:
+      frontend:
+        ipv4_address: 172.20.0.10
+    ports:
+      - "8443:8443"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "https://127.0.0.1:8443/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+  api-gateway:
+    <<: *mike-base
+    image: mike/api-gateway
+    build:
+      context: .
+      dockerfile: docker/services/api-gateway/Dockerfile
+    container_name: mike-api-gateway
+    networks:
+      frontend:
+      backend:
+      knowledge-net:
+    environment:
+      MIKE_SERVICE: api_gateway
+    secrets:
+      - jwt_private_key
+      - jwt_public_key
+      - postgres_app_user_password
+      - internal_service_hmac_key
+      - database_url
+      - builder_api_shared_secret
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/startup"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # ── backend orchestration ───────────────────────────────────────────────
+  n8n:
+    image: mike/n8n
+    build:
+      context: .
+      dockerfile: docker/services/n8n/Dockerfile
+    container_name: mike-n8n
+    networks:
+      backend:
+    environment:
+      N8N_USER_FOLDER: /home/node/.n8n
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_SECURE_COOKIE: "true"
+      N8N_LISTEN_ADDRESS: 0.0.0.0
+    secrets:
+      - n8n_encryption_key
+    volumes:
+      - n8n-data:/home/node/.n8n
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5678/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:0.5
+    container_name: mike-ollama
+    networks:
+      backend:
+      knowledge-net:
+    volumes:
+      - ollama-models:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+
+  chroma:
+    image: chromadb/chroma:1.0
+    container_name: mike-chroma
+    networks:
+      backend:
+      knowledge-net:
+    volumes:
+      - chroma-data:/chroma/chroma
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/v2/heartbeat || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+
+  db:
+    image: postgres:16
+    container_name: mike-db
+    networks:
+      backend:
+    environment:
+      POSTGRES_DB: mike
+      POSTGRES_USER: mike_app
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      PGDATA: /var/lib/postgresql/data/pgdata
+    secrets:
+      - postgres_password
+      - postgres_app_user_password
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mike_app -d mike"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  registry:
+    image: registry:2
+    container_name: mike-registry
+    networks:
+      backend:
+      sandbox:
+    volumes:
+      - registry-data:/var/lib/registry
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:5000/v2/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  # ── backend Python services (§1.2) ──────────────────────────────────────
+  knowledge-bank:
+    <<: *mike-base
+    image: mike/knowledge-bank
+    build:
+      context: .
+      dockerfile: docker/services/knowledge-bank/Dockerfile
+    container_name: mike-knowledge-bank
+    command: ["mike", "api", "--service", "knowledge_bank", "--host", "0.0.0.0", "--port", "8000"]
+    networks:
+      backend:
+      knowledge-net:
+    environment:
+      MIKE_SERVICE: knowledge_bank
+      MIKE_KB_ROOT: /kb
+      MIKE_KB_STAGING_ROOT: /staging
+      MIKE_KB_ARCHIVE_ROOT: /archive
+      MIKE_CHROMA_HOST: chroma
+      MIKE_CHROMA_PORT: "8000"
+    secrets:
+      - database_url
+      - internal_service_hmac_key
+    volumes:
+      - kb:/kb
+      - kb-staging:/staging
+      - kb-archive:/archive
+    depends_on:
+      db:
+        condition: service_healthy
+      chroma:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/startup"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  debug-trace:
+    <<: *mike-base
+    image: mike/debug-trace
+    build:
+      context: .
+      dockerfile: docker/services/debug-trace/Dockerfile
+    container_name: mike-debug-trace
+    networks:
+      backend:
+    environment:
+      MIKE_SERVICE: debug_trace
+    secrets:
+      - database_url
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/startup"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  document-generator:
+    <<: *mike-base
+    image: mike/document-generator
+    build:
+      context: .
+      dockerfile: docker/services/document-generator/Dockerfile
+    container_name: mike-document-generator
+    command: ["mike", "api", "--service", "document_generator", "--host", "0.0.0.0", "--port", "8000"]
+    networks:
+      backend:
+    environment:
+      MIKE_SERVICE: document_generator
+    secrets:
+      - internal_service_hmac_key
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/startup"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  docker-proxy:
+    <<: *mike-base
+    image: mike/docker-proxy
+    build:
+      context: .
+      dockerfile: docker/services/docker-proxy/Dockerfile
+    container_name: mike-docker-proxy
+    networks:
+      sandbox:
+      backend:
+    environment:
+      MIKE_SERVICE: docker_proxy
+    secrets:
+      - docker_proxy_token_secret
+      - database_url
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/startup"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # ── sandbox network (§4.5 hardened envelope) ────────────────────────────
+  builder-agent:
+    <<: *mike-base
+    image: mike/builder-agent
+    build:
+      context: .
+      dockerfile: docker/services/builder-agent/Dockerfile
+    container_name: mike-builder-agent
+    command: ["mike", "keepalive", "--service", "builder_agent", "--interval", "60"]
+    user: 10001:10001
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /workspace
+      - /cache
+      - /workspace_out
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=docker/security/builder-sandbox-profile.json
+    pids_limit: 1024
+    mem_limit: 8g
+    cpus: 6.0
+    networks:
+      sandbox:
+    environment:
+      MIKE_SERVICE: builder_agent
+    secrets:
+      - docker_proxy_token_secret
+      - internal_service_hmac_key
+    volumes:
+      - builder-workspace:/workspace_in:ro
+    depends_on:
+      docker-proxy:
+        condition: service_healthy
+      registry:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/startup"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # ── search-net (§1.2: egress-only) ──────────────────────────────────────
+  search-notification:
+    <<: *mike-base
+    image: mike/search-notification
+    build:
+      context: .
+      dockerfile: docker/services/search-notification/Dockerfile
+    container_name: mike-search-notification
+    command: ["mike", "worker", "--service", "search_notification", "--interval", "300"]
+    networks:
+      backend:
+      search-net:
+    environment:
+      MIKE_SERVICE: search_notification
+      MIKE_SEARCH_TRANSPORT_URL: http://n8n:5678/webhook/mike-notify
+    secrets:
+      - search_api_keys_tavily
+      - search_api_keys_newsapi
+      - weather_api_key
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/startup"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  telegram-bot:
+    <<: *mike-base
+    image: mike/telegram-bot
+    build:
+      context: .
+      dockerfile: docker/services/telegram-bot/Dockerfile
+    container_name: mike-telegram-bot
+    command: ["mike", "worker", "--service", "telegram_bot", "--interval", "30"]
+    networks:
+      backend:
+      search-net:
+    environment:
+      MIKE_SERVICE: telegram_bot
+    secrets:
+      - telegram_bot_token
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/startup"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  outbox-inbox:
+    <<: *mike-base
+    image: mike/outbox-inbox
+    build:
+      context: .
+      dockerfile: docker/services/outbox-inbox/Dockerfile
+    container_name: mike-outbox-inbox
+    command: ["mike", "worker", "--service", "outbox_inbox", "--interval", "30"]
+    networks:
+      backend:
+    environment:
+      MIKE_SERVICE: outbox_inbox
+      MIKE_FLUSH_INTERVAL_S: "30"
+    secrets:
+      - database_url
+      - smtp_host
+      - smtp_port
+    volumes:
+      - outbox-queue:/mike/data/outbox
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/startup"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  self-diagnostic:
+    <<: *mike-base
+    image: mike/self-diagnostic
+    build:
+      context: .
+      dockerfile: docker/services/self-diagnostic/Dockerfile
+    container_name: mike-self-diagnostic
+    command: ["mike", "worker", "--service", "self_diagnostic", "--interval", "21600"]
+    networks:
+      backend:
+    environment:
+      MIKE_SERVICE: self_diagnostic
+    secrets:
+      - database_url
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/startup"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  calendar-service:
+    <<: *mike-base
+    image: mike/calendar-service
+    build:
+      context: .
+      dockerfile: docker/services/calendar-service/Dockerfile
+    container_name: mike-calendar-service
+    command: ["mike", "worker", "--service", "calendar_service", "--interval", "60"]
+    networks:
+      backend:
+    environment:
+      MIKE_SERVICE: calendar_service
+    secrets:
+      - database_url
+      - google_calendar_client_secret
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/startup"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # ── backend keepalive domain services (invoked via API GW / n8n) ────────
+  task-service:
+    <<: *mike-base
+    image: mike/task-service
+    build:
+      context: .
+      dockerfile: docker/services/task-service/Dockerfile
+    container_name: mike-task-service
+    command: ["mike", "keepalive", "--service", "task_service", "--interval", "60"]
+    networks:
+      backend:
+    environment:
+      MIKE_SERVICE: task_service
+    secrets:
+      - database_url
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/startup"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  analytics-service:
+    <<: *mike-base
+    image: mike/analytics-service
+    build:
+      context: .
+      dockerfile: docker/services/analytics-service/Dockerfile
+    container_name: mike-analytics-service
+    command: ["mike", "keepalive", "--service", "analytics_service", "--interval", "60"]
+    networks:
+      backend:
+    environment:
+      MIKE_SERVICE: analytics_service
+    secrets:
+      - database_url
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/startup"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  knowledge-graph:
+    <<: *mike-base
+    image: mike/knowledge-graph
+    build:
+      context: .
+      dockerfile: docker/services/knowledge-graph/Dockerfile
+    container_name: mike-knowledge-graph
+    command: ["mike", "keepalive", "--service", "knowledge_graph", "--interval", "60"]
+    networks:
+      backend:
+    environment:
+      MIKE_SERVICE: knowledge_graph
+    secrets:
+      - database_url
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/startup"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  code-review:
+    <<: *mike-base
+    image: mike/code-review
+    build:
+      context: .
+      dockerfile: docker/services/code-review/Dockerfile
+    container_name: mike-code-review
+    command: ["mike", "keepalive", "--service", "code_review", "--interval", "60"]
+    networks:
+      backend:
+    environment:
+      MIKE_SERVICE: code_review
+    secrets:
+      - database_url
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/startup"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  agent-planner:
+    <<: *mike-base
+    image: mike/agent-planner
+    build:
+      context: .
+      dockerfile: docker/services/agent-planner/Dockerfile
+    container_name: mike-agent-planner
+    command: ["mike", "keepalive", "--service", "agent_planner", "--interval", "60"]
+    networks:
+      backend:
+    environment:
+      MIKE_SERVICE: agent_planner
+    secrets:
+      - database_url
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/startup"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+# ── networks (§4.1) ─────────────────────────────────────────────────────────
+networks:
+  frontend:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_icc: "false"
+    ipam:
+      config:
+        - subnet: 172.20.0.0/24
+  backend:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_icc: "false"
+    ipam:
+      config:
+        - subnet: 172.20.1.0/24
+  sandbox:
+    driver: bridge
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.enable_icc: "false"
+    ipam:
+      config:
+        - subnet: 172.20.2.0/24
+  search-net:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_icc: "false"
+    ipam:
+      config:
+        - subnet: 172.20.3.0/24
+  knowledge-net:
+    driver: bridge
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.enable_icc: "false"
+    ipam:
+      config:
+        - subnet: 172.20.4.0/24
+
+# ── volumes (§1.4 layout, named volumes for portability) ────────────────────
+volumes:
+  postgres-data:
+  chroma-data:
+  ollama-models:
+  n8n-data:
+  registry-data:
+  caddy-data:
+  caddy-config:
+  kb:
+  kb-staging:
+  kb-archive:
+  outbox-queue:
+  builder-workspace:
+
+# ── secrets (§4.8: file-backed, provisioned by setup.sh P4-T04) ─────────────
+secrets:
+  jwt_private_key:
+    file: ./docker/secrets/jwt_private_key.pem
+  jwt_public_key:
+    file: ./docker/secrets/jwt_public_key.pem
+  postgres_password:
+    file: ./docker/secrets/postgres_password
+  postgres_app_user_password:
+    file: ./docker/secrets/postgres_app_user_password
+  database_url:
+    file: ./docker/secrets/database_url
+  internal_service_hmac_key:
+    file: ./docker/secrets/internal_service_hmac_key
+  builder_api_shared_secret:
+    file: ./docker/secrets/builder_api_shared_secret
+  docker_proxy_token_secret:
+    file: ./docker/secrets/docker_proxy_token_secret
+  search_transport_url:
+    file: ./docker/secrets/search_transport_url
+  search_api_keys_tavily:
+    file: ./docker/secrets/search_api_keys_tavily
+  search_api_keys_newsapi:
+    file: ./docker/secrets/search_api_keys_newsapi
+  weather_api_key:
+    file: ./docker/secrets/weather_api_key
+  telegram_bot_token:
+    file: ./docker/secrets/telegram_bot_token
+  google_calendar_client_secret:
+    file: ./docker/secrets/google_calendar_client_secret
+  n8n_encryption_key:
+    file: ./docker/secrets/n8n_encryption_key
