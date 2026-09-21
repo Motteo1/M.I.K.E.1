@@ -46,6 +46,13 @@ test-coverage: ## Run tests with coverage report
 		--cov-report=html:htmlcov \
 		--cov-fail-under=95
 
+# ── First-build smoke (P4-T05) ───────────────────────────────────────────────
+smoke: ## Full-stack smoke: registry → build → up --wait → /startup probes (needs Docker)
+	bash scripts/smoke.sh
+
+smoke-skip-build: ## Smoke with images already built (skips the build phase)
+	bash scripts/smoke.sh --skip-build
+
 # ── Database ──────────────────────────────────────────────────────────────────
 migrate: ## Run Alembic upgrade to head
 	alembic upgrade head

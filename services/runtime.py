@@ -205,6 +205,10 @@ def _run_api(service: str, host: str, port: int) -> None:
 
 def _run_worker(service: str, interval: int) -> int:
     """Run a worker in this (main) thread, exiting on SIGTERM/SIGINT."""
+    from services.health_endpoint import HealthEndpoint
+
+    health = HealthEndpoint(service)
+    health.start()  # compose healthchecks probe /startup on workers too
     stop = asyncio.Event()
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
@@ -213,6 +217,7 @@ def _run_worker(service: str, interval: int) -> int:
     try:
         return _run_worker_loop(service, interval, stop)
     finally:
+        health.stop()
         loop.close()
         asyncio.set_event_loop(None)
 
@@ -236,6 +241,10 @@ def _run_keepalive(service: str, interval: int) -> int:
     container exists for §1.2 placement and future function-call dispatch, so
     the process just proves liveness (healthcheck) and handles SIGTERM.
     """
+    from services.health_endpoint import HealthEndpoint
+
+    health = HealthEndpoint(service)
+    health.start()  # compose healthchecks probe /startup on keepalives too
     stop = asyncio.Event()
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
@@ -245,6 +254,7 @@ def _run_keepalive(service: str, interval: int) -> int:
         loop.run_until_complete(_keepalive_loop(service, interval, stop))
         return 0
     finally:
+        health.stop()
         loop.close()
         asyncio.set_event_loop(None)
 
