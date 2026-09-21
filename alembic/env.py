@@ -69,6 +69,21 @@ def run_migrations_online() -> None:
         with context.begin_transaction():
             context.run_migrations()
 
+        # P4-T06: `downgrade base` must return the database to a pristine
+        # state. Alembic deletes its version stamp AFTER the revision's
+        # downgrade() runs, so the cleanup happens here — on the same
+        # connection, after run_migrations() — when the downgrade target is
+        # base.  `upgrade head` recreates and re-stamps the table.
+        # (alembic's get_revision_argument() returns None for a `base`
+        # destination — see alembic/runtime/environment.py — and its
+        # get_starting_revision_argument() is only for ranged "a:b" targets.)
+        downgrade_to_base = context.get_revision_argument() is None
+        if downgrade_to_base:
+            from sqlalchemy import text
+
+            connection.execute(text("DROP TABLE IF EXISTS alembic_version"))
+            connection.commit()
+
 
 if context.is_offline_mode():
     run_migrations_offline()
