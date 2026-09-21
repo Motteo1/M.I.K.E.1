@@ -31,24 +31,31 @@ DOCKER = REPO / "docker"
 SERVICES_DIR = DOCKER / "services"
 
 # §1.2 custom services (Caddy+UI and n8n have bespoke images; the rest share
-# the hardened base image).
-API_SERVICES = {"api-gateway", "docker-proxy", "debug-trace"}
+# the hardened base image). P4-T02: knowledge-bank + document-generator run
+# real API surfaces; request-driven domain services run the keepalive role.
+API_SERVICES = {
+    "api-gateway",
+    "docker-proxy",
+    "debug-trace",
+    "knowledge-bank",
+    "document-generator",
+}
 WORKER_SERVICES = {
     "outbox-inbox",
-    "knowledge-bank",
-    "self-diagnostic",
     "search-notification",
     "telegram-bot",
-    "builder-agent",
+    "self-diagnostic",
     "calendar-service",
+}
+KEEPALIVE_SERVICES = {
+    "knowledge-graph",
+    "agent-planner",
+    "builder-agent",
     "task-service",
     "analytics-service",
-    "knowledge-graph",
-    "document-generator",
     "code-review",
-    "agent-planner",
 }
-SHARED_IMAGE_SERVICES = API_SERVICES | WORKER_SERVICES
+SHARED_IMAGE_SERVICES = API_SERVICES | WORKER_SERVICES | KEEPALIVE_SERVICES
 
 
 # ── base image ───────────────────────────────────────────────────────────────
@@ -115,7 +122,13 @@ def test_entrypoints_match_runtime_allowlists() -> None:
     for service in WORKER_SERVICES:
         text = (SERVICES_DIR / service / "entrypoint.sh").read_text(encoding="utf-8")
         assert f"--service {service.replace('-', '_')}" in text
-        assert "mike worker" in text
+        assert (
+            "mike worker" in text or "mike keepalive" in text
+        ), f"{service} entrypoint must run a worker or keepalive role"
+        if "mike worker" in text:
+            assert service.replace("-", "_") in runtime.WORKER_SERVICES
+        else:
+            assert service.replace("-", "_") in runtime.KEEPALIVE_SERVICES
 
 
 def test_api_entrypoints_bind_all_interfaces() -> None:
@@ -217,10 +230,10 @@ def test_runtime_allowlists_match_service_images() -> None:
     from services import runtime
 
     assert set(runtime.API_SERVICES) == {s.replace("-", "_") for s in API_SERVICES}
-    assert set(runtime.WORKER_SERVICES) == {
-        s.replace("-", "_") for s in {"outbox-inbox"}
+    assert set(runtime.WORKER_SERVICES) == {s.replace("-", "_") for s in WORKER_SERVICES}
+    assert set(runtime.KEEPALIVE_SERVICES) == {
+        s.replace("-", "_") for s in KEEPALIVE_SERVICES
     }
-    assert runtime.PENDING_SERVICES  # refuse-with-message behaviour is tested below
 
 
 def test_runtime_rejects_unknown_service_name(capsys: pytest.CaptureFixture[str]) -> None:
@@ -233,11 +246,13 @@ def test_runtime_rejects_unknown_service_name(capsys: pytest.CaptureFixture[str]
 @pytest.mark.parametrize(
     "argv",
     [
-        ["api", "--service", "knowledge_bank"],
-        ["worker", "--service", "telegram_bot"],
+        ["api", "--service", "outbox_inbox"],
+        ["worker", "--service", "api_gateway"],
+        ["keepalive", "--service", "calendar_service"],
+        ["worker", "--service", "task_service"],
     ],
 )
-def test_runtime_fails_fast_for_pending_services_with_actionable_error(
+def test_runtime_fails_fast_for_wrong_role_with_actionable_error(
     argv: list[str], capsys: pytest.CaptureFixture[str]
 ) -> None:
     from services.runtime import main
@@ -245,7 +260,7 @@ def test_runtime_fails_fast_for_pending_services_with_actionable_error(
     with pytest.raises(SystemExit) as excinfo:
         main(argv)
     message = str(excinfo.value)
-    assert "pending" in message and "P4-T02" in message
+    assert "pending" in message and "P4-T07" in message
 
 
 def _jwt_manager() -> JWTManager:

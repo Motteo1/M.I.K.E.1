@@ -1,2 +1,2 @@
 #!/bin/sh
-exec mike worker --service knowledge_graph
+exec mike keepalive --service knowledge_graph --interval "${MIKE_KEEPALIVE_INTERVAL:-60}"

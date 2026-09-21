@@ -1,2 +1,2 @@
 #!/bin/sh
-exec mike worker --service analytics_service
+exec mike keepalive --service analytics_service --interval "${MIKE_KEEPALIVE_INTERVAL:-60}"

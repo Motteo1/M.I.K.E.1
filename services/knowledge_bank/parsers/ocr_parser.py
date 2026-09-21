@@ -98,7 +98,10 @@ def extract_text_from_image(
     """
     engine = ocr_engine or OcrEngine()
     try:
-        img = Image.open(io.BytesIO(file_bytes))
+        # Annotate as the base Image type: ImageFile.load is untyped in some
+        # Pillow releases while Image.Image.load is typed, and the file
+        # subclass inherits the same behavior.
+        img: Image.Image = Image.open(io.BytesIO(file_bytes))
         img.load()
     except Exception as exc:
         return OcrResult(text="", ocr_applied=False, error=str(exc), engine_name=engine.engine_name)
