@@ -1,5 +1,30 @@
 # M.I.K.E. n8n workflow JSONs
-#
-# Populated in P4-T07 (6 core + 5 enhancement workflows, per TASK_BOARD).
-# Until then this placeholder keeps the P4-T01 image COPY honest: the
-# docker/services/n8n Dockerfile bakes this directory at build time.
+
+Populated in P4-T07 (TASK_BOARD): **6 core + 5 enhancement workflows**, baked into
+the n8n image at build time by `docker/services/n8n` (P4-T01).
+
+| File | Duty | Trigger |
+|------|------|---------|
+| `email.json` | Assemble email drafts and enqueue them for the approval-gated outbox (§2.10) — delivery stays with the outbox-inbox worker; n8n never SMTPs | webhook `mike-email-draft` |
+| `personalized-news-weather.json` | Daily digest from stored news + interest keywords (§3.5/§3.15) | schedule |
+| `interest-analyzer.json` | Mine news/KB hits into candidate interests — proposal only (Tier 1 approval guards the save) | schedule |
+| `builder-integration.json` | POST `/api/v1/builder/request`, poll job status with a wait node (§3.6) | webhook |
+| `diagnostic-scheduling.json` | Nightly 02:00 static diagnostic (§3.16, §4.9 cron duty); notifies the owner from the run result | schedule 02:00 |
+| `notification-dispatcher.json` | Serves `POST /webhook/mike-notify` — the exact `MIKE_SEARCH_TRANSPORT_URL` seam the search worker flushes the outbox to | webhook `mike-notify` |
+| `calendar-reminders.json` | Hourly sweep of upcoming events (§3.8) | schedule (hours) |
+| `task-digest.json` | Once-a-day task digest (§3.9) | schedule (days) |
+| `conversation-summarizer.json` | Periodic sweep of stale conversations (§3.4 summarize endpoint) | schedule |
+| `code-review-trigger.json` | Watches builder jobs, fires `/api/v1/code-review/run` after deploys (§3.13) | webhook + poll |
+| `agent-planner-trigger.json` | Daily 07:00 kickoff POSTing `/api/v1/agent/plan` with `allow_online_tools=false`, stops before execution (§3.14) | schedule 07:00 |
+
+Constraints enforced by `tests/docker/test_n8n_workflows.py` (33 tests):
+
+- Every HTTP node targets only documented §3 endpoints on `api-gateway:8000`
+  (§4.1: n8n is backend-only, no internet), method + path validated together.
+- §4.3: automation never calls human-only endpoints (approve/reject/batch
+  actions/apply-suggestions/execute/patches/log-level) and never issues DELETEs.
+- §4.8: no credential material; long literals pass a Shannon-entropy gate.
+- Structural validity: unique node names, resolvable connections, every
+  non-trigger node reachable from a trigger.
+
+Changes here must keep that suite green.

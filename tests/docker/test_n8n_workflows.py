@@ -4,7 +4,7 @@ Locks ``docker/n8n/workflows/*.json`` (baked into the n8n image by P4-T01)
 to ARCHITECTURE.md:
 
   - board P4-T07 inventory: 6 core + 5 enhancement workflows (11 files)
-  - §3.2–§3.17: every HTTP node targets a real, documented endpoint on an
+  - §3.2-§3.17: every HTTP node targets a real, documented endpoint on an
     internal backend-network host — never an external URL (§4.1: n8n is a
     backend-only container with no internet)
   - §4.3: automation never calls human-only approval actions (approve /
@@ -302,6 +302,7 @@ def test_http_paths_are_documented_api_v1_endpoints(workflows: dict[str, Any]) -
         "GET /api/v1/knowledge/items",
         "GET /api/v1/knowledge/search",
         # §3.4 chat & conversations
+        "POST /api/v1/chat",
         "GET /api/v1/conversations",
         "GET /api/v1/conversations/{id}/messages",
         "POST /api/v1/conversations/{id}/summarize",
@@ -330,16 +331,22 @@ def test_http_paths_are_documented_api_v1_endpoints(workflows: dict[str, Any]) -
         "GET /api/v1/patches",
     }
     for name, wf in workflows.items():
-        for node_name, url in _urls(wf):
+        for node in _http_nodes(wf):
+            url = _params(node).get("url")
+            if not (isinstance(url, str) and url):
+                continue  # webhooks expose parameters.path, not url
+            # Method + path must BOTH match a documented endpoint (n8n's
+            # default method is GET when parameters.method is absent).
+            method = str(_params(node).get("method", "GET")).upper()
             path = re.match(r"https?://[^/]+(/[^?]*)", url)
-            assert path is not None, f"{name}/{node_name}: malformed URL '{url}'"
+            assert path is not None, f"{name}/{node['name']}: malformed URL '{url}'"
             raw = path.group(1)
             # {id} path params: accept any concrete id against the documented
             # template (e.g. /api/v1/builder/jobs/abc → .../jobs/{id}).
             template = re.sub(r"/jobs/[^/?]+", "/jobs/{id}", raw)
             template = re.sub(r"/conversations/[^/?]+/", "/conversations/{id}/", template)
-            assert template in documented, (
-                f"{name}/{node_name}: path '{raw}' is not a documented §3 endpoint"
+            assert f"{method} {template}" in documented, (
+                f"{name}/{node['name']}: '{method} {raw}' is not a documented §3 endpoint"
             )
 
 
