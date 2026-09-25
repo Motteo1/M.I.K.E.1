@@ -86,8 +86,8 @@ uvx bandit -q -c pyproject.toml -r services/ tests/
   `re-upgrade` → identical inventory.
 - **Time:** < 30 s.
 - **Success:** exit 0, "byte-identical" table inventory printed. (The PG 16
-  native-path version of this probe is `tests/models/test_migrations.py -m
-  docker` in step 6.)
+  native-dialect harness is `tests/models/test_postgres_docker.py` — the only
+  docker-marked file — run with `-m docker` in step 6.)
 
 ---
 
@@ -137,8 +137,8 @@ make smoke
 - **Success:** `[smoke] ALL PROBES PASSED` (exit 0). Exit 1 = probe/timeout
   failure (inspect the dumped container logs); exit 2 = docker missing.
 - **Docker-marked tests** (run once the daemon is up):
-  `python -m pytest tests/ -m docker -q` — 5 tests, incl. the PG 16
-  testcontainers migration round-trip.
+  `python -m pytest tests/ -m docker -q` — 5 tests, all in
+  `tests/models/test_postgres_docker.py` (PG 16 via testcontainers).
 
 ## 7. Tear down
 
