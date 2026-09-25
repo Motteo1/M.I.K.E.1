@@ -159,6 +159,10 @@ make restore GEN=<ts>          # pass --dry-run for a no-op rehearsal
 
 - **Keys:** first backup run provisions `age_backup_private_key` (0600 — back
   it up OFF HOST) and `backup_ed25519_key` under `docker/secrets/`.
+  **Key escrow (P5-T01 finding):** a generation can only be decrypted/verified
+  with the keypair that created it — moving restores to another host requires
+  copying the original `docker/secrets/` backup keys and pointing
+  `MIKE_SECRETS_DIR` at them (restore is fail-closed otherwise, exit 4).
 - **Time:** ~1–3 min per generation (payload-size dependent).
 - **Success:** 3 artifacts + manifest verify with `sha256sum --check` and the
   Ed25519 signature verifies against `backup_ed25519_public`; `integrity.txt`
