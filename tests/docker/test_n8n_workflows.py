@@ -1,9 +1,10 @@
-"""P4-T07 contract tests for the n8n workflow JSONs.
+"""P4-T07/P4-T09 contract tests for the n8n workflow JSONs.
 
 Locks ``docker/n8n/workflows/*.json`` (baked into the n8n image by P4-T01)
 to ARCHITECTURE.md:
 
-  - board P4-T07 inventory: 6 core + 5 enhancement workflows (11 files)
+  - board inventory: 6 core + 5 enhancement workflows (P4-T07) + the §4.9
+    nightly-backup coordinator (P4-T09) = 12 files
   - §3.2-§3.17: every HTTP node targets a real, documented endpoint on an
     internal backend-network host — never an external URL (§4.1: n8n is a
     backend-only container with no internet)
@@ -12,8 +13,10 @@ to ARCHITECTURE.md:
     n8n is the "API (automation)" channel, which is blocked at Tier 3)
   - §4.8: no secret material in the JSONs (no token/password/api-key nodes);
     service auth rides the API GW's internal HMAC surface, not n8n
-  - §4.7/§4.9: the diagnostic-scheduling workflow carries the 02:00 nightly
-    cron duty; notification digests flow through the ``mike-notify`` webhook
+  - §4.7/§4.9: the 02:00 nightly cron duty is held jointly by
+    diagnostic-scheduling (§3.16 static diagnostic) and backup-nightly (§4.9
+    backup coordination, backed by scripts/backup.sh on the host);
+    notification digests flow through the ``mike-notify`` webhook
     that ``services/search_notification/runtime_worker.py`` POSTs to
     (MIKE_SEARCH_TRANSPORT_URL seam — documented in env.example and
     provisioned by setup.sh)
@@ -54,7 +57,8 @@ ENHANCEMENT = [
     "code-review-trigger.json",
     "agent-planner-trigger.json",
 ]
-EXPECTED_FILES = sorted(CORE + ENHANCEMENT)
+P4_T09_BACKUP = ["backup-nightly.json"]
+EXPECTED_FILES = sorted(CORE + ENHANCEMENT + P4_T09_BACKUP)
 
 
 def _load_all() -> dict[str, dict[str, Any]]:
@@ -68,7 +72,7 @@ def _load_all() -> dict[str, dict[str, Any]]:
 @pytest.fixture(scope="module")
 def workflows() -> dict[str, dict[str, Any]]:
     loaded = _load_all()
-    assert loaded, "no workflow JSONs found — P4-T07 not delivered"
+    assert loaded, "no workflow JSONs found — P4-T07/P4-T09 not delivered"
     return loaded
 
 
@@ -79,7 +83,8 @@ def test_workflows_directory_exists() -> None:
     assert WORKFLOWS_DIR.is_dir()
 
 
-def test_all_eleven_workflows_present(workflows: dict[str, Any]) -> None:
+def test_all_twelve_workflows_present(workflows: dict[str, Any]) -> None:
+    """P4-T07 (11 workflows) + P4-T09 (backup-nightly) — full inventory."""
     missing = [name for name in EXPECTED_FILES if name not in workflows]
     assert missing == [], f"missing workflow files: {missing}"
 
@@ -294,6 +299,8 @@ def test_http_targets_are_internal_only(workflows: dict[str, Any]) -> None:
 def test_http_paths_are_documented_api_v1_endpoints(workflows: dict[str, Any]) -> None:
     """Every gateway call must be a real §3 endpoint (no invented paths)."""
     documented = {
+        # unauthenticated liveness probe (§3.1 /health, registered at app root)
+        "GET /health",
         # §3.2 approvals / batches (read + list only — see safety tests)
         "GET /api/v1/approvals",
         "GET /api/v1/approvals/{id}",
@@ -575,3 +582,50 @@ def test_code_review_trigger_reads_completed_builds(
     assert "/api/v1/builder/jobs/{id}" in urls, (
         "trigger must observe builder job state (§3.6 → §3.13 chain)"
     )
+
+
+# ── P4-T09: §4.9 nightly backup coordination (backup-nightly.json) ───────
+
+
+def test_backup_nightly_runs_at_0200(workflows: dict[str, Any]) -> None:
+    """§4.9: the backup cron fires nightly at 02:00 local time."""
+    wf = workflows["backup-nightly.json"]
+    cron_hours = [
+        entry.get("triggerAtHour")
+        for node in wf["nodes"]
+        if "scheduleTrigger" in node["type"]
+        for entry in _interval_entries(node)
+    ]
+    assert any(hour == 2 for hour in cron_hours), (
+        f"backup-nightly must fire at 02:00 (§4.9); got {cron_hours}"
+    )
+
+
+def test_backup_nightly_never_touches_backup_contents(
+    workflows: dict[str, Any],
+) -> None:
+    """n8n is backend-only with no host FS (§4.1) — backup payloads must not
+    flow through it. The workflow may only probe gateway health and record
+    the duty; scripts/backup.sh (host-side) owns the actual dump/encrypt/sign.
+    """
+    wf = workflows["backup-nightly.json"]
+    for node in wf["nodes"]:
+        blob = json.dumps(node).lower()
+        for forbidden in ("pg_dump", "pg.sql", "tar", "kb.bundle", "sha256"):
+            assert forbidden not in blob, (
+                f"backup-nightly node '{node['name']}' references backup "
+                f"artifact machinery ('{forbidden}') — that belongs to "
+                "scripts/backup.sh on the host, not to n8n (§4.1)"
+            )
+
+
+def test_backup_nightly_hits_only_gateway_health_and_chat(
+    workflows: dict[str, Any],
+) -> None:
+    """The coordinator's entire HTTP surface is GET /health + POST /api/v1/chat."""
+    wf = workflows["backup-nightly.json"]
+    urls = sorted(url for _, url in _urls(wf))
+    assert urls == [
+        "http://api-gateway:8000/api/v1/chat",
+        "http://api-gateway:8000/health",
+    ], f"backup-nightly must only probe health + record via chat; got {urls}"

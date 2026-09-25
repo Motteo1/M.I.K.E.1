@@ -1,7 +1,8 @@
 # M.I.K.E. n8n workflow JSONs
 
-Populated in P4-T07 (TASK_BOARD): **6 core + 5 enhancement workflows**, baked into
-the n8n image at build time by `docker/services/n8n` (P4-T01).
+Populated in P4-T07 + P4-T09 (TASK_BOARD): **6 core + 5 enhancement + 1 backup
+coordinator workflows**, baked into the n8n image at build time by
+`docker/services/n8n` (P4-T01).
 
 | File | Duty | Trigger |
 |------|------|---------|
@@ -11,6 +12,7 @@ the n8n image at build time by `docker/services/n8n` (P4-T01).
 | `builder-integration.json` | POST `/api/v1/builder/request`, poll job status with a wait node (§3.6) | webhook |
 | `diagnostic-scheduling.json` | Nightly 02:00 static diagnostic (§3.16, §4.9 cron duty); notifies the owner from the run result | schedule 02:00 |
 | `notification-dispatcher.json` | Serves `POST /webhook/mike-notify` — the exact `MIKE_SEARCH_TRANSPORT_URL` seam the search worker flushes the outbox to | webhook `mike-notify` |
+| `backup-nightly.json` | §4.9 cron holder: records the 02:00 backup kick-off via the gateway; the actual dump/encrypt/sign runs host-side in `scripts/backup.sh` (n8n is backend-only, no host FS — §4.1) | schedule 02:00 |
 | `calendar-reminders.json` | Hourly sweep of upcoming events (§3.8) | schedule (hours) |
 | `task-digest.json` | Once-a-day task digest (§3.9) | schedule (days) |
 | `conversation-summarizer.json` | Periodic sweep of stale conversations (§3.4 summarize endpoint) | schedule |
