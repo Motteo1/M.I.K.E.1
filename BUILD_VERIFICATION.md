@@ -1,0 +1,178 @@
+# M.I.K.E. — Build Verification (P4-T08)
+
+Copy-pasteable verification for a **fresh clone on a Docker-capable Linux host**.
+Every command below is real; no steps are elided. Follow top-to-bottom in one
+shell from the repository root. Success criteria are stated per step; the
+overall release gate is the checklist at the end.
+
+> **Where we are in the pipeline:** Phases 1–3 complete (spec → tests-first
+> implementation → full validation). Phase 4 closes with this document.
+> Phase 5 (clean-VM rehearsal, offline simulation, rollback/handover docs) runs
+> the same commands on pristine hardware.
+
+---
+
+## 0. Prerequisites
+
+| Requirement | Check | Notes |
+|---|---|---|
+| Docker Engine + Compose v2 (`docker compose`) | `docker version && docker compose version` | Everything else fails with exit 2 without it |
+| Python ≥ 3.12 | `python3 --version` | For the verification venv |
+| [`uv`](https://docs.astral.sh/uv/) | `uv --version` | Locked dependency installs |
+| `git`, `bash`, `openssl`, `curl` | `command -v git bash openssl curl` | Used by setup.sh |
+| Root or sudo | `id -u` | setup.sh enforces EUID 0 |
+
+Host resources matter for the build phase: allow **≥ 8 GB free disk** and
+**≥ 4 CPU cores** (WeasyPrint base image + 19 containers).
+
+```bash
+# Fresh clone
+git clone <repo-url> mike && cd mike
+```
+
+---
+
+## 1. Environment + dependency install (host venv)
+
+```bash
+uv sync --frozen --extra dev --extra docker
+```
+
+- **Expected:** resolves from `uv.lock` with zero drift, creates `.venv/`.
+- **Time:** ~1–2 min warm cache; ~5 min cold.
+- **Success:** `.venv/bin/python --version` → `3.12.x` and
+  `.venv/bin/python -c "import mike_common"` exits 0.
+
+---
+
+## 2. Static gates (no Docker needed)
+
+```bash
+.venv/bin/python -m ruff check services/ tests/
+MYPYPATH="$PWD/services/shared" .venv/bin/python -m mypy --explicit-package-bases services/ tests/
+.venv/bin/python scripts/secrets_scan.py
+uvx bandit -q -c pyproject.toml -r services/ tests/
+```
+
+- **Expected:** all four pass; bandit reports **0 HIGH, 0 MEDIUM** (its exit
+  code is 1 whenever any finding exists — the ~95 LOW findings are the
+  P3-T10-triaged test-fixture subprocess/password-literal set; see the
+  `[tool.bandit]` block in `pyproject.toml`).
+- **Time:** ~2–4 min total (mypy dominates).
+- **Success:** ruff `All checks passed!`; mypy `Success: no issues found in
+  244 source files`; secrets scan exits 0; bandit severity table `High: 0,
+  Medium: 0`.
+
+## 3. Unit / integration / E2E suite (no Docker needed)
+
+```bash
+.venv/bin/python -m pytest tests/ -q -m "not docker" --tb=short
+```
+
+- **Expected:** `1577 passed, 5 deselected` (the 5 `docker`-marked tests
+  deselect cleanly without a daemon; they run in step 6).
+- **Time:** ~2.5 min on 4 cores.
+- **Success:** exit 0, zero failures.
+
+---
+
+## 4. Migration round-trip probe (SQLite fallback)
+
+```bash
+.venv/bin/python scripts/migration_roundtrip.py
+```
+
+- **Expected:** `upgrade head` → exactly 34 tables → `downgrade base` →
+  `re-upgrade` → identical inventory.
+- **Time:** < 30 s.
+- **Success:** exit 0, "byte-identical" table inventory printed. (The PG 16
+  native-path version of this probe is `tests/models/test_migrations.py -m
+  docker` in step 6.)
+
+---
+
+## 5. Provision secrets + DB + admin (one-time, host-level)
+
+```bash
+sudo bash setup.sh
+```
+
+Interactive prompts: admin password (≥ 12 chars) and TOTP enrollment (QR in
+terminal + `admin-totp.png`). `setup.sh` provisions every Docker secret named
+by `docker-compose.yml` (0600, umask 077), generates the RS4096 JWT pair and
+the self-signed Caddy pair, boots `db` + `chroma`, runs
+`alembic upgrade head` against the DSN secret, and creates the admin user.
+
+- **Time:** ~5 min (dominated by the `pg_isready` wait + image pulls for
+  postgres/chroma).
+- **Success:** ends with the TOTP provisioning URI; `docker/secrets/` holds 17
+  secret files, `0600`; no secret value was echoed to the terminal.
+
+**Operator fill-in (manual, after the script):** the external API keys are
+provisioned as empty stubs on purpose — open the named files under
+`docker/secrets/` and paste your real Tavily / NewsAPI / weather /
+Telegram-bot / Google-calendar credentials. `bash setup.sh rotate-secrets`
+regenerates every CSPRNG credential later without touching these.
+
+## 6. Docker build + full-stack smoke
+
+```bash
+make build-images   # mike-base first, then the 18 service images
+make smoke          # registry → up --wait → /startup probes → registry round-trip
+```
+
+or in one shot:
+
+```bash
+make smoke
+```
+
+- **Expected flow:** local registry answers `/v2/` → 19 images build
+  (`mike-base` + 18 services) → `docker compose up -d --wait` → every
+  `mike/*` container's `/startup` returns 200 on loopback → caddy `/health`,
+  n8n `/healthz`, registry `/v2/` → probe that `localhost:5000` accepts a
+  pushed image (§4.5 round-trip).
+- **Time:** ~10–15 min first build (dependency layers dominate); ~3–4 min on
+  rebuild with warm cache.
+- **Success:** `[smoke] ALL PROBES PASSED` (exit 0). Exit 1 = probe/timeout
+  failure (inspect the dumped container logs); exit 2 = docker missing.
+- **Docker-marked tests** (run once the daemon is up):
+  `python -m pytest tests/ -m docker -q` — 5 tests, incl. the PG 16
+  testcontainers migration round-trip.
+
+## 7. Tear down
+
+```bash
+docker compose -f docker-compose.yml down   # keeps volumes for re-runs
+```
+
+The smoke script intentionally leaves the stack running for inspection.
+
+---
+
+## Success checklist (release gate)
+
+- [ ] Steps 1–7 all exit 0 in order on the fresh clone
+- [ ] Full suite: `1577 passed, 5 docker-deselected` (or `1582 passed` with the daemon present)
+- [ ] Coverage gate ≥ 95%: `python -m pytest tests/ -q -m "not docker" --cov=services --cov-fail-under=95` (P3-T12 measured 96%)
+- [ ] All 19 images built; all `/startup` + `/healthz` probes 200 (smoke exit 0)
+- [ ] `docker/secrets/` complete (17 files), none echoed, none committed
+- [ ] Admin user exists with TOTP enrolled
+- [ ] `make migrate` idempotent re-run: `alembic upgrade head` → "Running upgrade -> ...  (head)"
+- [ ] No step required a network egress beyond image pulls and the operator's own API-key files
+
+## Known environment caveats
+
+- **No Docker daemon in the dev sandbox:** steps 5–7 above were verified
+  structurally (contract tests in `tests/docker/` lock every Dockerfile,
+  compose, setup.sh and smoke-script property) and the smoke script's exit-2
+  prereq gate was executed live. The live `make smoke` run is the remaining
+  Phase 5 rehearsal item (P5-T01).
+- **Timing estimates** assume a 4-core host with warm package caches; cold CI
+  runners commonly see 1.5–2× on the build phase.
+
+---
+
+*Source of truth: ARCHITECTURE.md §1.4, §4.1–§4.9; TASK_BOARD.md P4-T01–T08.
+Maintained by DevOps; update alongside any change to Dockerfiles, compose,
+setup.sh, or the gate commands.*

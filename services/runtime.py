@@ -285,7 +285,10 @@ def main(argv: list[str] | None = None) -> int:
 
     api = sub.add_parser("api", help="Run a FastAPI service under uvicorn")
     api.add_argument("--service", required=True, choices=sorted(_ALL_SERVICES))
-    api.add_argument("--host", default="0.0.0.0")
+    api.add_argument(
+        "--host",
+        default="0.0.0.0",  # nosec B104 - container-only: §1.2 APIs bind every interface inside isolated bridge networks
+    )
     api.add_argument("--port", type=int, default=8000)
 
     worker = sub.add_parser("worker", help="Run a long-running loop worker")

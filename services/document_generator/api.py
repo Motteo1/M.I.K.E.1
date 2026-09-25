@@ -13,6 +13,8 @@ TemplateRegistry + DocumentGenerator while tests inject fakes without secrets.
 
 from __future__ import annotations
 
+import os
+import tempfile
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -80,7 +82,10 @@ class DocGenApiDeps:
         )
 
         registry = TemplateRegistry()
-        generator = DocumentGenerator(registry=registry, output_dir="/tmp/docgen-out")
+        generator = DocumentGenerator(
+            registry=registry,
+            output_dir=os.path.join(tempfile.gettempdir(), "docgen-out"),
+        )
         return cls(
             registry=registry,
             generator=generator,

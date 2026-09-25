@@ -143,7 +143,7 @@ def test_builder_hardened_envelope(compose: dict[str, Any]) -> None:
     b = services(compose)["builder-agent"]
     assert b["read_only"] is True
     tmpfs = set(b["tmpfs"])
-    assert {"/tmp", "/workspace", "/cache", "/workspace_out"} <= tmpfs
+    assert {"/tmp", "/workspace", "/cache", "/workspace_out"} <= tmpfs  # nosec B108 - asserting the §4.5 contract, not creating files
     assert b["cap_drop"] == ["ALL"]
     security = set(b["security_opt"])
     assert "no-new-privileges:true" in security
