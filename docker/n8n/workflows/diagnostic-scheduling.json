@@ -28,25 +28,15 @@
       }
     },
     {
-      "name": "Fetch Pending Patches",
-      "type": "n8n-nodes-base.httpRequest",
-      "position": [640, 300],
-      "parameters": {
-        "method": "GET",
-        "url": "http://api-gateway:8000/api/v1/patches",
-        "options": {}
-      }
-    },
-    {
       "name": "Summarize For Owner",
       "type": "n8n-nodes-base.set",
-      "position": [860, 300],
+      "position": [640, 300],
       "parameters": {
         "values": {
           "string": [
             {
               "name": "summary",
-              "value": "={{ 'Nightly diagnostic complete. Pending patches awaiting Tier-3 human approval: ' + JSON.stringify($json.pending || []).slice(0, 300) }}"
+              "value": "={{ 'Nightly diagnostic complete. Status: ' + ($json.overall_status || 'unknown') + ', critical findings: ' + ($json.critical_count || 0) + '. Findings: ' + JSON.stringify($json.findings || []).slice(0, 200) }}"
             }
           ]
         }
@@ -55,7 +45,7 @@
     {
       "name": "Notify Owner",
       "type": "n8n-nodes-base.httpRequest",
-      "position": [1080, 300],
+      "position": [860, 300],
       "parameters": {
         "method": "POST",
         "url": "http://api-gateway:8000/api/v1/chat",
@@ -71,9 +61,6 @@
       "main": [[{ "node": "Run Diagnostic", "type": "main", "index": 0 }]]
     },
     "Run Diagnostic": {
-      "main": [[{ "node": "Fetch Pending Patches", "type": "main", "index": 0 }]]
-    },
-    "Fetch Pending Patches": {
       "main": [[{ "node": "Summarize For Owner", "type": "main", "index": 0 }]]
     },
     "Summarize For Owner": {
@@ -81,5 +68,5 @@
     }
   },
   "settings": { "executionOrder": "v1" },
-  "meta": { "mike_role": "core", "mike_spec": "Nightly 02:00 schedule (§4.9 cron duty): runs the Tier-1 static diagnostic (§3.16), reads pending patches, and notifies the owner. Patch approval stays human (Tier 3) — the workflow only lists them." }
+  "meta": { "mike_role": "core", "mike_spec": "Nightly 02:00 schedule (§4.9 cron duty): runs the Tier-1 static diagnostic (§3.16) and notifies the owner with the run's own result. Patch listing/approval stays human (Tier 3, §4.3) — automation never touches the patch surface." }
 }
