@@ -1,4 +1,200 @@
-# M.I.K.E.
-A virtual PA
+# M.I.K.E. — My Internet-accessible Knowledge Engine
+
+A self-hosted, **offline-capable personal AI assistant**. M.I.K.E. runs as a
+private Docker stack of 16 Python services behind a reverse proxy, with a
+React UI, Telegram bot, n8n automation, and a security model where every
+state-changing action passes a **tiered human-approval engine** (Tier 0–3)
+before it happens.
+
+Everything in this repo is tests-first (1,577+ tests, ≥95% coverage, mypy
+strict, ruff clean) and spec-driven — the two source-of-truth documents:
+
+| Document | Role |
+|---|---|
+| [ARCHITECTURE.md](ARCHITECTURE.md) | The specification: 34-table data model, §3 API contracts, §4 security (approval engine, 5-layer prompt-injection defense, sandboxing, secrets, backup) |
+| [TASK_BOARD.md](TASK_BOARD.md) | The pipeline tracker: Phases 1–4 done (spec → TDD → validation → deployment readiness), Phase 5 (final verification & handover) pending |
 
 Docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [TASK_BOARD.md](TASK_BOARD.md) · [BUILD_VERIFICATION.md](BUILD_VERIFICATION.md)
+
+---
+
+## What it does
+
+- **Chat** with Mike over the web UI or Telegram; answers are grounded in your
+  private **Knowledge Bank** (staged files → git-committed → vector-indexed in
+  Chroma, retrievable fully offline).
+- **Approvals with tiers.** Emails, tool deployments, code patches, knowledge
+  writes, agent plans — each gets a composite risk score (9 context profiles ×
+  risk/urgency/scope + modifiers), floored by a non-negotiable tier table.
+  Tier 2 = password/PIN, Tier 3 = TOTP + password + cooldown. Batching and
+  expiry included.
+- **A sandboxed builder agent** ("build me an expense tracker") that generates,
+  tests, and deploys tools — with **no** docker socket, no internet, no KB
+  volume, seccomp-deny-by-default, and a Docker Proxy that allows exactly
+  4 operations (build / run-test / push-to-local-registry / nothing else).
+- **Daily life automation via n8n**: news/weather digests, task summaries,
+  calendar reminders, interest mining, code-review triggers, agent kickoffs —
+  all restricted to read-only + enqueue-only API calls (§4.3: automation never
+  approves anything).
+- **Offline degradation**: chat, KB retrieval, and queued email keep working
+  with the NIC unplugged; the outbox flushes on reconnect.
+- **Audit everything**: an INSERT-only `audit_log` records every auth, approval,
+  send, deploy, patch, and denial.
+
+## Status (2026-09-25)
+
+| Phase | Scope | Status |
+|---|---|---|
+| 1 — Specification & architecture | ARCHITECTURE.md signed | ✅ |
+| 2 — Tests-first implementation | 16 services + UI, 953 tests | ✅ |
+| 3 — Validation | E2E sims, injection/escape batteries, static scans, 96% cov | ✅ |
+| 4 — Deployment readiness | 19 Docker images, compose, setup.sh, smoke, migrations, n8n workflows, build doc | ✅ |
+| 5 — Final verification & handover | Clean-VM build, offline sim, rollback docs, sign-off | ⏳ |
+
+Known open items are flagged in TASK_BOARD.md (e.g. the §4.9 nightly backup
+automation needs a workflow/restore script task before Phase 5 sign-off).
+
+## Quick start
+
+```bash
+uv sync --frozen --extra dev --extra docker   # deps (Python 3.12, uv-locked)
+sudo bash setup.sh                            # secrets, DB, admin+TOTP (one-time)
+make smoke                                    # build all images, boot stack, health-probe everything
+```
+
+The full fresh-clone runbook — every command, expected output, timing, and
+pass criteria — is [BUILD_VERIFICATION.md](BUILD_VERIFICATION.md). Dev gates:
+`make lint`, `make typecheck`, `make test`, `make test-coverage`.
+
+---
+
+## Repository layout
+
+```
+mike/
+├── ARCHITECTURE.md          # The spec (§1 inventory … §9 errata) — source of truth
+├── TASK_BOARD.md            # Phase/task tracker w/ acceptance evidence — source of truth
+├── BUILD_VERIFICATION.md    # Fresh-clone build & verification runbook (P4-T08)
+├── README.md                # This file
+│
+├── Makefile                 # lint / typecheck / test / test-coverage / build-images /
+│                            #   smoke / migrate / migrate-down / migrate-new / clean
+├── pyproject.toml           # Package + tooling config: deps, ruff, mypy strict,
+│                            #   pytest markers (docker/slow), [tool.bandit] gate config
+├── uv.lock                  # Locked dependency graph (uv sync --frozen is the contract)
+├── alembic.ini              # Migration config (DSN via ALEMBIC_DATABASE_URL / secrets)
+├── docker-compose.yml       # Whole stack: 5 isolated networks w/ exact CIDRs, 17 file
+│                            #   secrets, healthcheck chains, hardened builder envelope
+├── env.example              # All 84 runtime variables documented, zero real values
+│                            #   (no leading dot per platform errata #5; setup.sh copies
+│                            #   it to env.runtime which compose loads)
+├── setup.sh                 # One-time host init: users/perms, every Docker secret,
+│                            #   RS4096 JWT pair, Caddy certs, DB boot + alembic,
+│                            #   admin user + TOTP QR; 'rotate-secrets' subcommand
+├── .dockerignore            # Keeps secrets/env/caches/tests out of every build context
+│
+├── services/                # All Python services (import roots: services.*, mike_common)
+│   ├── runtime.py           # Container entrypoint (`mike api|worker --service X`):
+│   │                        #   §4.8 secret resolution, engine wiring, /startup health
+│   ├── health_endpoint.py   # Loopback /startup+/healthz HTTP server for worker roles
+│   ├── shared/mike_common/  # THE shared library:
+│   │   ├── approval/        #   Tiered approval engine (9 profiles, floors, batching, expiry)
+│   │   ├── db/              #   34 SQLAlchemy models + portable PG/SQLite dialect types
+│   │   └── security/        #   Argon2id, TOTP, JWT RS256, HMAC service tokens,
+│   │                        #     PathValidator, 5-layer prompt-injection primitives
+│   ├── api_gateway/         # FastAPI front door: auth, approvals (+batches), chat,
+│   │                        #   conversations, health — the only internet-facing service
+│   ├── knowledge_bank/      # KB 3-volume write path: stage → hash → one-time approval
+│   │                        #   token → git commit → Chroma index → semantic search
+│   ├── docker_proxy/        # docker.sock wrapper; strict 4-op allowlist, one-time
+│   │                        #   approval tokens, denies-and-audits everything else
+│   ├── builder_agent/       # Sandboxed builder: dimension analyzer, qwen2.5-coder
+│   │                        #   multi-file gen, test/lint loop, security+coverage gates
+│   ├── outbox_inbox/        # Connectivity-aware email outbox (SMTP flush w/ backoff) + IMAP
+│   ├── search_notification/ # RSS/NewsAPI/Tavily/weather fetchers, interest scorer,
+│   │                        #   notification outbox → n8n mike-notify webhook
+│   ├── telegram_bot/        # 9 commands, tiered inline approvals, PIN/password factors,
+│   │                        #   quiet hours, dedup
+│   ├── calendar_service/    # Google OAuth2 / ICS / local providers, sync tiers, reminders
+│   ├── task_service/        # Tasks + subtasks, NLP parser ("add a task by Friday"), digest
+│   ├── analytics_service/   # Metric ingestion, trend rollups, LLM insights, CSV export
+│   ├── knowledge_graph/     # NER → relationship edges → NetworkX → D3 JSON
+│   ├── document_generator/  # DOCX/PPTX/PDF/HTML rendering (Jinja2, python-pptx, WeasyPrint)
+│   ├── code_review/         # pygit2 diffs → LLM findings → SystemPatch proposals (Tier 3)
+│   ├── agent_planner/       # Goal decomposition, dependency graph, checkpoint approvals
+│   ├── debug_trace/         # OpenTelemetry ingest/query, Tier-3-gated log-level registry
+│   ├── self_diagnostic/     # pylint/bandit scan harness → patch proposals → apply gate
+│   ├── personalization/     # Interest weights, weather prefs, notification rules
+│   ├── testing_framework/   # Enhancement 10: mock Ollama/Telegram/SMTP/IMAP + 30-scenario
+│   │                        #   library (email→approval→send, KB-propose, builder deploy…)
+│   │                        # + HTML reports
+│   └── <name>-service/      # NOTE: the hyphen-named dirs are EMPTY leftovers of a naming
+│                            #   migration — all code lives in the underscore dirs above
+│
+├── ui/                      # React 18 + Vite + TS (no framework, no hardcoded URLs)
+│   ├── src/api.ts           #   Same-origin /api base (VITE_API_BASE override)
+│   ├── src/App.tsx          #   Shell wiring chat + dashboard + panels
+│   ├── src/components/      #   The 13 spec components (each with .test.tsx + .stories.tsx):
+│   │                        #     ApprovalDashboard, Chat, DomainBrowser, FeedbackSearch,
+│   │                        #     UploadWidget, SettingsPanel, CalendarPanel, TaskList,
+│   │                        #     AnalyticsCharts, GraphViz, CodeReviewFindings,
+│   │                        #     AgentPlanSteps, DebugPanel
+│   ├── src/sw.ts            #   Service worker: cache-first shell, network-first API (offline)
+│   └── dist/                #   Build output (served by the ui-caddy image)
+│
+├── docker/                  # Build-time artifacts only (runtime secrets land in secrets/)
+│   ├── base/Dockerfile      #   Hardened shared base: python:3.12-slim, uv sync --frozen,
+│   │                        #     non-root 10001, tini, curl; every service image builds FROM this
+│   ├── services/<name>/     #   18 per-service images (16 python + ui-caddy + n8n) with
+│   │                        #     tini entrypoints wired to services/runtime.py allowlists
+│   ├── n8n/workflows/       #   11 n8n workflow JSONs baked into the image (P4-T07)
+│   ├── security/            #   builder-sandbox-profile.json — deny-by-default seccomp
+│   └── secrets/             #   RUNTIME-ONLY, gitignored, 0600 (created by setup.sh — never commit)
+│
+├── tests/                   # Mirrors services/ + cross-cutting suites (pytest, asyncio auto):
+│   ├── models/              #   34-table model contracts + PG16 testcontainers (docker mark)
+│   ├── security/            #   50-payload prompt-injection battery, 20-vector sandbox-escape battery
+│   ├── integration/         #   Real FastAPI apps over shared SQLite + embedded Chroma
+│   ├── e2e/                 #   5 full-wire simulations (email, builder deploy, KB, self-heal, offline)
+│   ├── api_schemas/         #   §3 contract schemas for all 18 endpoint groups
+│   ├── docker/              #   Contract tests: Dockerfiles, compose spec, env.example, setup.sh,
+│   │                        #     smoke tooling, n8n workflow JSONs
+│   ├── runtime/             #   Entrypoint/worker/health wiring tests
+│   └── framework/           #   testing_framework mock/scenario suite
+│
+├── alembic/                 # migrations/ v1.0.0 — all 34 tables; pristine downgrade (P4-T06)
+├── scripts/
+│   ├── smoke.sh             # First-build smoke: registry → build → up --wait → probe everything
+│   ├── migration_roundtrip.py  # Re-runnable P4-T06 evidence: 34 tables up→down→up
+│   └── secrets_scan.py      # TruffleHog-equivalent scan (9 formats + entropy) — CI gate
+│
+├── coverage_phase3.json     # Tracked P3-T12 coverage evidence (phase gate artifact)
+├── htmlcov/, .coverage      # Local coverage output (gitignored; regenerable)
+└── alembic/versions/        # (see alembic/ above)
+```
+
+### The 5 networks (why placement matters)
+
+`frontend` (Caddy, internet) · `backend` (all services, no egress) ·
+`knowledge-net` (internal: KB + Chroma only) · `sandbox` (internal: builder +
+proxy only) · `egress` (Caddy alone). ICC is disabled on every bridge — see
+§4.1. Nothing in `backend` can reach the internet, which is what makes the
+outbox/online-offline seam (P3-T07) enforceable rather than aspirational.
+
+## Security model in one paragraph
+
+Every state-changing action becomes an `approval_request` scored by the
+approval engine and floored by the §4.3 tier table (patches, shell exec,
+log-level, tool delete = Tier 3, always). External content is CDATA-wrapped,
+system prompts hardened, function args blocklisted+validated, LLM output
+scanned for leaks/entropy, and retrieval results wrapped in tamper-evident
+`<kb-result>` blocks (§4.4 L1–L5). Secrets exist only as Docker file secrets
+written by `setup.sh` (never env blocks, never compose, never this repo).
+All sensitive actions land in an INSERT-only audit log with RLS.
+
+## Next steps
+
+Phase 5 is the remaining work (tracked in TASK_BOARD.md): clean-VM build test,
+offline-mode simulation, rollback/restore docs, GREEN_LIGHT_CHECKLIST, and the
+handover package. If you're picking up work, start there — and keep the two
+source-of-truth files updated with any change you make.
