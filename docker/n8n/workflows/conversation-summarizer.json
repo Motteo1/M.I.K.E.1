@@ -1,0 +1,82 @@
+{
+  "name": "M.I.K.E. — Conversation Summarizer",
+  "nodes": [
+    {
+      "name": "Every 6 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [200, 300],
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "hours", "hoursInterval": 6 }]
+        }
+      }
+    },
+    {
+      "name": "List Conversations",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [420, 300],
+      "parameters": {
+        "method": "GET",
+        "url": "http://api-gateway:8000/api/v1/conversations",
+        "options": {}
+      }
+    },
+    {
+      "name": "For Each Stale Conversation",
+      "type": "n8n-nodes-base.splitInBatches",
+      "position": [640, 300],
+      "parameters": { "batchSize": 10 },
+      "alwaysOutputData": false
+    },
+    {
+      "name": "Summarize Conversation",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [860, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api-gateway:8000/api/v1/conversations/{id}/summarize",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "save_as_auto_discovered", "value": true }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Loop Next",
+      "type": "n8n-nodes-base.noOp",
+      "position": [1080, 300],
+      "parameters": {}
+    },
+    {
+      "name": "Done",
+      "type": "n8n-nodes-base.noOp",
+      "position": [1080, 420],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Every 6 Hours": {
+      "main": [[{ "node": "List Conversations", "type": "main", "index": 0 }]]
+    },
+    "List Conversations": {
+      "main": [[{ "node": "For Each Stale Conversation", "type": "main", "index": 0 }]]
+    },
+    "For Each Stale Conversation": {
+      "main": [
+        [{ "node": "Summarize Conversation", "type": "main", "index": 0 }],
+        [{ "node": "Done", "type": "main", "index": 0 }]
+      ]
+    },
+    "Summarize Conversation": {
+      "main": [[{ "node": "Loop Next", "type": "main", "index": 0 }]]
+    },
+    "Loop Next": {
+      "main": [[{ "node": "For Each Stale Conversation", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": { "mike_role": "enhancement-3", "mike_spec": "Periodic sweep POSTing /api/v1/conversations/{id}/summarize with save_as_auto_discovered=true (§3.4). The endpoint itself routes through conversation_summary_save (Tier 1) in the approval engine — the workflow just drives the cadence." }
+}

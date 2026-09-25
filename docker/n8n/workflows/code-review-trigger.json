@@ -1,0 +1,84 @@
+{
+  "name": "M.I.K.E. — Post-Deploy Code Review Trigger",
+  "nodes": [
+    {
+      "name": "Every 15 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [200, 300],
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "minutes", "minutesInterval": 15 }]
+        }
+      }
+    },
+    {
+      "name": "Check Builder Jobs",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [420, 300],
+      "parameters": {
+        "method": "GET",
+        "url": "http://api-gateway:8000/api/v1/builder/jobs/{id}",
+        "options": {}
+      }
+    },
+    {
+      "name": "Deployed Since Last Sweep?",
+      "type": "n8n-nodes-base.if",
+      "position": [640, 300],
+      "parameters": {
+        "conditions": {
+          "string": [
+            { "value1": "={{ $json.status }}", "value2": "deployed", "operation": "equals" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Run Code Review",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [860, 200],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api-gateway:8000/api/v1/code-review/run",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "tool_id", "value": "={{ $json.tool_id || $json.registered_tool_id }}" }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Mark Reviewed",
+      "type": "n8n-nodes-base.noOp",
+      "position": [1080, 200],
+      "parameters": {}
+    },
+    {
+      "name": "Not Deployed",
+      "type": "n8n-nodes-base.noOp",
+      "position": [860, 400],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Every 15 Minutes": {
+      "main": [[{ "node": "Check Builder Jobs", "type": "main", "index": 0 }]]
+    },
+    "Check Builder Jobs": {
+      "main": [[{ "node": "Deployed Since Last Sweep?", "type": "main", "index": 0 }]]
+    },
+    "Deployed Since Last Sweep?": {
+      "main": [
+        [{ "node": "Run Code Review", "type": "main", "index": 0 }],
+        [{ "node": "Not Deployed", "type": "main", "index": 0 }]
+      ]
+    },
+    "Run Code Review": {
+      "main": [[{ "node": "Mark Reviewed", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": { "mike_role": "enhancement-8", "mike_spec": "Watches builder jobs (§3.6) and fires POST /api/v1/code-review/run (§3.13) after a deploy. APPLYING suggestions is code_review_suggestion_apply — Tier 3, human-only — and this workflow deliberately never touches that endpoint." }
+}

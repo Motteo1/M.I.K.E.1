@@ -1,0 +1,61 @@
+{
+  "name": "M.I.K.E. — Notification Dispatcher",
+  "nodes": [
+    {
+      "name": "Webhook: mike-notify",
+      "type": "n8n-nodes-base.webhook",
+      "position": [200, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mike-notify",
+        "responseMode": "lastNode"
+      },
+      "webhookId": "mike-notify"
+    },
+    {
+      "name": "Parse Outbox Payload",
+      "type": "n8n-nodes-base.set",
+      "position": [420, 300],
+      "parameters": {
+        "values": {
+          "string": [
+            { "name": "kind", "value": "={{ $json.body.kind || 'digest' }}" },
+            { "name": "text", "value": "={{ $json.body.text || JSON.stringify($json.body) }}" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Route to Owner",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [640, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api-gateway:8000/api/v1/chat",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [{ "name": "content", "value": "={{ $json.text }}" }]
+        }
+      }
+    },
+    {
+      "name": "Ack Flush",
+      "type": "n8n-nodes-base.noOp",
+      "position": [860, 300],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Webhook: mike-notify": {
+      "main": [[{ "node": "Parse Outbox Payload", "type": "main", "index": 0 }]]
+    },
+    "Parse Outbox Payload": {
+      "main": [[{ "node": "Route to Owner", "type": "main", "index": 0 }]]
+    },
+    "Route to Owner": {
+      "main": [[{ "node": "Ack Flush", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": { "mike_role": "core", "mike_spec": "Receives POST /webhook/mike-notify — the exact MIKE_SEARCH_TRANSPORT_URL endpoint that services/search_notification/runtime_worker.py flushes the §2.10 connectivity-aware outbox to. Closing this seam is the reason the workflow exists: without it every queued digest delivery fails." }
+}

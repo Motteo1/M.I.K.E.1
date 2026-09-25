@@ -1,0 +1,90 @@
+{
+  "name": "M.I.K.E. — Calendar Reminders",
+  "nodes": [
+    {
+      "name": "Hourly",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [200, 300],
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "hours", "hoursInterval": 1 }]
+        }
+      }
+    },
+    {
+      "name": "Fetch Upcoming Events",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [420, 300],
+      "parameters": {
+        "method": "GET",
+        "url": "http://api-gateway:8000/api/v1/calendar/events?from=now&to=+24h",
+        "options": {}
+      }
+    },
+    {
+      "name": "Has Events?",
+      "type": "n8n-nodes-base.if",
+      "position": [640, 300],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            { "value1": "={{ ($json.events || []).length > 0 }}", "value2": true, "operation": "equals" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Format Reminders",
+      "type": "n8n-nodes-base.set",
+      "position": [860, 200],
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "reminders",
+              "value": "={{ 'Upcoming (24h): ' + ($json.events || []).map(e => e.title + ' @ ' + e.start).join('; ') }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Send Reminders",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1080, 200],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api-gateway:8000/api/v1/chat",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [{ "name": "content", "value": "={{ $json.reminders }}" }]
+        }
+      }
+    },
+    {
+      "name": "No Events",
+      "type": "n8n-nodes-base.noOp",
+      "position": [860, 400],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Hourly": {
+      "main": [[{ "node": "Fetch Upcoming Events", "type": "main", "index": 0 }]]
+    },
+    "Fetch Upcoming Events": {
+      "main": [[{ "node": "Has Events?", "type": "main", "index": 0 }]]
+    },
+    "Has Events?": {
+      "main": [
+        [{ "node": "Format Reminders", "type": "main", "index": 0 }],
+        [{ "node": "No Events", "type": "main", "index": 0 }]
+      ]
+    },
+    "Format Reminders": {
+      "main": [[{ "node": "Send Reminders", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": { "mike_role": "enhancement-1", "mike_spec": "Hourly sweep of calendar events in the next 24h (§3.8) with reminder formatting. Read-only on the calendar; event creation stays with the UI/chat path where Tier-1/Tier-2 approval applies." }
+}

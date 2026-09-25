@@ -1,0 +1,66 @@
+{
+  "name": "M.I.K.E. — Daily Task Digest",
+  "nodes": [
+    {
+      "name": "Daily at 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [200, 300],
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "days", "triggerAtHour": 8, "triggerAtMinute": 0 }]
+        }
+      }
+    },
+    {
+      "name": "Fetch Open Tasks",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [420, 300],
+      "parameters": {
+        "method": "GET",
+        "url": "http://api-gateway:8000/api/v1/tasks?status=open",
+        "options": {}
+      }
+    },
+    {
+      "name": "Build Digest",
+      "type": "n8n-nodes-base.set",
+      "position": [640, 300],
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "digest",
+              "value": "={{ 'Task digest — open items: ' + JSON.stringify($json.tasks || $json.items || []).slice(0, 600) }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Deliver Digest",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [860, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api-gateway:8000/api/v1/chat",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [{ "name": "content", "value": "={{ $json.digest }}" }]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Daily at 08:00": {
+      "main": [[{ "node": "Fetch Open Tasks", "type": "main", "index": 0 }]]
+    },
+    "Fetch Open Tasks": {
+      "main": [[{ "node": "Build Digest", "type": "main", "index": 0 }]]
+    },
+    "Build Digest": {
+      "main": [[{ "node": "Deliver Digest", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": { "mike_role": "enhancement-2", "mike_spec": "Morning (08:00) digest of open tasks (§3.9). Read-only; task creation stays with the chat/UI path (LLM-origin task_create is Tier 1 via the approval engine)." }
+}

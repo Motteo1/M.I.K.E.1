@@ -1,0 +1,64 @@
+{
+  "name": "M.I.K.E. — Email Draft Enqueuer",
+  "nodes": [
+    {
+      "name": "Webhook: email-draft",
+      "type": "n8n-nodes-base.webhook",
+      "position": [240, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mike-email-draft",
+        "responseMode": "lastNode"
+      },
+      "webhookId": "mike-email-draft"
+    },
+    {
+      "name": "Assemble Draft",
+      "type": "n8n-nodes-base.set",
+      "position": [460, 300],
+      "parameters": {
+        "values": {
+          "string": [
+            { "name": "recipient", "value": "={{ $json.body.recipient }}" },
+            { "name": "subject", "value": "={{ $json.body.subject }}" },
+            { "name": "body", "value": "={{ $json.body.body }}" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Queue to Dispatcher",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [680, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api-gateway:8000/api/v1/chat",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "content", "value": "={{ 'Email queued for approval: ' + $json.subject + ' to ' + $json.recipient }}" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Respond Accepted",
+      "type": "n8n-nodes-base.noOp",
+      "position": [900, 300],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Webhook: email-draft": {
+      "main": [[{ "node": "Assemble Draft", "type": "main", "index": 0 }]]
+    },
+    "Assemble Draft": {
+      "main": [[{ "node": "Queue to Dispatcher", "type": "main", "index": 0 }]]
+    },
+    "Queue to Dispatcher": {
+      "main": [[{ "node": "Respond Accepted", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": { "mike_role": "core", "mike_spec": "Draft email bodies from chat/KB context and enqueue them for the approval-gated outbox (§2.10). Delivery itself stays with the outbox-inbox worker; n8n never SMTPs directly." }
+}
