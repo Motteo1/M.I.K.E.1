@@ -180,7 +180,7 @@ class _GeneratorStub:
 
     def generate(self, **_kw: Any) -> Any:
         class _D:
-            path = "/tmp/out.html"
+            path = "/tmp/out.html"  # nosec B108 - duck-typed stub value, never touches the filesystem
 
         return _D()
 
