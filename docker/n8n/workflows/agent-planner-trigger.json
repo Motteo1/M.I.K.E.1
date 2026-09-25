@@ -1,0 +1,86 @@
+{
+  "name": "M.I.K.E. — Agent Planner Trigger",
+  "nodes": [
+    {
+      "name": "Daily at 07:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [200, 300],
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "days", "triggerAtHour": 7, "triggerAtMinute": 0 }]
+        }
+      }
+    },
+    {
+      "name": "Build Goal From Digest",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [420, 300],
+      "parameters": {
+        "method": "GET",
+        "url": "http://api-gateway:8000/api/v1/tasks?status=open",
+        "options": {}
+      }
+    },
+    {
+      "name": "Create Plan",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [640, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api-gateway:8000/api/v1/agent/plan",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "goal",
+              "value": "={{ 'Review and progress open tasks: ' + JSON.stringify($json.tasks || $json.items || []).slice(0, 300) }}"
+            },
+            { "name": "max_steps", "value": 10 },
+            { "name": "allow_online_tools", "value": false }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Announce Plan",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [860, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api-gateway:8000/api/v1/chat",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "content",
+              "value": "={{ 'Plan created (' + ($json.plan_id || $json.id || 'pending') + ') — awaiting approval before any step executes.' }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Stop After Planning",
+      "type": "n8n-nodes-base.noOp",
+      "position": [1080, 300],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Daily at 07:00": {
+      "main": [[{ "node": "Build Goal From Digest", "type": "main", "index": 0 }]]
+    },
+    "Build Goal From Digest": {
+      "main": [[{ "node": "Create Plan", "type": "main", "index": 0 }]]
+    },
+    "Create Plan": {
+      "main": [[{ "node": "Announce Plan", "type": "main", "index": 0 }]]
+    },
+    "Announce Plan": {
+      "main": [[{ "node": "Stop After Planning", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": { "mike_role": "enhancement-9", "mike_spec": "Daily kickoff that POSTs /api/v1/agent/plan (§3.14) with allow_online_tools=false and STOPS there. Executing a plan is agent_plan_execute (Tier 2+, approval-gated, human channel) — n8n never calls /execute (§4.3)." }
+}

@@ -1,0 +1,77 @@
+{
+  "name": "M.I.K.E. — Interest Analyzer",
+  "nodes": [
+    {
+      "name": "Daily at 05:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [200, 300],
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "days", "triggerAtHour": 5, "triggerAtMinute": 30 }]
+        }
+      }
+    },
+    {
+      "name": "Fetch Interests",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [420, 300],
+      "parameters": {
+        "method": "GET",
+        "url": "http://api-gateway:8000/api/v1/interests",
+        "options": {}
+      }
+    },
+    {
+      "name": "Fetch Recent News",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [640, 300],
+      "parameters": {
+        "method": "GET",
+        "url": "http://api-gateway:8000/api/v1/news?from=-7d&min_score=0.6",
+        "options": {}
+      }
+    },
+    {
+      "name": "Detect Rising Keywords",
+      "type": "n8n-nodes-base.code",
+      "position": [860, 300],
+      "parameters": {
+        "jsCode": "// Rank keywords by matched-news frequency over the window.\n// Candidates are PRESENTED to the user — saving auto-discovered\n// interests is interest_auto_discovered_save (Tier 1, §4.3), so the\n// workflow never POSTs /api/v1/interests itself.\nconst matches = $json.matched_keywords || [];\nconst counts = {};\nfor (const kw of matches) counts[kw] = (counts[kw] || 0) + 1;\nconst ranked = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 10);\nreturn [{ json: { candidates: ranked } }];"
+      }
+    },
+    {
+      "name": "Present Candidates",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1080, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api-gateway:8000/api/v1/chat",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "content",
+              "value": "={{ 'Interest candidates for review (approve to save): ' + JSON.stringify($json.candidates) }}"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Daily at 05:30": {
+      "main": [[{ "node": "Fetch Interests", "type": "main", "index": 0 }]]
+    },
+    "Fetch Interests": {
+      "main": [[{ "node": "Fetch Recent News", "type": "main", "index": 0 }]]
+    },
+    "Fetch Recent News": {
+      "main": [[{ "node": "Detect Rising Keywords", "type": "main", "index": 0 }]]
+    },
+    "Detect Rising Keywords": {
+      "main": [[{ "node": "Present Candidates", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": { "mike_role": "core", "mike_spec": "Mines the scored news corpus for rising keywords and PRESENTS candidates. Never auto-saves: interest_auto_discovered_save is Tier 1 (§4.3)." }
+}

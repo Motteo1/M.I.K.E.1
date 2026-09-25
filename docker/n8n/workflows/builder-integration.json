@@ -1,0 +1,120 @@
+{
+  "name": "M.I.K.E. — Builder Job Integration",
+  "nodes": [
+    {
+      "name": "Webhook: builder-request",
+      "type": "n8n-nodes-base.webhook",
+      "position": [200, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mike-builder-request",
+        "responseMode": "responseNode"
+      },
+      "webhookId": "mike-builder-request"
+    },
+    {
+      "name": "Submit Builder Job",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [420, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api-gateway:8000/api/v1/builder/request",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "command", "value": "={{ $json.body.command }}" },
+            { "name": "project_name", "value": "={{ $json.body.project_name }}" }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Wait 2 Minutes",
+      "type": "n8n-nodes-base.wait",
+      "position": [640, 300],
+      "parameters": { "amount": 2, "unit": "minutes" },
+      "webhookId": "mike-builder-poll-wait"
+    },
+    {
+      "name": "Poll Job Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [860, 300],
+      "parameters": {
+        "method": "GET",
+        "url": "http://api-gateway:8000/api/v1/builder/jobs/{id}",
+        "options": {}
+      }
+    },
+    {
+      "name": "Deployed?",
+      "type": "n8n-nodes-base.if",
+      "position": [1080, 300],
+      "parameters": {
+        "conditions": {
+          "string": [
+            { "value1": "={{ $json.status }}", "value2": "deployed", "operation": "equals" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Notify Deployed",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1300, 200],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api-gateway:8000/api/v1/chat",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "content",
+              "value": "={{ 'Builder job ' + $json.job_id + ' deployed: ' + $json.image_tag }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Loop Until Done",
+      "type": "n8n-nodes-base.noOp",
+      "position": [1300, 400],
+      "parameters": {}
+    },
+    {
+      "name": "Respond Job Accepted",
+      "type": "n8n-nodes-base.noOp",
+      "position": [1520, 200],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Webhook: builder-request": {
+      "main": [[{ "node": "Submit Builder Job", "type": "main", "index": 0 }]]
+    },
+    "Submit Builder Job": {
+      "main": [[{ "node": "Wait 2 Minutes", "type": "main", "index": 0 }]]
+    },
+    "Wait 2 Minutes": {
+      "main": [[{ "node": "Poll Job Status", "type": "main", "index": 0 }]]
+    },
+    "Poll Job Status": {
+      "main": [[{ "node": "Deployed?", "type": "main", "index": 0 }]]
+    },
+    "Deployed?": {
+      "main": [
+        [{ "node": "Notify Deployed", "type": "main", "index": 0 }],
+        [{ "node": "Loop Until Done", "type": "main", "index": 0 }]
+      ]
+    },
+    "Loop Until Done": {
+      "main": [[{ "node": "Wait 2 Minutes", "type": "main", "index": 0 }]]
+    },
+    "Notify Deployed": {
+      "main": [[{ "node": "Respond Job Accepted", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": { "mike_role": "core", "mike_spec": "Submits builder requests (§3.6) and polls job status with a Wait loop until the job reports deployed. Deployment approvals themselves remain with the approval engine — n8n only observes." }
+}

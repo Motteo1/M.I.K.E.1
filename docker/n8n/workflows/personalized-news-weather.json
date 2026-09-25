@@ -1,0 +1,81 @@
+{
+  "name": "M.I.K.E. — Personalized News & Weather Digest",
+  "nodes": [
+    {
+      "name": "Every 6 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [200, 300],
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "hours", "hoursInterval": 6 }]
+        }
+      }
+    },
+    {
+      "name": "Fetch Interests",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [420, 300],
+      "parameters": {
+        "method": "GET",
+        "url": "http://api-gateway:8000/api/v1/interests",
+        "options": {}
+      }
+    },
+    {
+      "name": "Fetch Scored News",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [640, 300],
+      "parameters": {
+        "method": "GET",
+        "url": "http://api-gateway:8000/api/v1/news?from=-24h&min_score=0.5",
+        "options": {}
+      }
+    },
+    {
+      "name": "Compose Digest",
+      "type": "n8n-nodes-base.set",
+      "position": [860, 300],
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "digest",
+              "value": "={{ 'Top matches for your interests: ' + JSON.stringify($json.items || []).slice(0, 400) }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Dispatch Notification",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1080, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api-gateway:8000/api/v1/chat",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "content", "value": "={{ $json.digest }}" }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every 6 Hours": {
+      "main": [[{ "node": "Fetch Interests", "type": "main", "index": 0 }]]
+    },
+    "Fetch Interests": {
+      "main": [[{ "node": "Fetch Scored News", "type": "main", "index": 0 }]]
+    },
+    "Fetch Scored News": {
+      "main": [[{ "node": "Compose Digest", "type": "main", "index": 0 }]]
+    },
+    "Compose Digest": {
+      "main": [[{ "node": "Dispatch Notification", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": { "mike_role": "core", "mike_spec": "Reads interest keywords (§3.5) and relevance-scored news items (§3.15) and emits a periodic personalized digest. External fetching itself lives in the search-net service (§4.1 allowlist); n8n only orchestrates internal reads." }
+}
