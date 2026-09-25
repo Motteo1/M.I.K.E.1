@@ -38,6 +38,10 @@ Docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [TASK_BOARD.md](TASK_BOARD.md) · [B
   approves anything).
 - **Offline degradation**: chat, KB retrieval, and queued email keep working
   with the NIC unplugged; the outbox flushes on reconnect.
+- **Nightly backups (§4.9)**: age-encrypted pg dump + data tar + KB git bundle,
+  Ed25519-signed manifest, 30-day rotation (first-of-month kept a year), and a
+  restore path that verifies everything **before** touching the stack
+  (`make backup` / `make restore GEN=<ts>`).
 - **Audit everything**: an INSERT-only `audit_log` records every auth, approval,
   send, deploy, patch, and denial.
 
@@ -48,7 +52,7 @@ Docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [TASK_BOARD.md](TASK_BOARD.md) · [B
 | 1 — Specification & architecture | ARCHITECTURE.md signed | ✅ |
 | 2 — Tests-first implementation | 16 services + UI, 953 tests | ✅ |
 | 3 — Validation | E2E sims, injection/escape batteries, static scans, 96% cov | ✅ |
-| 4 — Deployment readiness | 19 Docker images, compose, setup.sh, smoke, migrations, n8n workflows, build doc | ✅ |
+| 4 — Deployment readiness | 19 Docker images, compose, setup.sh, smoke, migrations, n8n workflows, §4.9 backup/restore, build doc | ✅ |
 | 5 — Final verification & handover | Clean-VM build, offline sim, rollback docs, sign-off | ⏳ |
 
 Known open items are flagged in TASK_BOARD.md (e.g. the §4.9 nightly backup
@@ -147,7 +151,7 @@ mike/
 │   │                        #     non-root 10001, tini, curl; every service image builds FROM this
 │   ├── services/<name>/     #   18 per-service images (16 python + ui-caddy + n8n) with
 │   │                        #     tini entrypoints wired to services/runtime.py allowlists
-│   ├── n8n/workflows/       #   11 n8n workflow JSONs baked into the image (P4-T07)
+│   ├── n8n/workflows/       #   12 n8n workflow JSONs baked into the image (P4-T07 + P4-T09 backup)
 │   ├── security/            #   builder-sandbox-profile.json — deny-by-default seccomp
 │   └── secrets/             #   RUNTIME-ONLY, gitignored, 0600 (created by setup.sh — never commit)
 │
@@ -165,6 +169,9 @@ mike/
 ├── alembic/                 # migrations/ v1.0.0 — all 34 tables; pristine downgrade (P4-T06)
 ├── scripts/
 │   ├── smoke.sh             # First-build smoke: registry → build → up --wait → probe everything
+│   ├── backup.sh            # §4.9 nightly backup: pg_dump + data tar + KB bundle →
+│   │                        #   age-encrypted (pyage), Ed25519-signed manifest, 30d/1y rotation
+│   ├── restore.sh           # §4.9 restore: verify-then-mutate, dry-run mode, Tier-3 gate
 │   ├── migration_roundtrip.py  # Re-runnable P4-T06 evidence: 34 tables up→down→up
 │   └── secrets_scan.py      # TruffleHog-equivalent scan (9 formats + entropy) — CI gate
 │

@@ -148,6 +148,25 @@ docker compose -f docker-compose.yml down   # keeps volumes for re-runs
 
 The smoke script intentionally leaves the stack running for inspection.
 
+## 8. Backup / restore rehearsal (§4.9, P4-T09)
+
+```bash
+make backup                    # one full generation (needs the stack for pg_dump)
+ls /mike/data/backups/         # → <YYYYMMDDTHHMMSSZ>/ with pg.sql.age, data.tar.age,
+                               #    kb.bundle, SHA256SUMS, manifest.txt, manifest.sig
+make restore GEN=<ts>          # pass --dry-run for a no-op rehearsal
+```
+
+- **Keys:** first backup run provisions `age_backup_private_key` (0600 — back
+  it up OFF HOST) and `backup_ed25519_key` under `docker/secrets/`.
+- **Time:** ~1–3 min per generation (payload-size dependent).
+- **Success:** 3 artifacts + manifest verify with `sha256sum --check` and the
+  Ed25519 signature verifies against `backup_ed25519_public`; `integrity.txt`
+  shows `OK <ts>`. Restore `--dry-run` exits 0 and mutates nothing; a tampered
+  artifact is refused with exit 4.
+- **Note:** live restore rehearsal (actual container stop/import/restart) is
+  part of the P5-T01 clean-VM pass.
+
 ---
 
 ## Success checklist (release gate)

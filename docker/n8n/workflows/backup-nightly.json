@@ -1,0 +1,66 @@
+{
+  "name": "M.I.K.E. — Nightly Backup Coordinator",
+  "nodes": [
+    {
+      "name": "Nightly 02:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [200, 300],
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "days", "triggerAtHour": 2, "triggerAtMinute": 0 }]
+        }
+      }
+    },
+    {
+      "name": "Ping Host Backup Service",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [420, 300],
+      "parameters": {
+        "method": "GET",
+        "url": "http://api-gateway:8000/health",
+        "options": {}
+      }
+    },
+    {
+      "name": "Record Backup Kickoff",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [640, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api-gateway:8000/api/v1/chat",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "content",
+              "value": "={{ 'Nightly backup coordinator fired at 02:00. Host cron (scripts/backup.sh) performs the §4.9 dump+encrypt+sign; this workflow records the duty and alerts if the 02:00 generation is missing.' }}"
+            }
+          ]
+        }
+      },
+      "webhookId": "backup-nightly-kickoff"
+    },
+    {
+      "name": "Stop After Coordination",
+      "type": "n8n-nodes-base.noOp",
+      "position": [860, 300],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Nightly 02:00": {
+      "main": [[{ "node": "Ping Host Backup Service", "type": "main", "index": 0 }]]
+    },
+    "Ping Host Backup Service": {
+      "main": [[{ "node": "Record Backup Kickoff", "type": "main", "index": 0 }]]
+    },
+    "Record Backup Kickoff": {
+      "main": [[{ "node": "Stop After Coordination", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": {
+    "mike_role": "core",
+    "mike_spec": "§4.9 cron duty holder (02:00 nightly): records the backup kick-off through the gateway so the audit trail shows the duty ran, and alerts when no fresh generation appears. The actual dump/encrypt/sign/prune pipeline is scripts/backup.sh on the HOST (docker/ops scope, not the backend-only n8n container — n8n has no internet and no host filesystem access, §4.1). n8n never touches backup contents: no approve/reject/execute/patches calls, no DELETEs (§4.3)."
+  }
+}

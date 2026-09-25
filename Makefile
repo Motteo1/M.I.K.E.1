@@ -1,4 +1,4 @@
-.PHONY: help install lint format typecheck test test-docker test-coverage clean migrate migrate-down
+.PHONY: help install lint format typecheck test test-docker test-coverage clean migrate migrate-down backup restore
 
 SHELL := /bin/bash
 
@@ -54,6 +54,13 @@ smoke-skip-build: ## Smoke with images already built (skips the build phase)
 	bash scripts/smoke.sh --skip-build
 
 # ── Database ──────────────────────────────────────────────────────────────────
+# ── Backup / restore (P4-T09, §4.9) ───────────────────────────────────────
+backup: ## Run the nightly backup now (age-encrypted, signed, pruned)
+	bash scripts/backup.sh
+
+restore: ## Restore a backup generation: make restore GEN=<timestamp-dir>
+	bash scripts/restore.sh "${MIKE_BACKUP_ROOT:-/mike/data/backups}" "$(GEN)"
+
 migrate: ## Run Alembic upgrade to head
 	alembic upgrade head
 
