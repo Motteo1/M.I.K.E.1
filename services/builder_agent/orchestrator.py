@@ -24,7 +24,7 @@ from services.builder_agent.coverage import CoverageGate
 from services.builder_agent.events import BuildEvent
 from services.builder_agent.generator import GeneratedFile
 from services.builder_agent.pipeline import DEFAULT_MAX_FIX_ROUNDS, BuildPipeline
-from services.builder_agent.runners import LintResult, TestResult
+from services.builder_agent.runners import LintResult, LintRunner, TestResult, TestRunner
 from services.builder_agent.security import SecurityPreScan
 from services.builder_agent.staging import HashMismatchError, StagingCompositor
 
@@ -108,6 +108,16 @@ class JobOrchestrator:
         self._lint_fn = lint_fn
         self._staging_reader = staging_reader
         self._staging_writer = staging_writer
+        # Item 1 (§4.5): generated code must never execute via the local
+        # subprocess runners — the proxy-container runners only.
+        for name, fn in (("test_fn", test_fn), ("lint_fn", lint_fn)):
+            owner = getattr(fn, "__self__", None)
+            if isinstance(owner, (TestRunner, LintRunner)):
+                raise ValueError(
+                    f"{name} is bound to the local subprocess {type(owner).__name__}; "
+                    "generated code must execute in proxy containers — use "
+                    "SandboxedTestRunner/SandboxedLintRunner (§4.5)"
+                )
         self._coverage_fn = coverage_fn
         self._analyzer = analyzer or DimensionAnalyzer()
         self._pipeline = BuildPipeline(

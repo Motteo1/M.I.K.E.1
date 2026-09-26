@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
 from typing import Any
 
 __all__ = [
@@ -17,6 +17,7 @@ __all__ = [
     "NotFoundError",
     "Task",
     "TaskFilter",
+    "TaskPage",
     "TaskRepository",
     "TaskService",
     "TaskValidationError",
@@ -25,6 +26,17 @@ __all__ = [
 VALID_STATUSES = frozenset({"backlog", "todo", "in_progress", "blocked", "done", "cancelled"})
 VALID_SOURCES = frozenset({"manual", "llm", "calendar", "event"})
 VALID_PRIORITIES = frozenset({1, 2, 3, 4})
+
+# Open/closed partition shared by the Item 4 views (mirrors digest.py).
+_CLOSED_STATUSES = frozenset({"done", "cancelled"})
+_MAX_PAGE_SIZE = 100
+# §2.11 priority is 1=Low … 4=Critical, so "higher priority first" sorts
+# by descending numeric value (the UI badges agree: 4→high).
+# due_date is never None inside the filtered views, but the paged sort uses
+# the _EPOCH sentinel only for type-safety of the tuple compare.
+_DAY_START = time.min
+_DAY_END = time(23, 59, 59, 999999)
+_EPOCH = datetime(1, 1, 1, tzinfo=UTC)
 
 
 class TaskValidationError(ValueError):
@@ -95,6 +107,20 @@ class TaskRepository:
 
     def all(self) -> list[Task]:
         return list(self._tasks.values())
+
+
+@dataclass(frozen=True, slots=True)
+class TaskPage:
+    """One deterministic page over :class:`TaskFilter` (Item 4)."""
+
+    items: list[Task]
+    total: int
+    page: int
+    page_size: int
+
+    @property
+    def has_next(self) -> bool:
+        return self.page * self.page_size < self.total
 
 
 class TaskService:
@@ -224,6 +250,45 @@ class TaskService:
             self.delete(child.id)
         self._repo.delete(task_id)
 
+    # ── ownership-scoped mutations (Item 2b, defense-in-depth) ───────
+    #
+    # The API gateway already scopes by JWT sub (P3-T11 D2); these variants
+    # make ownership a SERVICE-level invariant so any non-API writer
+    # (scripts, n8n, future transports) cannot bypass it.
+
+    def _require_owner(self, user_id: uuid.UUID, task_id: uuid.UUID) -> Task:
+        task = self.get(task_id)
+        if task.user_id != user_id:
+            # NotFound (not Forbidden) so foreign task existence never leaks.
+            raise NotFoundError(f"task {task_id} not found")
+        return task
+
+    def update_scoped(
+        self, user_id: uuid.UUID, task_id: uuid.UUID, **changes: Any
+    ) -> Task:
+        """update() but refuses to touch another user's task."""
+        self._require_owner(user_id, task_id)
+        return self.update(task_id, **changes)
+
+    def complete_scoped(
+        self, user_id: uuid.UUID, task_id: uuid.UUID, *, at: datetime | None = None
+    ) -> Task:
+        """complete() but refuses to complete another user's task."""
+        self._require_owner(user_id, task_id)
+        return self.complete(task_id, at=at)
+
+    def delete_scoped(self, user_id: uuid.UUID, task_id: uuid.UUID) -> None:
+        """delete() with ownership check + ownership-preserving cascade."""
+        self._require_owner(user_id, task_id)
+        children = [
+            t
+            for t in self._repo.all()
+            if t.parent_task_id == task_id and t.user_id == user_id
+        ]
+        for child in children:
+            self.delete_scoped(user_id, child.id)
+        self._repo.delete(task_id)
+
     # ── status transitions ───────────────────────────────────────────
 
     def complete(self, task_id: uuid.UUID, *, at: datetime | None = None) -> Task:
@@ -233,7 +298,7 @@ class TaskService:
         when = at or datetime.now(UTC)
         if task.status == "done":
             return task
-        return self.update(task_id, status="done", completed_at=when) if False else self._mark_done(task, when)
+        return self._mark_done(task, when)
 
     def _mark_done(self, task: Task, when: datetime) -> Task:
         done = replace(task, status="done", completed_at=when, updated_at=datetime.now(UTC))
@@ -266,6 +331,88 @@ class TaskService:
 
     def list_subtasks(self, parent_id: uuid.UUID) -> list[Task]:
         return [t for t in self._repo.all() if t.parent_task_id == parent_id]
+
+    # ── due/overdue views + pagination (Item 4) ──────────────────────
+    #
+    # Day-window and open-status semantics deliberately mirror
+    # digest.py (P2-T13) so the service and the n8n digest share ONE
+    # definition of "due" and can never disagree.
+
+    @staticmethod
+    def _start_of_day(day: datetime) -> datetime:
+        return datetime.combine(
+            day.date(), _DAY_START, tzinfo=day.tzinfo or UTC
+        )
+
+    @staticmethod
+    def _end_of_day(day: datetime) -> datetime:
+        return datetime.combine(
+            day.date(), _DAY_END, tzinfo=day.tzinfo or UTC
+        )
+
+    def list_due(
+        self, user_id: uuid.UUID, *, now: datetime, within_days: int = 0
+    ) -> list[Task]:
+        """Open tasks due in [start_of_day(now), end_of_day(now + within_days)].
+
+        Sorted by due_date then priority. Subtasks are always excluded —
+        roll child tasks up at the call site if a view needs them.
+        """
+        start = self._start_of_day(now)
+        end = self._end_of_day(now + timedelta(days=within_days))
+        out = [
+            t
+            for t in self._repo.all()
+            if t.user_id == user_id
+            and t.parent_task_id is None
+            and t.status not in _CLOSED_STATUSES
+            and t.due_date is not None
+            and start <= t.due_date <= end
+        ]
+        return sorted(out, key=lambda t: (t.due_date, -t.priority))
+
+    def list_overdue(self, user_id: uuid.UUID, *, now: datetime) -> list[Task]:
+        """Open tasks whose due_date is before start_of_day(now), oldest first."""
+        start = self._start_of_day(now)
+        out = [
+            t
+            for t in self._repo.all()
+            if t.user_id == user_id
+            and t.parent_task_id is None
+            and t.status not in _CLOSED_STATUSES
+            and t.due_date is not None
+            and t.due_date < start
+        ]
+        return sorted(out, key=lambda t: t.due_date or _EPOCH)
+
+    def list_tasks_paged(self, flt: TaskFilter, *, page: int, page_size: int) -> TaskPage:
+        """Deterministic page over :class:`TaskFilter` (no dup/gap across pages).
+
+        Ordering: due_date (None last), then priority, then created_at,
+        then id — stable under pagination because it is a total order.
+        """
+        if page < 1:
+            raise TaskValidationError("page must be >= 1")
+        if page_size < 1 or page_size > _MAX_PAGE_SIZE:
+            raise TaskValidationError(f"page_size must be 1..{_MAX_PAGE_SIZE}")
+
+        matching = self.list_tasks(flt)
+        matching.sort(
+            key=lambda t: (
+                t.due_date is None,
+                t.due_date or _EPOCH,
+                -t.priority,
+                t.created_at,
+                t.id,
+            )
+        )
+        start = (page - 1) * page_size
+        return TaskPage(
+            items=matching[start : start + page_size],
+            total=len(matching),
+            page=page,
+            page_size=page_size,
+        )
 
     def add_knowledge_link(self, task_id: uuid.UUID, kb_id: uuid.UUID) -> Task:
         task = self.get(task_id)
