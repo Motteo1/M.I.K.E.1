@@ -1,0 +1,191 @@
+# M.I.K.E. — System Map
+
+Whole-system map: every service, the shared library, the test tree, and the
+real dependency edges between files and directories, grounded in the
+repository as it exists at the Phase 5 release commit.
+
+- **Stack:** Python 3.12, FastAPI, SQLAlchemy 2.0, PostgreSQL 16, uv-locked
+  environment (`uv.lock`), containerized with Docker Compose behind Caddy.
+- **Scale:** **19 python service packages** under `services/` (17 runtime
+  services + the `shared` library + the `testing_framework`), 34 database
+  tables (single Alembic head `68fae8433f0f`), 23 compose services
+  (17 python + 6 infrastructure).
+
+## 1. Repository layout (top level)
+
+```
+├── services/                 all Python packages (see §2)
+├── tests/                    test tree mirroring the services (see §4)
+├── alembic/                  migrations (single head 68fae8433f0f, 34 tables)
+├── docker/                   per-service Dockerfiles + secrets template dir
+├── compose-fragments/        compose fragments assembled by setup.sh
+├── docs/ (n8n/)              12 n8n workflow JSON exports (queue/ops flows)
+├── scripts/                  operational shell/python entrypoints (§5)
+├── setup.sh                  host provisioning (user, dirs, 17 secret files,
+│                             compose assembly, db boot, admin + TOTP)
+├── docker-compose.yml        23 services: 17 python + 6 infra
+├── Makefile                  dev/ops targets (bootstrap, install, smoke, …)
+├── ARCHITECTURE.md           signed spec (source of truth for scope)
+├── BUILD_VERIFICATION.md     the command-level verification runbook
+├── ROLLBACK.md               reversal procedures (P5-T03)
+├── GREEN_LIGHT_CHECKLIST.md  release go/no-go (P5-T04)
+├── HANDOVER.md               handover release package (P5-T05)
+├── SIGNOFF_REQUEST.md        Principal sign-off record (P5-T06)
+├── SYSTEM_MAP.md             this document
+├── TASK_BOARD.md             per-task acceptance records (source of truth)
+├── README.md                 project overview + status
+├── env.example               environment template (secret names only)
+└── pyproject.toml / uv.lock  packaging + locked dependency set
+```
+
+## 2. Service packages (`services/`)
+
+Every service is a small FastAPI app sharing one hardened base
+(`services/shared/`) and one DB engine factory. 17 runtime services plus two
+non-runtime packages:
+
+| Package | Role (from the module docstring) | Compose service |
+|---|---|---|
+| `api_gateway` | Sole ingress: JWT auth (Telegram users), HMAC-scoped internal proxying, rate limits | `api-gateway` |
+| `agent_planner` | Agent Planner (§2.16/§4.3): plans, approvals, tool orchestration | `agent-planner` |
+| `analytics_service` | Metric ingestion, trend computation, dashboard rollups, CSV (§2.13) | `analytics-service` |
+| `builder_agent` | Tool-building agent (§4.5): sandboxed proxy-only runners, job persistence | `builder-agent` |
+| `calendar_service` | Calendar domain (Google Calendar via client-secret file) | `calendar-service` |
+| `code_review` | Code Review Service (§2.15) | `code-review` |
+| `debug_trace` | Debug/trace domain (§2.17) | `debug-trace` |
+| `document_generator` | Document Generation Service (§2.14) | `document-generator` |
+| `knowledge_bank` | KB retrieval over the knowledge-net; FastAPI surface with HMAC-verified service tokens; Chroma client | `knowledge-bank` |
+| `knowledge_graph` | Knowledge Graph Service (§3.11) | `knowledge-graph` |
+| `outbox_inbox` | Transactional outbox → inbox pipeline; approved email delivery | `outbox-inbox` |
+| `search_notification` | Web/news search + notifications (NewsAPI/Tavily via secret files) | `search-notification` |
+| `self_diagnostic` | Self-Diagnostic Agent (§2.12/§3.16) | `self-diagnostic` |
+| `task_service` | Task domain (§2.11): CRUD, views/pagination, SQL repo | `task-service` |
+| `telegram_bot` | The Principal's chat surface; enqueues approved emails via the outbox | `telegram-bot` |
+| `docker_proxy` | §4.5 tool-container proxy: allowlisted, approval-gated, audited docker ops | `docker-proxy` |
+| `personalization` | Personalization domain (module-only in this tree; no compose entry) | — |
+| `shared` | `mike_common` — the shared library (§3 below); not a service | — |
+| `testing_framework` | Contract/e2e toolkit + fake stack for tests; not a service | — |
+
+## 3. Shared library (`services/shared/mike_common/`) — everything imports it
+
+```
+mike_common/
+├── db/
+│   ├── engine.py        create_hardened_engine: pool_pre_ping, pool_recycle
+│   │                    1800, pool 5/0, psycopg connect_timeout=10, sqlite
+│   │                    busy_timeout 30s + FK pragma, transient retry
+│   ├── models/          34 SQLAlchemy tables across 17 model modules
+│   │                    (agent, analytics, approval, audit, auth, calendar,
+│   │                    codereview, comms, conversation, diagnostics,
+│   │                    docgen, knowledge, news_search, personalization,
+│   │                    task, tools_builder, trace)
+│   ├── db_repo.py       SqlAlchemyTaskRepository (ownership-scoped mutations)
+│   ├── base.py          declarative base + mixins
+│   └── __init__.py      re-exports (db, models, create_hardened_engine)
+├── security/            jwt_manager (Telegram JWTs), service_tokens (HMAC
+│                        minting/verification for internal calls), crypto,
+│                        ratelimit, totp
+├── approval/            approval objects + single-use approval tokens
+├── config.py            env/config loading (secret files, not inline values)
+├── audit.py             audit-log helpers (append-only audit_log table)
+├── session.py           per-request session/user context
+└── observability.py     structured logging helpers
+```
+
+## 4. Test tree (`tests/`) — mirrors the services
+
+```
+tests/
+├── tests/db/                  engine-factory contract suite (Item 5 / P4-RH1)
+├── tests/e2e/                 core-4 offline drill E2E + evidence (P5-T02)
+├── tests/docker/              deployment-artifact + doc contract suites (409+)
+├── tests/integration/         cross-service API integration tests
+├── tests/models/              model/migration parity + PG16 testcontainers suite
+├── tests/task_service/        service-level + repo-level task suites
+├── tests/builder_agent/       runner sandbox + job persistence suites
+├── tests/knowledge_bank/      KB api/retrieval suites
+├── tests/api_gateway/ …       one band per service package (same name as services/)
+└── tests/testing_framework/   tests for the testing framework itself
+```
+
+Every `tests/<service>/` band imports its real service package — the mirror is
+one-to-one with `services/`, so a new package gets a new band by convention.
+
+## 5. Operational scripts (`scripts/`)
+
+| Script | Purpose |
+|---|---|
+| `bootstrap.sh` | one-command fresh-Linux bring-up: system deps → uv → locked env → validation → optional stack (`make bootstrap`) |
+| `smoke.sh` | full-stack smoke: registry → build → `up --wait` → `/startup` probes (targets of `make smoke`) |
+| `offline_drill.sh` | P5-T02 live offline drill: egress cut → core-4 → reconnect |
+| `backup.sh` / `restore.sh` | nightly backup + generation restore (exit codes 0–6) |
+| `secrets_scan.py` | repo secret scanner (0-findings gate) |
+| `migration_roundtrip.py` | 34-table up → downgrade → re-upgrade proof |
+
+## 6. Dependency edges (real import/runtime relationships)
+
+```
+                          ┌───────────────────────────┐
+   Telegram ─────────────▶│  api_gateway (ingress)    │
+   (chat, JWT users)      └────────────┬──────────────┘
+                                          │ HMAC service-token calls
+        ┌─────────────────────────────────┼──────────────────────────────┐
+        ▼                    ▼            ▼            ▼                 ▼
+  task_service        knowledge_bank  outbox_inbox  agent_planner   search_notification
+  (tasks, due views)  (Chroma on      (email queue  (approvals,     (news/web search)
+        │              knowledge-net)  → telegram)   tool gating)         │
+        │                    │             ▲             ▼                │
+        │                    │             │        docker_proxy ────────┘
+        │                    │             │        (§4.5 tool containers,
+        │                    │             │         approval-gated)
+        ▼                    ▼             │
+  ┌──────────────────────────────────────┐  │
+  │ services/shared/mike_common (ALL)    │  │
+  │  db/engine.py ◀── services/runtime.py│  │   builder_agent ─▶ docker_proxy
+  │  (_build_engine → factory)           │◄─┘   client (sandboxed runners)
+  │  security/* (JWT + HMAC verification)│
+  │  approval/* (single-use tokens)      │
+  └──────────────────┬───────────────────┘
+                     ▼
+        PostgreSQL 16 (34 tables, alembic head 68fae8433f0f)
+        Chroma (knowledge-net, KB's own vector store)
+```
+
+Shared runtime infrastructure (imported by container roles, not a service):
+
+- `services/runtime.py` — the container entrypoint shared by every python
+  compose role: loads config, calls `_build_engine` (→ the hardened engine
+  factory), then dispatches to the role's service loop.
+- `services/health_endpoint.py` — the `/startup` + `/healthz` HTTP surface
+  (P4-T05) that worker/keepalive roles serve so the compose healthchecks
+  (P4-T02 contract) can probe every `mike/*` container; loopback-only by
+  design (zero-trust networks never see it).
+
+Key edges, verified against source:
+
+- `services/runtime.py::_build_engine` → `mike_common.db.engine`
+  (`create_hardened_engine`, adopted in the P4-RH1 sweep).
+- `api_gateway` → `mike_common.security.jwt_manager` (user JWTs) and
+  `mike_common.security.service_tokens` (HMAC-minted internal calls); it is
+  the only ingress — no service is exposed past Caddy without it.
+- `knowledge_bank` → Chroma over the `knowledge-net` network
+  (`/internal/kb/search`, HMAC-verified — the P5-T02 positional-verify fix).
+- `builder_agent` → `docker_proxy` client (`sandboxed_runners.py` — proxy-only
+  runners; the orchestrator rejects local runners).
+- `telegram_bot` → `outbox_inbox` (approved email queue → delivery).
+- `outbox_inbox` → PostgreSQL (transactional outbox table) and → the
+  compose network for delivery.
+- every service → `services/shared/mike_common` (models, config, audit,
+  security) — the shared library has no outbound service dependencies.
+
+## 7. How to bring the system up
+
+```
+make bootstrap          # fresh Linux machine: deps → uv → env → validate → stack
+sudo bash setup.sh      # host provisioning: secrets (0600), compose assembly,
+                        # db boot, live alembic, admin user + TOTP
+make smoke              # full-stack verification (GREEN_LIGHT item 7)
+```
+
+Runbook: BUILD_VERIFICATION.md; reversal: ROLLBACK.md; go/no-go:
+GREEN_LIGHT_CHECKLIST.md.

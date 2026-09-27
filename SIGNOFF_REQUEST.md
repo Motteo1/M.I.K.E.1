@@ -53,18 +53,30 @@ decision block applies.
 
 ---
 
-## 4. Principal decision (ships blank — to be completed by the Principal)
+## 4. Principal decision
 
-**Decision (tick one):**
+**Decision (recorded 2026-09-27):**
 
-- [ ] **GO** — Phase 5 accepted; project sign-off granted.
+- [x] **GO** — Phase 5 accepted; project sign-off granted.
 - [ ] **NO-GO** — conditions: ______________________________________
+
+> **Recorded decision (Principal, 2026-09-27):** "I give the official go on
+> the Signoff request." Recorded verbatim by the Delivery agent; the
+> signature table below remains for the formal record.
 
 **Signatures:**
 
 | Role | Name | Signature | Date |
 |------|------|-----------|------|
-| Principal | ____________________ | ____________________ | ________ |
+| Principal | ____________________ | ____________________ | 2026-09-27 (written GO, recorded verbatim above) |
 | Delivery (P5 owner) | ____________________ | ____________________ | ________ |
+
+**Post-GO note (recorded by Delivery):** the GO accepts the Phase 5 record
+as presented — it does **not** fabricate the live rehearsals. The
+daemon-gated GREEN_LIGHT_CHECKLIST items 7–11 (`make smoke`,
+`make offline-drill`, `setup.sh` steps 4–6, `pytest -m docker` ×5 PG16,
+live backup/restore) remain ⏳ pending execution on a Docker host before
+production bring-up; `scripts/bootstrap.sh` (this record's companion
+deliverable) is the one-command path to run them on a fresh Linux machine.
 
 *Contract-locked by `tests/docker/test_signoff_request.py`.*
