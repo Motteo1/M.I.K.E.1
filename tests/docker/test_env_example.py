@@ -199,6 +199,7 @@ def test_category_sections_present() -> None:
         "MIKE_SEARCH_TRANSPORT_URL",
         "MIKE_SMTP_FROM",
         "MIKE_KEEPALIVE_INTERVAL",
+        "MIKE_SQLITE_BUSY_TIMEOUT_S",
         "N8N_USER_FOLDER",
         "N8N_LISTEN_ADDRESS",
         "N8N_SECURE_COOKIE",
