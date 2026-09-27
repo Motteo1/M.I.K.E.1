@@ -119,9 +119,10 @@ def _verify_service_token(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="service token required"
         )
     try:
-        minter.verify(
-            token=x_service_token, sender=x_service_sender, audience=x_service_audience
-        )
+        # Positional on purpose: ServiceTokenMinter.verify(token, expected_sender,
+        # expected_audience) — kwargs-style calls TypeError on the real minter
+        # and were being swallowed as 401s (caught by the P5-T02 offline drill).
+        minter.verify(x_service_token, x_service_sender, x_service_audience)
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid service token"

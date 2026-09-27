@@ -140,6 +140,37 @@ make smoke
   `python -m pytest tests/ -m docker -q` — 5 tests, all in
   `tests/models/test_postgres_docker.py` (PG 16 via testcontainers).
 
+## 6b. Offline-mode drill (P5-T02, daemon host)
+
+```bash
+make offline-drill   # egress cut → core-4 → reconnect → verdict
+```
+
+- **What it does:** makes the internet path unavailable (isolated drill
+  netns, else `docker network disconnect` of the compose egress bridge from
+  caddy, the §1.2 sole egress-holder), then verifies the four core features
+  against the live stack — chat round-trip (`offline_mode=true` via
+  `/api/v1/chat`), approved email queued + deferred by the outbox worker
+  (`email.defer` audited, 0 attempts), KB retrieval via real HMAC service
+  token (`/internal/kb/search`, local knowledge-net), tasks create +
+  `list_due` over the SQL repo — then restores egress (RECONNECT) and
+  requires the queued email to deliver with `email.send=success` audited
+  (§4.7).
+- **Time:** ~3–5 min (outbox flush waits dominate; 30s worker interval).
+- **Success:** `[offline-drill] P5-T02 offline drill PASS` (exit 0).
+  Exit 1 = a core-4 check failed (report printed; egress always restored
+  via registered cleanup hooks). Exit 2 = docker/stack prerequisites
+  missing (`make smoke` must have run first).
+- **Sandbox note:** the application-layer half of this acceptance runs
+  without a daemon — `tests/e2e/test_p5t02_offline_drill.py` pins the same
+  raw-IP probe offline via injectables and passes all four core features
+  through the real gateway, outbox pipeline, KB API (real HMAC minter), and
+  TaskService. Its structural tests lock the drill script's phases and exit
+  codes. **Defect fixed during P5-T02:** the KB service-token verify call
+  used kwargs incompatible with `ServiceTokenMinter.verify`, so live KB API
+  requests would always 401 — caught by the drill's real-minter check and
+  fixed in `services/knowledge_bank/api.py`.
+
 ## 7. Tear down
 
 ```bash
@@ -179,6 +210,7 @@ make restore GEN=<ts>          # pass --dry-run for a no-op rehearsal
 - [ ] Full suite: `1577 passed, 5 docker-deselected` (or `1582 passed` with the daemon present)
 - [ ] Coverage gate ≥ 95%: `python -m pytest tests/ -q -m "not docker" --cov=services --cov-fail-under=95` (P3-T12 measured 96%)
 - [ ] All 19 images built; all `/startup` + `/healthz` probes 200 (smoke exit 0)
+- [ ] Offline drill: `make offline-drill` exit 0 — core 4 (chat, email-queue, KB-retrieve, tasks) verified with egress cut; queued email delivered after reconnect (P5-T02)
 - [ ] `docker/secrets/` complete (17 files), none echoed, none committed
 - [ ] Admin user exists with TOTP enrolled
 - [ ] `make migrate` idempotent re-run: `alembic upgrade head` → "Running upgrade -> ...  (head)"
