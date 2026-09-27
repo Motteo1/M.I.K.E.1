@@ -66,9 +66,18 @@ every real service-token request would have 401'd). The full suite now stands
 at **1,702 passed / 5 docker-deselected / 0 failed**, ruff + mypy strict
 clean, secrets scan 0 findings.
 
+**P5-T03** delivered (`ROLLBACK.md` + 14 contract tests locking it to the real
+machinery: approval-gated tool-container stop via the Docker Proxy, git
+revert procedures, single-revision alembic reality, KB archive-not-rm
+reversal with the new-approval-per-revert rule, and the exact restore.sh
+exit-code table). **P5-T04** delivered (`GREEN_LIGHT_CHECKLIST.md` + 14
+contract tests: the go/no-go checkoff with timestamps + evidence links,
+honestly split into 7 sandbox-verified ✅ items and 7 ⏳ items that require
+the Docker host, with the Principal sign-off row un-markable by design).
+
 Daemon-gated items (need a Docker host): `make smoke`, `make offline-drill`,
 setup.sh steps 4–6 (live alembic on PG16, admin+TOTP), `pytest -m docker`
-(5 PG16 testcontainers tests). Remaining tasks: P5-T03 rollback docs,
+(5 PG16 testcontainers tests). Remaining tasks:
 P5-T04 GREEN_LIGHT_CHECKLIST, P5-T05 handover package, P5-T06 sign-off —
 tracked in TASK_BOARD.md, which this Status section mirrors with each task.
 
@@ -94,6 +103,8 @@ mike/
 ├── ARCHITECTURE.md          # The spec (§1 inventory … §9 errata) — source of truth
 ├── TASK_BOARD.md            # Phase/task tracker w/ acceptance evidence — source of truth
 ├── BUILD_VERIFICATION.md    # Fresh-clone build & verification runbook (P4-T08)
+├── ROLLBACK.md              # Rollback procedures: tool deploys, KB changes, restore interop (P5-T03)
+├── GREEN_LIGHT_CHECKLIST.md # Release go/no-go: 14 items, timestamps + evidence (P5-T04)
 ├── README.md                # This file
 │
 ├── Makefile                 # lint / typecheck / test / test-coverage / build-images /
@@ -220,9 +231,9 @@ All sensitive actions land in an INSERT-only audit log with RLS.
 
 ## Next steps
 
-Phase 5 is in progress (tracked in TASK_BOARD.md): the P5-T01/P5-T02 sandbox
-portions are green and recorded; remaining are the daemon-gated live
-rehearsals (`make smoke`, `make offline-drill`, setup.sh, `pytest -m docker`),
-P5-T03 rollback docs, P5-T04 GREEN_LIGHT_CHECKLIST, P5-T05 handover package,
-and P5-T06 sign-off. The Status section above is updated with each task —
-keep it and the two source-of-truth files current with any change you make.
+Phase 5 is in progress (tracked in TASK_BOARD.md): P5-T01 through P5-T04 are
+green and recorded; remaining are the daemon-gated live rehearsals
+(checklist items 7–11 on a Docker host), the P5-T05 handover package, and
+the P5-T06 Principal sign-off. The Status section above is updated with
+each task — keep it and the two source-of-truth files current with any
+change you make.
