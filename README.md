@@ -6,13 +6,13 @@ React UI, Telegram bot, n8n automation, and a security model where every
 state-changing action passes a **tiered human-approval engine** (Tier 0–3)
 before it happens.
 
-Everything in this repo is tests-first (1,577+ tests, ≥95% coverage, mypy
+Everything in this repo is tests-first (1,700+ tests, ≥95% coverage, mypy
 strict, ruff clean) and spec-driven — the two source-of-truth documents:
 
 | Document | Role |
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | The specification: 34-table data model, §3 API contracts, §4 security (approval engine, 5-layer prompt-injection defense, sandboxing, secrets, backup) |
-| [TASK_BOARD.md](TASK_BOARD.md) | The pipeline tracker: Phases 1–4 done (spec → TDD → validation → deployment readiness), Phase 5 (final verification & handover) pending |
+| [TASK_BOARD.md](TASK_BOARD.md) | The pipeline tracker: Phases 1–4 done (spec → TDD → validation → deployment readiness + hardening sweep), Phase 5 (final verification & handover) in progress |
 
 Docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [TASK_BOARD.md](TASK_BOARD.md) · [BUILD_VERIFICATION.md](BUILD_VERIFICATION.md)
 
@@ -37,7 +37,9 @@ Docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [TASK_BOARD.md](TASK_BOARD.md) · [B
   all restricted to read-only + enqueue-only API calls (§4.3: automation never
   approves anything).
 - **Offline degradation**: chat, KB retrieval, and queued email keep working
-  with the NIC unplugged; the outbox flushes on reconnect.
+  with the NIC unplugged; the outbox flushes on reconnect. Locked in by an
+  E2E suite, with a daemon-host drill (`make offline-drill`) for live
+  verification (P5-T02).
 - **Nightly backups (§4.9)**: age-encrypted pg dump + data tar + KB git bundle,
   Ed25519-signed manifest, 30-day rotation (first-of-month kept a year), and a
   restore path that verifies everything **before** touching the stack
@@ -45,18 +47,30 @@ Docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [TASK_BOARD.md](TASK_BOARD.md) · [B
 - **Audit everything**: an INSERT-only `audit_log` records every auth, approval,
   send, deploy, patch, and denial.
 
-## Status (2026-09-25)
+## Status (2026-09-27)
 
 | Phase | Scope | Status |
 |---|---|---|
 | 1 — Specification & architecture | ARCHITECTURE.md signed | ✅ |
 | 2 — Tests-first implementation | 16 services + UI, 953 tests | ✅ |
 | 3 — Validation | E2E sims, injection/escape batteries, static scans, 96% cov | ✅ |
-| 4 — Deployment readiness | 19 Docker images, compose, setup.sh, smoke, migrations, n8n workflows, §4.9 backup/restore, build doc | ✅ |
-| 5 — Final verification & handover | Clean-VM build, offline sim, rollback docs, sign-off | ⏳ |
+| 4 — Deployment readiness | 19 Docker images, compose, setup.sh, smoke, migrations, n8n workflows, §4.9 backup/restore, build doc, P4-RH1 robustness sweep (proxy-only runners, ownership-scoped task repo, job persistence, task views, hardened DB engine factory) | ✅ |
+| 5 — Final verification & handover | Clean-VM build, offline sim, rollback docs, GREEN_LIGHT checklist, sign-off | 🔄 in progress |
 
-Known open items are flagged in TASK_BOARD.md (e.g. the §4.9 nightly backup
-automation needs a workflow/restore script task before Phase 5 sign-off).
+Phase 5 so far: **P5-T01** sandbox portion re-verified green on a fresh clone
+(1,694 tests / 5 docker-deselected / 0 failed, all static gates — this caught
+and fixed a secrets-scan annotation regression); **P5-T02** delivered
+(core-4 offline-session E2E green in-sandbox + the `make offline-drill`
+daemon-host drill — it also caught and fixed a live KB API auth defect where
+every real service-token request would have 401'd). The full suite now stands
+at **1,702 passed / 5 docker-deselected / 0 failed**, ruff + mypy strict
+clean, secrets scan 0 findings.
+
+Daemon-gated items (need a Docker host): `make smoke`, `make offline-drill`,
+setup.sh steps 4–6 (live alembic on PG16, admin+TOTP), `pytest -m docker`
+(5 PG16 testcontainers tests). Remaining tasks: P5-T03 rollback docs,
+P5-T04 GREEN_LIGHT_CHECKLIST, P5-T05 handover package, P5-T06 sign-off —
+tracked in TASK_BOARD.md, which this Status section mirrors with each task.
 
 ## Quick start
 
@@ -64,6 +78,7 @@ automation needs a workflow/restore script task before Phase 5 sign-off).
 uv sync --frozen --extra dev --extra docker   # deps (Python 3.12, uv-locked)
 sudo bash setup.sh                            # secrets, DB, admin+TOTP (one-time)
 make smoke                                    # build all images, boot stack, health-probe everything
+make offline-drill                            # P5-T02 offline simulation (after make smoke)
 ```
 
 The full fresh-clone runbook — every command, expected output, timing, and
@@ -82,7 +97,7 @@ mike/
 ├── README.md                # This file
 │
 ├── Makefile                 # lint / typecheck / test / test-coverage / build-images /
-│                            #   smoke / migrate / migrate-down / migrate-new / clean
+│                            #   smoke / offline-drill / migrate / migrate-down / clean
 ├── pyproject.toml           # Package + tooling config: deps, ruff, mypy strict,
 │                            #   pytest markers (docker/slow), [tool.bandit] gate config
 ├── uv.lock                  # Locked dependency graph (uv sync --frozen is the contract)
@@ -103,7 +118,8 @@ mike/
 │   ├── health_endpoint.py   # Loopback /startup+/healthz HTTP server for worker roles
 │   ├── shared/mike_common/  # THE shared library:
 │   │   ├── approval/        #   Tiered approval engine (9 profiles, floors, batching, expiry)
-│   │   ├── db/              #   34 SQLAlchemy models + portable PG/SQLite dialect types
+│   │   ├── db/              #   34 SQLAlchemy models, portable PG/SQLite dialect types,
+│   │                        #     hardened engine factory (create_hardened_engine, P4-RH1)
 │   │   └── security/        #   Argon2id, TOTP, JWT RS256, HMAC service tokens,
 │   │                        #     PathValidator, 5-layer prompt-injection primitives
 │   ├── api_gateway/         # FastAPI front door: auth, approvals (+batches), chat,
@@ -157,9 +173,11 @@ mike/
 │
 ├── tests/                   # Mirrors services/ + cross-cutting suites (pytest, asyncio auto):
 │   ├── models/              #   34-table model contracts + PG16 testcontainers (docker mark)
+│   ├── db/                  #   Hardened DB engine factory contract (36 tests, P4-RH1)
 │   ├── security/            #   50-payload prompt-injection battery, 20-vector sandbox-escape battery
 │   ├── integration/         #   Real FastAPI apps over shared SQLite + embedded Chroma
-│   ├── e2e/                 #   5 full-wire simulations (email, builder deploy, KB, self-heal, offline)
+│   ├── e2e/                 #   5 full-wire simulations (email, builder deploy, KB,
+│   │                        #     self-heal, offline) + P5-T02 offline-drill suite
 │   ├── api_schemas/         #   §3 contract schemas for all 18 endpoint groups
 │   ├── docker/              #   Contract tests: Dockerfiles, compose spec, env.example, setup.sh,
 │   │                        #     smoke tooling, n8n workflow JSONs
@@ -169,6 +187,7 @@ mike/
 ├── alembic/                 # migrations/ v1.0.0 — all 34 tables; pristine downgrade (P4-T06)
 ├── scripts/
 │   ├── smoke.sh             # First-build smoke: registry → build → up --wait → probe everything
+│   ├── offline_drill.sh     # P5-T02 offline drill: egress cut → core-4 → reconnect → verdict
 │   ├── backup.sh            # §4.9 nightly backup: pg_dump + data tar + KB bundle →
 │   │                        #   age-encrypted (pyage), Ed25519-signed manifest, 30d/1y rotation
 │   ├── restore.sh           # §4.9 restore: verify-then-mutate, dry-run mode, Tier-3 gate
@@ -201,7 +220,9 @@ All sensitive actions land in an INSERT-only audit log with RLS.
 
 ## Next steps
 
-Phase 5 is the remaining work (tracked in TASK_BOARD.md): clean-VM build test,
-offline-mode simulation, rollback/restore docs, GREEN_LIGHT_CHECKLIST, and the
-handover package. If you're picking up work, start there — and keep the two
-source-of-truth files updated with any change you make.
+Phase 5 is in progress (tracked in TASK_BOARD.md): the P5-T01/P5-T02 sandbox
+portions are green and recorded; remaining are the daemon-gated live
+rehearsals (`make smoke`, `make offline-drill`, setup.sh, `pytest -m docker`),
+P5-T03 rollback docs, P5-T04 GREEN_LIGHT_CHECKLIST, P5-T05 handover package,
+and P5-T06 sign-off. The Status section above is updated with each task —
+keep it and the two source-of-truth files current with any change you make.
