@@ -55,7 +55,7 @@ Docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [TASK_BOARD.md](TASK_BOARD.md) · [B
 | 2 — Tests-first implementation | 16 services + UI, 953 tests | ✅ |
 | 3 — Validation | E2E sims, injection/escape batteries, static scans, 96% cov | ✅ |
 | 4 — Deployment readiness | 19 Docker images, compose, setup.sh, smoke, migrations, n8n workflows, §4.9 backup/restore, build doc, P4-RH1 robustness sweep (proxy-only runners, ownership-scoped task repo, job persistence, task views, hardened DB engine factory) | ✅ |
-| 5 — Final verification & handover | Clean-VM build, offline sim, rollback docs, GREEN_LIGHT checklist, handover package, sign-off request | 🔎 sign-off requested |
+| 5 — Final verification & handover | Clean-VM build, offline sim, rollback docs, GREEN_LIGHT checklist, handover package, sign-off request | ✅ **GO recorded 2026-09-27** — daemon-host items 7–11 remain before production bring-up |
 
 Phase 5 so far: **P5-T01** sandbox portion re-verified green on a fresh clone
 (1,694 tests / 5 docker-deselected / 0 failed, all static gates — this caught
@@ -83,16 +83,32 @@ verification status deferring to the checklist). **P5-T06 presented**
 Principal with a **blank** GO/NO-GO decision block — the written decision
 is the Principal's, gated on daemon-host checklist items 7–11).
 
-Daemon-gated items (need a Docker host): `make smoke`, `make offline-drill`,
-setup.sh steps 4–6 (live alembic on PG16, admin+TOTP), `pytest -m docker`
-(5 PG16 testcontainers tests). Remaining tasks:
-P5-T04 GREEN_LIGHT_CHECKLIST, P5-T05 handover package, P5-T06 sign-off —
-tracked in TASK_BOARD.md, which this Status section mirrors with each task.
+**Post-GO (2026-09-27):** the Principal's written GO is recorded verbatim in
+`SIGNOFF_REQUEST.md` §4 and on GREEN_LIGHT_CHECKLIST item 14 — the GO accepts
+the Phase 5 record; it does not claim the live rehearsals ran. Two companion
+deliverables landed: `scripts/bootstrap.sh` (contract: 14 tests in
+`tests/docker/test_signoff_go_and_bootstrap.py`) — the one-command fresh-Linux
+bring-up (`make bootstrap`): distro package install (apt/dnf/zypper) with
+error checking, uv provisioning (system Python < 3.12 is fine — uv supplies
+CPython 3.12), `uv sync --frozen --extra dev --extra docker -p 3.12`, first-run
+validation (`import mike_common` + the full no-docker suite), and an optional
+`make smoke` stack step with a documented Docker skip; `--check` mode mutates
+nothing. And `SYSTEM_MAP.md` (contract: 8 tests in
+`tests/docker/test_system_map.py`) — the whole-system map: 19 service
+packages, the shared library internals, the test tree, and the real
+file/directory dependency edges.
+
+Daemon-gated items (need a Docker host — now reachable via `make bootstrap`
+on a fresh machine): `make smoke`, `make offline-drill`, setup.sh steps 4–6
+(live alembic on PG16, admin+TOTP), `pytest -m docker` (5 PG16 testcontainers
+tests). The full suite now stands at **1,775 passed / 5 docker-deselected /
+0 failed**, ruff + mypy strict clean, secrets scan 0 findings.
 
 ## Quick start
 
 ```bash
-uv sync --frozen --extra dev --extra docker   # deps (Python 3.12, uv-locked)
+make bootstrap                                # fresh Linux machine: system deps → uv →
+                                              #   locked env → validation → optional stack
 sudo bash setup.sh                            # secrets, DB, admin+TOTP (one-time)
 make smoke                                    # build all images, boot stack, health-probe everything
 make offline-drill                            # P5-T02 offline simulation (after make smoke)
@@ -114,7 +130,8 @@ mike/
 ├── ROLLBACK.md              # Rollback procedures: tool deploys, KB changes, restore interop (P5-T03)
 ├── GREEN_LIGHT_CHECKLIST.md # Release go/no-go: 14 items, timestamps + evidence (P5-T04)
 ├── HANDOVER.md              # Handover release package: P5-T01–T05 summary + inventory (P5-T05)
-├── SIGNOFF_REQUEST.md       # Phase 5 sign-off request: presentation + blank decision block (P5-T06)
+├── SIGNOFF_REQUEST.md       # Phase 5 sign-off request + recorded Principal GO (P5-T06)
+├── SYSTEM_MAP.md            # Whole-system map: services, shared lib, tests, dep edges
 ├── README.md                # This file
 │
 ├── Makefile                 # lint / typecheck / test / test-coverage / build-images /
@@ -208,6 +225,7 @@ mike/
 ├── alembic/                 # migrations/ v1.0.0 — all 34 tables; pristine downgrade (P4-T06)
 ├── scripts/
 │   ├── smoke.sh             # First-build smoke: registry → build → up --wait → probe everything
+│   ├── bootstrap.sh         # One-command fresh-Linux bring-up: deps → uv → env → validate → stack
 │   ├── offline_drill.sh     # P5-T02 offline drill: egress cut → core-4 → reconnect → verdict
 │   ├── backup.sh            # §4.9 nightly backup: pg_dump + data tar + KB bundle →
 │   │                        #   age-encrypted (pyage), Ed25519-signed manifest, 30d/1y rotation
@@ -241,9 +259,10 @@ All sensitive actions land in an INSERT-only audit log with RLS.
 
 ## Next steps
 
-Phase 5 is presented for sign-off (tracked in TASK_BOARD.md): P5-T01 through
-P5-T06 are executed — the formal request is `SIGNOFF_REQUEST.md`, with the
-decision block intentionally blank pending the Principal's written GO/NO-GO
-gated on the daemon-host checklist items 7–11. The Status section above is
-updated with each task — keep it and the two source-of-truth files current
-with any change you make.
+Phase 5 is complete with the Principal's written GO (2026-09-27, recorded in
+`SIGNOFF_REQUEST.md`). Production bring-up on a fresh Linux machine:
+`make bootstrap` → `sudo bash setup.sh` → `make smoke` → the remaining
+GREEN_LIGHT_CHECKLIST items 7–11 (`make offline-drill`, `pytest -m docker`,
+live backup/restore rehearsal) — then fill their timestamps on the checklist.
+The Status section above is updated with each task — keep it and the two
+source-of-truth files current with any change you make.

@@ -29,7 +29,7 @@ until resolved.
 | 11 | Backup / restore rehearsal (live) | `make backup` → full generation, signature Verified; `make restore GEN=<ts> --dry-run` exit 0; tampered artifact refused exit 4 | BUILD_VERIFICATION step 8; P4-T09 in-sandbox rehearsal (2026-09-25) + **key escrow: copy backup keys off-host (P5-T01 finding)** | — | ⏳ daemon host |
 | 12 | Secrets hygiene (repo) | `scripts/secrets_scan.py` 0 findings over all tracked files; no secret values in env template (placeholder + entropy tests) | tests/docker/test_env_example.py; P3-T10 scan | 2026-09-27 | ✅ |
 | 13 | Rollback readiness | ROLLBACK.md contract-locked (tool deploy, KB revert + single-use-approval rule, restore exit codes 4/5, backup-first rule) | `tests/docker/test_rollback_doc.py` (14/14, 2026-09-27) | 2026-09-27 | ✅ |
-| 14 | Principal sign-off | Written go/no-go from the Principal after items 1–11 are green on the daemon host | TASK_BOARD P5-T06; this document attached to the P5-T05 handover package | — | ⏳ awaiting 1–11 |
+| 14 | Principal sign-off | Written go/no-go from the Principal after items 1–11 are green on the daemon host | TASK_BOARD P5-T06; this document attached to the P5-T05 handover package; **GO recorded 2026-09-27** (SIGNOFF_REQUEST.md §4, verbatim: "I give the official go on the Signoff request") — items 7–11 remain ⏳ pending live execution on a Docker host (bootstrap: `make bootstrap`) | 2026-09-27 (GO) | ✅ GO granted — items 7–11 still pending live |
 
 ## Evidence index
 

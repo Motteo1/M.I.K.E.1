@@ -110,24 +110,30 @@ def test_no_secret_material_claim() -> None:
 
 
 def test_daemon_gated_items_marked_pending() -> None:
-    """Rows marked ⏳ (daemon host) must cite a gated command and never ✅;
-    rows claiming ✅ must carry a real verification timestamp."""
+    """Rows whose Status cell is ⏳ (daemon host) must cite a gated command;
+    rows claiming ✅ must carry a real verification timestamp.
+
+    Classification keys off the Status cell (the honest signal): post-GO,
+    item 14's own decision is recorded while its evidence keeps items 7-11
+    visibly ⏳ — cross-checked in test_signoff_go_and_bootstrap.py."""
     rows = [
         line
         for line in TEXT.splitlines()
         if re.match(r"^\|\s*\d+\s*\|", line)
     ]
-    pending = [r for r in rows if "⏳" in r]
-    done = [r for r in rows if "✅" in r]
+    pending: list[str] = []
+    done: list[str] = []
+    for row in rows:
+        status_cell = row.split("|")[-2].strip()
+        (pending if status_cell.startswith("⏳") else done).append(row)
     assert pending and done, "checklist must mix verified and pending items honestly"
     for row in pending:
         assert "daemon host" in row or "awaiting" in row, (
             f"pending row must state it needs a daemon host: {row[:80]}"
         )
-        if "awaiting" not in row:  # sign-off row awaits items 1-11, not the daemon
-            assert any(g in row for g in DAEMON_GATED), (
-                f"pending row must name the gated command: {row[:80]}"
-            )
+        assert any(g in row for g in DAEMON_GATED), (
+            f"pending row must name the gated command: {row[:80]}"
+        )
     for row in done:
         assert re.search(r"\d{4}-\d{2}-\d{2}", row), (
             f"done row must carry a verification timestamp: {row[:80]}"
@@ -139,8 +145,11 @@ def test_sandbox_verified_items_can_be_done() -> None:
     assert "✅" in TEXT, "sandbox-verified items should be marked done"
 
 
-def test_signoff_row_pending_until_principal() -> None:
+def test_signoff_row_records_principal_decision() -> None:
+    """Item 14 cites the Principal's recorded GO (2026-09-27) while keeping
+    the daemon-gated items honestly pending in its evidence cell."""
     rows = [line for line in TEXT.splitlines() if re.match(r"^\|\s*14\s*\|", line)]
     assert rows, "item 14 must be the sign-off row"
     assert re.search(r"Principal|sign", rows[0], re.I)
-    assert not re.search(r"✅", rows[0]), "sign-off cannot be pre-marked done"
+    assert re.search(r"\bGO\b", rows[0]), "the recorded decision must be cited"
+    assert "⏳" in rows[0], "evidence must keep items 7-11 visibly pending"

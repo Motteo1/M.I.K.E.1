@@ -7,6 +7,9 @@ help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
 
 # ── Development ───────────────────────────────────────────────────────────────
+bootstrap: ## One-command fresh-Linux-machine bring-up: system deps → uv → locked env → validation → optional stack
+	bash scripts/bootstrap.sh
+
 install: ## Install all dependencies (editable)
 	pip install -e ".[dev,docker]"
 
