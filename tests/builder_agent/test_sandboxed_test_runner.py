@@ -38,7 +38,7 @@ from services.builder_agent.sandboxed_runners import (
     SandboxedTestRunner,
 )
 
-SECRET = "unit-test-secret-not-real"
+SECRET = "unit-test-secret-not-real"  # secrets-scan: ok fake fixture value, never used as a real credential
 
 
 class _RecordingProxy:
