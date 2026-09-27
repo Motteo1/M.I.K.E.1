@@ -55,7 +55,7 @@ Docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [TASK_BOARD.md](TASK_BOARD.md) · [B
 | 2 — Tests-first implementation | 16 services + UI, 953 tests | ✅ |
 | 3 — Validation | E2E sims, injection/escape batteries, static scans, 96% cov | ✅ |
 | 4 — Deployment readiness | 19 Docker images, compose, setup.sh, smoke, migrations, n8n workflows, §4.9 backup/restore, build doc, P4-RH1 robustness sweep (proxy-only runners, ownership-scoped task repo, job persistence, task views, hardened DB engine factory) | ✅ |
-| 5 — Final verification & handover | Clean-VM build, offline sim, rollback docs, GREEN_LIGHT checklist, sign-off | 🔄 in progress |
+| 5 — Final verification & handover | Clean-VM build, offline sim, rollback docs, GREEN_LIGHT checklist, handover package, sign-off request | 🔎 sign-off requested |
 
 Phase 5 so far: **P5-T01** sandbox portion re-verified green on a fresh clone
 (1,694 tests / 5 docker-deselected / 0 failed, all static gates — this caught
@@ -73,12 +73,15 @@ reversal with the new-approval-per-revert rule, and the exact restore.sh
 exit-code table). **P5-T04** delivered (`GREEN_LIGHT_CHECKLIST.md` + 14
 contract tests: the go/no-go checkoff with timestamps + evidence links,
 honestly split into 7 sandbox-verified ✅ items and 7 ⏳ items that require
-the Docker host, with the Principal sign-off row un-markable by design).
-**P5-T05** delivered (`HANDOVER.md` + 14 contract tests: the release package
+the Docker host, with the Principal sign-off row un-markable by design).**P5-T05** delivered (`HANDOVER.md` + 14
+contract tests: the release package
 summarizing P5-T01→T04 with evidence-only claims, an existence-asserted
 inventory, honest flags for the two never-shipped scope files
 (SECURITY_POLICY / TELEGRAM_SETUP), the known-issues record, and
-verification status deferring to the checklist).
+verification status deferring to the checklist). **P5-T06 presented**
+(`SIGNOFF_REQUEST.md` + 9 contract tests: the formal presentation to the
+Principal with a **blank** GO/NO-GO decision block — the written decision
+is the Principal's, gated on daemon-host checklist items 7–11).
 
 Daemon-gated items (need a Docker host): `make smoke`, `make offline-drill`,
 setup.sh steps 4–6 (live alembic on PG16, admin+TOTP), `pytest -m docker`
@@ -111,6 +114,7 @@ mike/
 ├── ROLLBACK.md              # Rollback procedures: tool deploys, KB changes, restore interop (P5-T03)
 ├── GREEN_LIGHT_CHECKLIST.md # Release go/no-go: 14 items, timestamps + evidence (P5-T04)
 ├── HANDOVER.md              # Handover release package: P5-T01–T05 summary + inventory (P5-T05)
+├── SIGNOFF_REQUEST.md       # Phase 5 sign-off request: presentation + blank decision block (P5-T06)
 ├── README.md                # This file
 │
 ├── Makefile                 # lint / typecheck / test / test-coverage / build-images /
@@ -237,8 +241,9 @@ All sensitive actions land in an INSERT-only audit log with RLS.
 
 ## Next steps
 
-Phase 5 is nearly complete (tracked in TASK_BOARD.md): P5-T01 through P5-T05
-are green and recorded; remaining are the daemon-gated live rehearsals
-(checklist items 7–11 on a Docker host) and the P5-T06 Principal sign-off.
-The Status section above is updated with each task — keep it and the two
-source-of-truth files current with any change you make.
+Phase 5 is presented for sign-off (tracked in TASK_BOARD.md): P5-T01 through
+P5-T06 are executed — the formal request is `SIGNOFF_REQUEST.md`, with the
+decision block intentionally blank pending the Principal's written GO/NO-GO
+gated on the daemon-host checklist items 7–11. The Status section above is
+updated with each task — keep it and the two source-of-truth files current
+with any change you make.
