@@ -91,7 +91,7 @@ def _kb_deps(tmp_path: Path, collection: Any) -> Any:
     from mike_common.security.service_tokens import ServiceTokenMinter
     from services.knowledge_bank.api import KBApiDeps
 
-    secret = "c2VjcmV0LXNlY3JldC1zZWNyZXQtc2VjcmV0LXNlY3JldC0xMjM0"  # 32B b64, fixture-only
+    secret = "c2VjcmV0LXNlY3JldC1zZWNyZXQtc2VjcmV0LXNlY3JldC0xMjM0"  # secrets-scan: ok fixture-only 32-byte b64 key for the real HMAC minter round-trip
     return KBApiDeps(
         session_factory=object(),
         engine=object(),
