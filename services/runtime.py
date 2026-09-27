@@ -121,13 +121,19 @@ def _database_url() -> str:
 
 
 def _build_engine() -> Any:
-    """Synchronous SQLAlchemy engine against PostgreSQL (psycopg driver)."""
-    from sqlalchemy import create_engine
+    """Synchronous SQLAlchemy engine against PostgreSQL (psycopg driver).
 
-    url = _database_url()
-    if url.startswith("postgresql://"):
-        url = url.replace("postgresql://", "postgresql+psycopg://", 1)
-    return create_engine(url, pool_pre_ping=True, future=True)
+    Robustness item 5: delegates to the shared hardened factory so every
+    service engine gets pool pre-ping/recycling bounds, a bounded TCP
+    connect timeout, transient-connect retry, and the same dialect
+    hardening everywhere. The consent flag is explicit here because the
+    DSN comes from the mounted ``database_url`` secret (§4.8).
+    """
+    from mike_common.db import create_hardened_engine
+
+    return create_hardened_engine(
+        _database_url(), allow_real_postgres=True, future=True
+    )
 
 
 def _build_session_factory() -> Any:
