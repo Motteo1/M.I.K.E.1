@@ -53,6 +53,10 @@ smoke: ## Full-stack smoke: registry → build → up --wait → /startup probes
 smoke-skip-build: ## Smoke with images already built (skips the build phase)
 	bash scripts/smoke.sh --skip-build
 
+# ── P5-T02 offline drill ─────────────────────────────────────────────────────
+offline-drill: ## P5-T02 offline simulation: egress cut → core-4 → reconnect (needs the running stack)
+	bash scripts/offline_drill.sh
+
 # ── Database ──────────────────────────────────────────────────────────────────
 # ── Backup / restore (P4-T09, §4.9) ───────────────────────────────────────
 backup: ## Run the nightly backup now (age-encrypted, signed, pruned)
