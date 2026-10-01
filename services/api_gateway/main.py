@@ -17,6 +17,9 @@ from .routers.approvals import router as approvals_router
 from .routers.auth import router as auth_router
 from .routers.chat import router as chat_router
 from .routers.health import router as health_router
+from .routers.internal import configure_internal
+from .routers.internal import router as internal_router
+from .routers.tasks import reminders_router, tasks_router
 
 if TYPE_CHECKING:
     from mike_common.security.jwt_manager import JWTManager
@@ -48,5 +51,12 @@ def create_app(
     app.include_router(approvals_router)
     app.include_router(batches_router)
     app.include_router(chat_router)
+    app.include_router(tasks_router)
+    app.include_router(reminders_router)
+    app.include_router(internal_router)
+
+    # P6-T01: the internal decide bridge shares the gateway's DB factory; the
+    # HMAC minter is loaded lazily from the runtime secret in production.
+    configure_internal(session_factory=db_session_factory)
 
     return app

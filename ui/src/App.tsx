@@ -1,9 +1,10 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import { ApprovalDashboard } from "./components/ApprovalDashboard";
 import { Chat } from "./components/Chat";
 import { DomainBrowser } from "./components/DomainBrowser";
 import { CalendarPanel } from "./components/CalendarPanel";
+import { ReminderBell } from "./components/ReminderBell";
 import { TaskList } from "./components/TaskList";
 import type {
   ApprovalRequest,
@@ -13,13 +14,56 @@ import type {
   Task,
 } from "./types";
 
+interface ApiTask {
+  id: string;
+  title: string;
+  status: string;
+  priority: number;
+  due_date: string | null;
+}
+
+const PRIORITY_WORDS = ["high", "high", "medium", "low", "low"] as const;
+
 export function App() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [requests] = useState<ApprovalRequest[]>([]);
   const [domains] = useState<KnowledgeDomain[]>([]);
   const [events] = useState<CalendarEvent[]>([]);
-  const [tasks] = useState<Task[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
   const [selectedDomain, setSelectedDomain] = useState<string | null>(null);
+
+  const refreshTasks = useCallback(async () => {
+    try {
+      const data = await apiFetch<{ items: ApiTask[] }>("/api/v1/tasks");
+      setTasks(
+        data.items.map((t) => ({
+          id: t.id,
+          title: t.title,
+          priority: PRIORITY_WORDS[t.priority] ?? "medium",
+          due: t.due_date ?? undefined,
+          done: t.status === "done",
+        })),
+      );
+    } catch {
+      // offline: keep the last known tasks (P5-T02 semantics)
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshTasks();
+  }, [refreshTasks]);
+
+  const completeTask = useCallback(
+    async (id: string) => {
+      try {
+        await apiFetch(`/api/v1/tasks/${id}/complete`, { method: "POST" });
+      } catch {
+        // 409 (already done) or offline — the refresh reconciles state.
+      }
+      await refreshTasks();
+    },
+    [refreshTasks],
+  );
 
   const send = useCallback(async (content: string) => {
     const optimistic: ChatMessage = {
@@ -50,6 +94,7 @@ export function App() {
     <main className="app">
       <header className="app-header">
         <h1>Mike</h1>
+        <ReminderBell />
       </header>
       <Chat messages={messages} onSend={(c) => void send(c)} />
       <ApprovalDashboard requests={requests} onApprove={() => {}} onReject={() => {}} />
@@ -57,7 +102,9 @@ export function App() {
         <DomainBrowser domains={domains} selectedId={selectedDomain} onSelect={setSelectedDomain} />
       )}
       {events.length > 0 && <CalendarPanel events={events} />}
-      {tasks.length > 0 && <TaskList tasks={tasks} onToggle={() => {}} />}
+      {tasks.length > 0 && (
+        <TaskList tasks={tasks} onToggle={(id) => void completeTask(id)} />
+      )}
     </main>
   );
 }

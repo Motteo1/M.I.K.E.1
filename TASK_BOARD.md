@@ -1,7 +1,7 @@
 # PROJECT MIKE — CENTRAL TASK BOARD
 
 > **Orion (PM) — Mandatory Engineering Pipeline (MEP) Tracker**
-> Last Updated: 2026-09-27 (Phases 1–5 complete; Principal GO recorded)
+> Last Updated: 2026-09-27 (Phases 1–5 signed off; Phase 6 post-GO enhancements in progress)
 >
 > **Phase Gate Record:** Phase 1 approved by Principal on 2026-09-13 — "Proceed to Phase 2" (signed off as-is, see ARCHITECTURE.md section 7 Errata).
 
@@ -141,3 +141,18 @@
 | 🔎 review | Deliverable produced, awaiting Principal/QA review |
 | ⏳ pending | Queued, not started; blocked by prior phase gate |
 | 🚧 blocked | Hard blocker; requires Principal escalation |
+
+## PHASE 6 — POST-GO ENHANCEMENTS (approvals provenance, reminder delivery, tasks surface)
+
+| ID | Task | Owner | Status | Notes |
+|---|---|---|---|---|
+| P6-T01 | Approval provenance: record WHERE a decision was made | Engineer | ✅ done (2026-09-27) | `approval_request.approver` + `approver_channel` existed since Phase 2 with **zero writers** — UI and Telegram decisions were indistinguishable. Delivered tests-first (8 contract tests in `tests/api_gateway/test_approval_provenance.py`, RED confirmed): the UI decide endpoints stamp `approver` + `approver_channel="ui"` and carry `channel` in audit metadata; the new `POST /internal/approvals/decide` (HMAC service token, sender=telegram-bot / audience=api-gateway, the KB/proxy convention) resolves approvals from the Principal's Telegram chat — `chat_id`→`user.telegram_chat_id` binding, unknown chats refused 403, wrong-sender/worn tokens 401 — and stamps `approver_channel="telegram"` with channel+chat_id in the audit row; provenance is exposed on the approval payload (`approver`, `approver_channel`). Tier 2/3 factors stay UI-only via the internal bridge (403), so MFA cannot be bypassed from Telegram. Tests: new suite 8/8; api_gateway band green (no regressions). |
+| P6-T02 | Reminder delivery: due reminders pop on the UI and push to Telegram | Engineer | ✅ done (2026-09-27) | The calendar worker computed due jobs but only printed them. Delivered tests-first: `services/calendar_service/reminders.py` gains `load_active_events` (confirmed events within the `MIKE_REMINDER_LOOKAHEAD_HOURS` window), `build_reminder_notifications` (per-event leads; overdue catch-up included — a lead that came due while the worker was down still fires; computed directly rather than via `ReminderScheduler.schedule`, which skips past fire-times at insertion), `dispatch_reminders` (queue seam + no-resend ack), and `OutboxReminderQueue` (persists each notification as an `outbox_message` row tagged `telegram:<chat_id>` — durable, offline-deferring §4.9 semantics). The telegram worker gains the reminder-flush loop (`services/telegram_bot/reminders_outbox.py`, 6 contract tests RED first): pending telegram rows delivered via the Bot API, sent rows marked with a timestamp, failed sends stay pending with attempts NOT consumed, email rows untouched. Gateway `GET /api/v1/reminders/due` (JWT-scoped) aggregates calendar leads + task due-today for UI pop-ups; the UI ships `ReminderBell` (polls every 60s, badge + list, Web Notifications with permission prompt; offline keeps the last list) — 3 vitest contracts. Tests: new suites 8+6+3 GREEN; calendar_service 43, telegram_bot 87. |
+| P6-T03 | Mark tasks done: gateway + UI surface for the existing domain | Engineer | ✅ done (2026-09-27) | `TaskService.complete/complete_scoped` existed since P4-RH1 but the gateway had **no tasks router at all** — the capability was unreachable by any channel. Delivered tests-first (10 contract tests in `tests/api_gateway/test_reminders_and_tasks.py`, RED confirmed): `POST /api/v1/tasks` (create, domain validation → 400), `GET /api/v1/tasks` + `GET /api/v1/tasks/due` (ownership-scoped lists), `POST /api/v1/tasks/{id}/complete` (200 done; **404 for unknown AND foreign tasks** — existence never leaks; 409 already-done; 400 cancelled). UI `TaskList` toggle now hits the real endpoint and reconciles via refetch. Tests: 10/10; task_service band green. |
+
+### Phase 6 gates
+
+- Full suite **1,808 passed / 5 docker-deselected / 0 failed** (chunks 566+432+755+55; +33 vs 1,775 — the 32 new pytest contracts + 1 corrected count).
+- ruff clean · mypy --strict clean (272 files, +12) · secrets scan 0 findings (370 tracked files).
+- UI vitest **35/35** (incl. 3 new ReminderBell contracts).
+- Honest caveat: reminder delivery is contract-tested at every seam (compute → dispatch → outbox → flush) but the **live end-to-end push** (calendar worker → Bot API on a daemon host) is daemon-gated like GREEN_LIGHT items 7–11.
