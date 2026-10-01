@@ -42,6 +42,8 @@ class ApprovalCard(BaseModel):
     status: str
     created_at: str | None = None
     actor_service: str
+    approver: str | None = None
+    approver_channel: str | None = None
 
 
 class ApprovalListResponse(BaseModel):
@@ -246,6 +248,8 @@ def _row_to_card(row: Any) -> ApprovalCard:
         status=row.status,
         created_at=str(row.created_at) if getattr(row, "created_at", None) else None,
         actor_service=getattr(row, "actor_service", ""),
+        approver=str(row.approver) if getattr(row, "approver", None) else None,
+        approver_channel=getattr(row, "approver_channel", None),
     )
 
 
@@ -410,10 +414,19 @@ def approve_request(
             .values(
                 status="approved",
                 approval_token_hash=hashlib.sha256(raw_token.encode()).hexdigest(),
+                approver=_actor_uuid(actor),
+                approver_channel="ui",
                 resolved_at=datetime.now(UTC),
             )
         )
-        _audit(session, actor=actor, action="approval.approve", target=approval_id, result="success")
+        _audit(
+            session,
+            actor=actor,
+            action="approval.approve",
+            target=approval_id,
+            result="success",
+            metadata={"channel": "ui"},
+        )
         return {
             "status": "approved",
             "approval_id": approval_id,
@@ -466,9 +479,21 @@ def reject_request(
         session.execute(
             table.update()
             .where(table.c.id == uuid.UUID(approval_id))
-            .values(status="rejected", resolved_at=datetime.now(UTC))
+            .values(
+                status="rejected",
+                approver=_actor_uuid(actor),
+                approver_channel="ui",
+                resolved_at=datetime.now(UTC),
+            )
         )
-        _audit(session, actor=actor, action="approval.reject", target=approval_id, result="success")
+        _audit(
+            session,
+            actor=actor,
+            action="approval.reject",
+            target=approval_id,
+            result="success",
+            metadata={"channel": "ui"},
+        )
         return {"status": "rejected", "approval_id": approval_id}
     finally:
         session.close()
@@ -550,7 +575,12 @@ def _batch_action(
 
         changed: list[str] = []
         for row in pending:
-            values: dict[str, Any] = {"status": new_status, "resolved_at": datetime.now(UTC)}
+            values: dict[str, Any] = {
+                "status": new_status,
+                "resolved_at": datetime.now(UTC),
+                "approver": _actor_uuid(actor),
+                "approver_channel": "ui",
+            }
             if new_status == "approved":
                 import hashlib
                 import secrets

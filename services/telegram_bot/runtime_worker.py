@@ -93,6 +93,46 @@ def _build_application() -> Any:
     return app
 
 
+async def _reminder_flush_loop(
+    app: Any, stop: asyncio.Event, *, interval_s: int
+) -> None:
+    """P6-T02: deliver due reminders persisted as telegram outbox rows.
+
+    Rows are tagged ``telegram:<chat_id>`` by the calendar worker's
+    ``OutboxReminderQueue``; a failed/failed-to-connect send leaves the row
+    pending (defer ≠ fail, §4.9) so delivery retries next cycle.
+    """
+    from datetime import UTC, datetime
+
+    from services.telegram_bot.reminders_outbox import (
+        mark_sent,
+        pending_telegram_rows,
+    )
+
+    engine: Any = None
+    while not stop.is_set():
+        try:
+            if engine is None:
+                from services.runtime import _build_engine
+
+                engine = _build_engine()
+            with engine.connect() as conn:
+                rows = pending_telegram_rows(conn)
+            for row in rows:
+                chat_id = str(row.recipient).removeprefix("telegram:")
+                try:
+                    await app.bot.send_message(int(chat_id), f"{row.subject}\n\n{row.body}")
+                except Exception:
+                    continue
+                with engine.begin() as conn:
+                    mark_sent(conn, row.id, datetime.now(UTC))
+        except Exception as exc:
+            print(f"[telegram-bot] reminder flush error: {exc}", flush=True)
+            engine = None
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(stop.wait(), timeout=interval_s)
+
+
 async def main(stop: asyncio.Event, *, interval_s: int = DEFAULT_INTERVAL_S) -> None:
     """Long-polling loop; exits gracefully when ``stop`` is set."""
     app = _build_application()
@@ -101,10 +141,19 @@ async def main(stop: asyncio.Event, *, interval_s: int = DEFAULT_INTERVAL_S) -> 
     updater = getattr(app, "updater", None)
     if updater is not None:
         await updater.start_polling(drop_pending_updates=True)
+    flush_task = asyncio.create_task(
+        _reminder_flush_loop(app, stop, interval_s=DEFAULT_INTERVAL_S)
+    )
     try:
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(stop.wait(), timeout=None)
     finally:
+        flush_task.cancel()
+        with contextlib.suppress(Exception):
+            await flush_task
+        if updater is not None:
+            with contextlib.suppress(Exception):
+                await updater.stop()
         if updater is not None:
             with contextlib.suppress(Exception):
                 await updater.stop()
