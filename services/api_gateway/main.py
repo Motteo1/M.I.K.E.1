@@ -19,15 +19,19 @@ from .routers.chat import router as chat_router
 from .routers.health import router as health_router
 from .routers.internal import configure_internal
 from .routers.internal import router as internal_router
+from .routers.recommender import recommendations_router
 from .routers.tasks import reminders_router, tasks_router
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from mike_common.security.jwt_manager import JWTManager
 
 
 def create_app(
     db_session_factory: Any = None,
     jwt_manager: JWTManager | None = None,
+    tool_llm_fn: Callable[[str], str] | None = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application."""
     app = FastAPI(
@@ -44,6 +48,10 @@ def create_app(
     if jwt_manager is not None:
         app.state.jwt_manager = jwt_manager
         set_dependencies(jwt_manager, db_session_factory)
+    # P6-T07: optional injected model for tool recommendations; without it
+    # the gateway answers with the offline heuristic engine.
+    if tool_llm_fn is not None:
+        app.state.tool_llm_fn = tool_llm_fn
 
     # Mount routers
     app.include_router(health_router)
@@ -53,6 +61,7 @@ def create_app(
     app.include_router(chat_router)
     app.include_router(tasks_router)
     app.include_router(reminders_router)
+    app.include_router(recommendations_router)
     app.include_router(internal_router)
 
     # P6-T01: the internal decide bridge shares the gateway's DB factory; the
