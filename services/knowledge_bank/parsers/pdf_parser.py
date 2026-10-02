@@ -1,4 +1,4 @@
-"""PDF text extraction via PyPDF2.
+"""PDF text extraction via pypdf (the maintained PyPDF2 successor).
 
 ARCHITECTURE.md §4.6 / §2.7: PDF parsing for knowledge-bank ingestion.
 Max PDF size 50 MB (enforced by scanner); OCR fallback handled separately.
@@ -9,8 +9,8 @@ from __future__ import annotations
 import io
 from typing import Final
 
-from PyPDF2 import PdfReader
-from PyPDF2.errors import PdfReadError
+from pypdf import PdfReader
+from pypdf.errors import PdfReadError
 
 MAX_PDF_BYTES: Final[int] = 50 * 1024 * 1024  # 50 MB per ARCHITECTURE.md
 

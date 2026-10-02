@@ -14,7 +14,7 @@ import zipfile
 from typing import Any
 
 import pytest
-from PyPDF2 import PdfReader
+from pypdf import PdfReader
 
 from services.document_generator.service import (
     DocumentGenerator,

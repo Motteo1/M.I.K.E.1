@@ -116,7 +116,7 @@ def test_usernames_are_isolated() -> None:
 def test_locked_username_gets_429_even_with_correct_password(
     client: TestClient, db_session: Session, throttle_env: None
 ) -> None:
-    create_user(db_session, username="admin", password="correct-horse-battery")
+    create_user(db_session, username="admin", password="correct-horse-battery")  # secrets-scan: ok fake test fixture
     for _ in range(MAX_FAILURES):
         resp = _login(client, "admin", "wrong-password-0000")
         assert resp.status_code == 401
@@ -129,7 +129,7 @@ def test_locked_username_gets_429_even_with_correct_password(
 
 
 def test_lockout_is_audited(client: TestClient, db_session: Session, throttle_env: None) -> None:
-    create_user(db_session, username="admin", password="correct-horse-battery")
+    create_user(db_session, username="admin", password="correct-horse-battery")  # secrets-scan: ok fake test fixture
     for _ in range(MAX_FAILURES):
         _login(client, "admin", "wrong-password-0000")
     _login(client, "admin", "correct-horse-battery")  # triggers the lockout audit
@@ -144,7 +144,7 @@ def test_lockout_is_audited(client: TestClient, db_session: Session, throttle_en
 def test_healthy_login_still_works(
     client: TestClient, db_session: Session, throttle_env: None
 ) -> None:
-    create_user(db_session, username="admin", password="correct-horse-battery")
+    create_user(db_session, username="admin", password="correct-horse-battery")  # secrets-scan: ok fake test fixture
     resp = _login(client, "admin", "correct-horse-battery")
     assert resp.status_code == 200
     assert resp.json()["access_token"]
