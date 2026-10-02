@@ -6,13 +6,15 @@ React UI, Telegram bot, n8n automation, and a security model where every
 state-changing action passes a **tiered human-approval engine** (Tier 0–3)
 before it happens.
 
-Everything in this repo is tests-first (1,700+ tests, ≥95% coverage, mypy
-strict, ruff clean) and spec-driven — the two source-of-truth documents:
+Everything in this repo is tests-first (1,830+ tests, ≥95% coverage, mypy
+strict, ruff clean) and spec-driven — and every PR re-proves it in CI
+(`.github/workflows/ci.yml`: ruff, mypy, pytest, secrets scan, bandit,
+dependency audit) — the two source-of-truth documents:
 
 | Document | Role |
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | The specification: 34-table data model, §3 API contracts, §4 security (approval engine, 5-layer prompt-injection defense, sandboxing, secrets, backup) |
-| [TASK_BOARD.md](TASK_BOARD.md) | The pipeline tracker: Phases 1–4 done (spec → TDD → validation → deployment readiness + hardening sweep), Phase 5 (final verification & handover) in progress |
+| [TASK_BOARD.md](TASK_BOARD.md) | The pipeline tracker: Phases 1–5 done (spec → TDD → validation → deployment readiness → handover, Principal GO recorded 2026-09-27), Phase 6 post-GO enhancements merged (PR #55) |
 
 Docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [TASK_BOARD.md](TASK_BOARD.md) · [BUILD_VERIFICATION.md](BUILD_VERIFICATION.md)
 
@@ -47,7 +49,7 @@ Docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [TASK_BOARD.md](TASK_BOARD.md) · [B
 - **Audit everything**: an INSERT-only `audit_log` records every auth, approval,
   send, deploy, patch, and denial.
 
-## Status (2026-09-27)
+## Status (2026-10-02)
 
 | Phase | Scope | Status |
 |---|---|---|
@@ -56,7 +58,7 @@ Docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [TASK_BOARD.md](TASK_BOARD.md) · [B
 | 3 — Validation | E2E sims, injection/escape batteries, static scans, 96% cov | ✅ |
 | 4 — Deployment readiness | 19 Docker images, compose, setup.sh, smoke, migrations, n8n workflows, §4.9 backup/restore, build doc, P4-RH1 robustness sweep (proxy-only runners, ownership-scoped task repo, job persistence, task views, hardened DB engine factory) | ✅ |
 | 5 — Final verification & handover | Clean-VM build, offline sim, rollback docs, GREEN_LIGHT checklist, handover package, sign-off request | ✅ **GO recorded 2026-09-27** — daemon-host items 7–11 remain before production bring-up |
-| 6 — Post-GO enhancements | Approval provenance (ui/telegram channel stamping + HMAC bridge), reminder delivery (UI pop-ups + Telegram push), tasks gateway surface (create/list/due/**complete**), security quick wins (CI quality gates, login brute-force lockout, maintenance cadence) | 🔄 P6-T01–T06 done in-sandbox |
+| 6 — Post-GO enhancements | Approval provenance (ui/telegram channel stamping + HMAC bridge), reminder delivery (UI pop-ups + Telegram push), tasks gateway surface (create/list/due/**complete**), security quick wins (CI quality gates, login brute-force lockout, maintenance cadence) | ✅ P6-T01–T06 merged (PR #55) |
 
 Phase 5 so far: **P5-T01** sandbox portion re-verified green on a fresh clone
 (1,694 tests / 5 docker-deselected / 0 failed, all static gates — this caught
@@ -125,12 +127,22 @@ every `auth.lockout`; and a **recurring-maintenance contract** —
 BUILD_VERIFICATION.md §9: nightly backup cadence and post-backup key escrow
 off-host (exit 4 otherwise).
 
+**CI is live.** `.github/workflows/ci.yml` runs the repo's own locked
+commands on every PR and push to master (superseded runs cancelled):
+`uv sync --frozen`, ruff, strict mypy, the full `not docker` pytest suite,
+secrets scan, bandit, and a pip-audit/osv-scanner dependency audit with the
+few no-fix-upstream chromadb advisories pinned by CVE in the workflow. The
+first CI run caught (and the fixes contract-locked) six real issues, and it
+surfaced 37 dependency advisories — since upgraded, including replacing the
+EOL PyPDF2 with `pypdf`.
+
 Daemon-gated items (need a Docker host — now reachable via `make bootstrap`
 on a fresh machine): `make smoke`, `make offline-drill`, setup.sh steps 4–6
 (live alembic on PG16, admin+TOTP), `pytest -m docker` (5 PG16 testcontainers
 tests), and the live reminder push E2E. The full suite now stands at
-**1,808 passed / 5 docker-deselected / 0 failed**, ruff + mypy strict clean
-(272 files), secrets scan 0 findings; UI vitest 35/35.
+**1,830 passed / 5 docker-deselected / 0 failed**, ruff + mypy strict clean
+(276 files), secrets scan 0 findings across 386 tracked files; UI vitest
+35/35.
 
 ## Quick start
 
@@ -145,6 +157,53 @@ make offline-drill                            # P5-T02 offline simulation (after
 The full fresh-clone runbook — every command, expected output, timing, and
 pass criteria — is [BUILD_VERIFICATION.md](BUILD_VERIFICATION.md). Dev gates:
 `make lint`, `make typecheck`, `make test`, `make test-coverage`.
+
+---
+
+## Hardware requirements (recommendation)
+
+The whole Compose stack is 16 Python services plus PostgreSQL 16, Ollama,
+Chroma, n8n, Caddy and the local registry. Everything except Ollama is
+lightweight — but Ollama is sized with `OLLAMA_KEEP_ALIVE=24h` and
+`OLLAMA_MAX_LOADED_MODELS=1`, meaning `llama3.1:8b` (~4.7 GB at Q4) stays
+**resident in RAM around the clock**, and the builder sandbox can claim up
+to 6 CPUs / 8 GB / 1024 PIDs during a tool build. Those two facts drive the
+numbers below.
+
+| Tier | CPU | RAM | Disk | GPU | Good for |
+|---|---|---|---|---|---|
+| **Minimum** (eval / CI parity) | 4 cores | 16 GB | 50 GB SSD | none | Bringing the stack up, offline drills, CPU-only inference (usable, but slow — ~5–10 tok/s) |
+| **Recommended** (daily driver) | 6–8 cores | 32 GB | 250 GB NVMe | optional | Full stack + resident 8B model + headroom for tool builds and nightly backups — **my default pick** |
+| **Production / bigger models** | 12–16 cores | 64 GB | 500 GB+ NVMe | NVIDIA 16–24 GB VRAM | Concurrent chat sessions, 14B–32B models, heavy KB indexing and document generation |
+
+**My opinion: 8 cores / 32 GB RAM / 250 GB NVMe is the sweet spot.** The
+reasoning, in order of what actually binds:
+
+- **RAM is the constraint, not CPU.** The base stack (Postgres, Chroma,
+n8n, the Python services) settles around 6–8 GB; the resident 8B model adds
+~6 GB; a builder-agent run can claim another 8 GB mid-build. 16 GB works
+but you will be swapping exactly when Mike is building something; 32 GB
+removes the trade-off entirely.
+- **GPU is optional by design, valuable in practice.** The
+offline-capable stack runs CPU inference fine, but a CUDA card improves
+chat latency roughly 5–10×, and `OLLAMA_NUM_PARALLEL=2` means GPU also
+serves a second concurrent session. If you chat daily, budget a 16 GB+ card
+(RTX 3090/4090 ideal, RTX 4060 Ti 16 GB floor); if Mike is mostly digests,
+approvals and n8n automation, skip the GPU and spend the money on RAM.
+- **Disk grows steadily.** Model weights (~5 GB each you pull), Chroma
+indexes, the KB volumes, and nightly age-encrypted backups with 30-day
+rotation all accumulate — NVMe matters for Postgres and Chroma latency.
+250 GB gives well over a year of headroom; off-host backup escrow
+(BUILD_VERIFICATION.md §9) is the real safeguard, not local disk size.
+- **Cores mainly serve builds.** The builder agent's test/lint loop, image
+builds, and the 1,830-test suite all parallelize. BUILD_VERIFICATION.md's
+fresh-clone baseline is ≥ 4 cores and ≥ 8 GB free disk — that is the floor
+for `make bootstrap`, not a comfortable daily driver.
+
+Dev/CI note: the full pytest suite and all static gates run on any 4-core /
+16 GB box; the 5 docker-marked PG16 testcontainers tests additionally need a
+Docker host (they stay deselected in CI, as does the daemon-gated live
+rehearsal set — see GREEN_LIGHT_CHECKLIST items 7–11).
 
 ---
 
@@ -167,6 +226,8 @@ mike/
 ├── pyproject.toml           # Package + tooling config: deps, ruff, mypy strict,
 │                            #   pytest markers (docker/slow), [tool.bandit] gate config
 ├── uv.lock                  # Locked dependency graph (uv sync --frozen is the contract)
+├── .github/workflows/ci.yml # CI quality gates on every PR + push to master: ruff,
+│                            #   mypy, pytest, secrets scan, bandit, dependency audit
 ├── alembic.ini              # Migration config (DSN via ALEMBIC_DATABASE_URL / secrets)
 ├── docker-compose.yml       # Whole stack: 5 isolated networks w/ exact CIDRs, 17 file
 │                            #   secrets, healthcheck chains, hardened builder envelope
