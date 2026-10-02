@@ -1,0 +1,85 @@
+name: CI
+
+# P6-T04: the repo's static gates become infrastructure — they run on every
+# PR and every push to master, not only when someone remembers.
+
+"on":
+  pull_request:
+  push:
+    branches: [master]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: ruff (lint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen --extra dev
+      - run: uv run --frozen ruff check services/ tests/
+
+  typecheck:
+    name: mypy --strict (typecheck)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen --extra dev
+      - run: |
+          MYPYPATH="$GITHUB_WORKSPACE/services/shared" \
+            uv run --frozen python -m mypy --explicit-package-bases services/ tests/
+
+  tests:
+    name: pytest (no-docker suite)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen --extra dev
+      - run: uv run --frozen pytest tests/ -q -m "not docker"
+
+  secrets:
+    name: secrets scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the scanner walks git-tracked files
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen --extra dev
+      - run: uv run --frozen python scripts/secrets_scan.py
+
+  bandit:
+    name: bandit (static security)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen --extra dev
+      - run: uv run --frozen bandit -c pyproject.toml -r services/ tests/ --quiet -ll
+
+  dependency-audit:
+    name: dependency audit (advisories)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          uv export --frozen --format requirements-txt > /tmp/audit-requirements.txt
+      - run: uvx pip-audit -r /tmp/audit-requirements.txt

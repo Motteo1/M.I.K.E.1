@@ -56,7 +56,7 @@ Docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [TASK_BOARD.md](TASK_BOARD.md) · [B
 | 3 — Validation | E2E sims, injection/escape batteries, static scans, 96% cov | ✅ |
 | 4 — Deployment readiness | 19 Docker images, compose, setup.sh, smoke, migrations, n8n workflows, §4.9 backup/restore, build doc, P4-RH1 robustness sweep (proxy-only runners, ownership-scoped task repo, job persistence, task views, hardened DB engine factory) | ✅ |
 | 5 — Final verification & handover | Clean-VM build, offline sim, rollback docs, GREEN_LIGHT checklist, handover package, sign-off request | ✅ **GO recorded 2026-09-27** — daemon-host items 7–11 remain before production bring-up |
-| 6 — Post-GO enhancements | Approval provenance (ui/telegram channel stamping + HMAC bridge), reminder delivery (UI pop-ups + Telegram push), tasks gateway surface (create/list/due/**complete**) | 🔄 P6-T01–T03 done in-sandbox |
+| 6 — Post-GO enhancements | Approval provenance (ui/telegram channel stamping + HMAC bridge), reminder delivery (UI pop-ups + Telegram push), tasks gateway surface (create/list/due/**complete**), security quick wins (CI quality gates, login brute-force lockout, maintenance cadence) | 🔄 P6-T01–T06 done in-sandbox |
 
 Phase 5 so far: **P5-T01** sandbox portion re-verified green on a fresh clone
 (1,694 tests / 5 docker-deselected / 0 failed, all static gates — this caught
@@ -112,6 +112,18 @@ outbox tagged `telegram:<chat_id>`, and flushed to Telegram by the bot worker
 finally have a gateway surface: create / list / due and **mark-as-done**
 (`POST /api/v1/tasks/{id}/complete`, ownership-scoped 404s, 409 on repeat) —
 wired to the UI task checkboxes.
+
+**Security quick wins (P6-T04–T06, 2026-10-02):** a GitHub Actions **CI
+quality-gate workflow** runs the repo's own locked commands on every PR and
+to master (ruff, strict mypy, pytest, secrets scan, bandit, pip-audit —
+`uv sync --frozen`, superseded runs cancelled); **login brute-force
+protection** — a per-username sliding-window throttle (5 failures in 15 min
+→ 15-min lock) that refuses a locked account with 429 + `Retry-After`
+*before* password verification (correct password included) and audit-logs
+every `auth.lockout`; and a **recurring-maintenance contract** —
+`make rotate-secrets` (§4.8 quarterly credential rotation) plus
+BUILD_VERIFICATION.md §9: nightly backup cadence and post-backup key escrow
+off-host (exit 4 otherwise).
 
 Daemon-gated items (need a Docker host — now reachable via `make bootstrap`
 on a fresh machine): `make smoke`, `make offline-drill`, setup.sh steps 4–6
