@@ -6,8 +6,9 @@ repository as it exists at the Phase 5 release commit.
 
 - **Stack:** Python 3.12, FastAPI, SQLAlchemy 2.0, PostgreSQL 16, uv-locked
   environment (`uv.lock`), containerized with Docker Compose behind Caddy.
-- **Scale:** **19 python service packages** under `services/` (17 runtime
-  services + the `shared` library + the `testing_framework`), 34 database
+- **Scale:** **20 python service packages** under `services/` (17 runtime
+  services + the `shared` library + the `testing_framework` + the
+  `tool_recommender` package), 34 database
   tables (single Alembic head `68fae8433f0f`), 23 compose services
   (17 python + 6 infrastructure).
 
@@ -41,7 +42,7 @@ repository as it exists at the Phase 5 release commit.
 ## 2. Service packages (`services/`)
 
 Every service is a small FastAPI app sharing one hardened base
-(`services/shared/`) and one DB engine factory. 17 runtime services plus two
+(`services/shared/`) and one DB engine factory. 17 runtime services plus three
 non-runtime packages:
 
 | Package | Role (from the module docstring) | Compose service |
@@ -63,6 +64,7 @@ non-runtime packages:
 | `telegram_bot` | The Principal's chat surface; enqueues approved emails via the outbox | `telegram-bot` |
 | `docker_proxy` | §4.5 tool-container proxy: allowlisted, approval-gated, audited docker ops | `docker-proxy` |
 | `personalization` | Personalization domain (module-only in this tree; no compose entry) | — |
+| `tool_recommender` | P6-T07 suggestion engine: signal mining (interests, searches, tasks) + evidence-first ranking behind the gateway's read-only `GET /api/v1/tool-recommendations` (module-only; no compose entry) | — |
 | `shared` | `mike_common` — the shared library (§3 below); not a service | — |
 | `testing_framework` | Contract/e2e toolkit + fake stack for tests; not a service | — |
 

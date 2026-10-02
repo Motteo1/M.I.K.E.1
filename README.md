@@ -6,7 +6,7 @@ React UI, Telegram bot, n8n automation, and a security model where every
 state-changing action passes a **tiered human-approval engine** (Tier 0–3)
 before it happens.
 
-Everything in this repo is tests-first (1,830+ tests, ≥95% coverage, mypy
+Everything in this repo is tests-first (1,850+ tests, ≥95% coverage, mypy
 strict, ruff clean) and spec-driven — and every PR re-proves it in CI
 (`.github/workflows/ci.yml`: ruff, mypy, pytest, secrets scan, bandit,
 dependency audit) — the two source-of-truth documents:
@@ -34,6 +34,12 @@ Docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [TASK_BOARD.md](TASK_BOARD.md) · [B
   tests, and deploys tools — with **no** docker socket, no internet, no KB
   volume, seccomp-deny-by-default, and a Docker Proxy that allows exactly
   4 operations (build / run-test / push-to-local-registry / nothing else).
+- **Tool recommendations.** Mike mines your own signals — saved interest
+  keywords, search queries, task titles — and proposes evidence-backed,
+  build-ready tools you can hand to the builder agent (`GET
+  /api/v1/tool-recommendations`: read-only, every suggestion cites a real
+  signal, deduped against your registered tools, heuristic engine keeps it
+  working offline).
 - **Daily life automation via n8n**: news/weather digests, task summaries,
   calendar reminders, interest mining, code-review triggers, agent kickoffs —
   all restricted to read-only + enqueue-only API calls (§4.3: automation never
@@ -136,12 +142,24 @@ first CI run caught (and the fixes contract-locked) six real issues, and it
 surfaced 37 dependency advisories — since upgraded, including replacing the
 EOL PyPDF2 with `pypdf`.
 
+**Tool recommendations (P6-T07, 2026-10-02):** a read-only gateway surface —
+`GET /api/v1/tool-recommendations` — mines the signed-in user's own signals
+(weighted `interest_keyword`s, `search_query` text, task titles) and returns
+evidence-backed, build-ready suggestions deduped against their
+`registered_tool`s. 24 new contracts pin the discipline: §4.4 Layer 1 CDATA
+prompt hardening, the evidence rule (every suggestion must cite a real
+signal), slug-level dedupe of registered tools, deterministic capped ranking,
+the read-only router (GET only), and a source-level guarantee that
+`services/tool_recommender` never references any execution stack — the LLM
+call is an injected seam, with a deterministic heuristic fallback that keeps
+the surface working offline.
+
 Daemon-gated items (need a Docker host — now reachable via `make bootstrap`
 on a fresh machine): `make smoke`, `make offline-drill`, setup.sh steps 4–6
 (live alembic on PG16, admin+TOTP), `pytest -m docker` (5 PG16 testcontainers
 tests), and the live reminder push E2E. The full suite now stands at
-**1,830 passed / 5 docker-deselected / 0 failed**, ruff + mypy strict clean
-(276 files), secrets scan 0 findings across 386 tracked files; UI vitest
+**1,854 passed / 5 docker-deselected / 0 failed**, ruff + mypy strict clean
+(285 files), secrets scan 0 findings across 395 tracked files; UI vitest
 35/35.
 
 ## Quick start
@@ -250,7 +268,8 @@ mike/
 │   │   └── security/        #   Argon2id, TOTP, JWT RS256, HMAC service tokens,
 │   │                        #     PathValidator, 5-layer prompt-injection primitives
 │   ├── api_gateway/         # FastAPI front door: auth, approvals (+batches), chat,
-│   │                        #   conversations, health — the only internet-facing service
+│   │                        #   conversations, reminders, tool recommendations,
+│   │                        #   health — the only internet-facing service
 │   ├── knowledge_bank/      # KB 3-volume write path: stage → hash → one-time approval
 │   │                        #   token → git commit → Chroma index → semantic search
 │   ├── docker_proxy/        # docker.sock wrapper; strict 4-op allowlist, one-time
@@ -275,6 +294,8 @@ mike/
 │   ├── testing_framework/   # Enhancement 10: mock Ollama/Telegram/SMTP/IMAP + 30-scenario
 │   │                        #   library (email→approval→send, KB-propose, builder deploy…)
 │   │                        # + HTML reports
+│   ├── tool_recommender/    # P6-T07 module-only package: signal mining (interests,
+│   │                        #   searches, tasks) + evidence-first suggestion engine
 │   └── <name>-service/      # NOTE: the hyphen-named dirs are EMPTY leftovers of a naming
 │                            #   migration — all code lives in the underscore dirs above
 │
