@@ -1,14 +1,14 @@
 """Generate a minimal valid PDF for parser tests.
 
 Uses reportlab if available; otherwise falls back to a hand-crafted
-PDF that PyPDF2 can still read.
+PDF that pypdf can still read.
 """
 
 from __future__ import annotations
 
 from typing import Final
 
-# The PyPDF2 test helper builds a tiny but valid PDF by hand.
+# The pypdf test helper builds a tiny but valid PDF by hand.
 # This is intentionally dependency-light; reportlab is NOT required.
 
 HANDCRAFTED_PDF_BYTES: Final[bytes] = b"""%PDF-1.4

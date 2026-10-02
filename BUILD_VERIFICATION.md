@@ -213,6 +213,7 @@ Security upkeep is part of the runbook, not an afterthought:
 | **Quarterly** | Rotate every CSPRNG credential. `setup.sh rotate-secrets` regenerates the Docker-secret files (JWT RS4096 pair, DB passwords, HMAC keys, Telegram token, …), then rebuild + re-probe the stack | `make rotate-secrets` |
 | Nightly (already scheduled) | Age-encrypted, signed, pruned backup generation (§8) | `make backup` |
 | After every backup | **Key escrow:** copy `docker/secrets/age_backup_private_key` and `backup_ed25519_key` OFF HOST — a generation is only restorable with the keypair that created it (P5-T01 finding; restore is fail-closed, exit 4, without them) | manual |
+| Monthly (CI also runs it on every push/PR) | **Dependency audit:** the locked set vs. public advisories (P6-T04). The four chromadb 1.5.9 advisories have **no fixed release upstream** (checked 2026-10-02) and are listed explicitly with `--ignore-vuln` in `.github/workflows/ci.yml` — drop each flag the moment chromadb ships a patch; any *other* finding = upgrade before release (caps live in `pyproject.toml`, then `uv lock`) | `uv export --frozen --no-emit-project --no-hashes --format requirements-txt > /tmp/mike-audit.txt && uvx pip-audit -r /tmp/mike-audit.txt --ignore-vuln PYSEC-2026-311 --ignore-vuln PYSEC-2026-3813 --ignore-vuln PYSEC-2026-3814 --ignore-vuln PYSEC-2026-3815` (exit 0 expected) |
 
 - `make rotate-secrets` intentionally does **not** touch the operator-provisioned
   external API-key stub files (Tavily / NewsAPI / weather / Telegram bot /

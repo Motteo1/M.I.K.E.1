@@ -55,6 +55,12 @@ def test_concurrency_cancels_superseded_runs() -> None:
 
 def test_environment_installed_with_frozen_uv() -> None:
     assert "uv sync --frozen" in TEXT, "the CI env must be the locked env"
+    # The repo's own locked command (BUILD_VERIFICATION step 1 / bootstrap.sh):
+    # without the docker extras, `import docker` resolves to the local docker/
+    # artifacts directory and the SDK tests fail (CI run 37013785475).
+    assert (
+        "uv sync --frozen --extra dev --extra docker" in TEXT
+    ), "CI must install the same extras as the documented environment"
 
 
 def test_lint_job_runs_repo_ruff() -> None:
@@ -72,9 +78,20 @@ def test_test_job_runs_nondocker_suite() -> None:
 def test_secrets_scan_and_bandit_jobs() -> None:
     assert "scripts/secrets_scan.py" in TEXT, "the secrets gate"
     assert "bandit" in TEXT, "the bandit gate"
+    # bandit is not a project dependency — the documented invocation is uvx
+    # (BUILD_VERIFICATION step 2); `uv run bandit` fails to spawn in CI.
+    assert "uvx bandit" in TEXT, "the repo's own bandit command (uvx, not uv run)"
 
 
 def test_dependency_audit_job() -> None:
     assert "pip-audit" in TEXT or "osv-scanner" in TEXT, (
         "locked dependencies must be checked against advisories"
     )
+    # The export must drop the project's own editable line (unhashable under
+    # --require-hashes, which made pip-audit's internal pip fail in CI).
+    assert "--no-emit-project" in TEXT, "the audit must not include the editable project"
+    assert "--no-hashes" in TEXT, "pip-audit installs itself; hashes break that"
+    # Advisories with no fixed release upstream (chromadb 1.5.9, checked
+    # 2026-10-02) must be named one-by-one; swallowing the exit code is banned.
+    assert "--ignore-vuln" in TEXT, "unfixed-upstream advisories must be listed explicitly"
+    assert "|| true" not in TEXT, "the audit must never swallow its exit code"
