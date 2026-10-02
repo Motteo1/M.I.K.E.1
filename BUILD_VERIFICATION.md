@@ -204,6 +204,25 @@ make restore GEN=<ts>          # pass --dry-run for a no-op rehearsal
 
 ---
 
+## 9. Recurring maintenance (P6-T06)
+
+Security upkeep is part of the runbook, not an afterthought:
+
+| Cadence | Action | Command |
+|---|---|---|
+| **Quarterly** | Rotate every CSPRNG credential. `setup.sh rotate-secrets` regenerates the Docker-secret files (JWT RS4096 pair, DB passwords, HMAC keys, Telegram token, …), then rebuild + re-probe the stack | `make rotate-secrets` |
+| Nightly (already scheduled) | Age-encrypted, signed, pruned backup generation (§8) | `make backup` |
+| After every backup | **Key escrow:** copy `docker/secrets/age_backup_private_key` and `backup_ed25519_key` OFF HOST — a generation is only restorable with the keypair that created it (P5-T01 finding; restore is fail-closed, exit 4, without them) | manual |
+
+- `make rotate-secrets` intentionally does **not** touch the operator-provisioned
+  external API-key stub files (Tavily / NewsAPI / weather / Telegram bot /
+  Google-calendar credentials are pasted by hand and survive rotation).
+- After a rotation, restart the stack (`docker compose up -d --wait`) so every
+  container re-reads its secret files, then re-run the smoke + offline drill
+  (`make smoke` && `make offline-drill`) before returning to service.
+
+---
+
 ## Success checklist (release gate)
 
 - [ ] Steps 1–7 all exit 0 in order on the fresh clone

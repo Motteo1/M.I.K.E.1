@@ -1,4 +1,4 @@
-.PHONY: help install lint format typecheck test test-docker test-coverage clean migrate migrate-down backup restore
+.PHONY: help install lint format typecheck test test-docker test-coverage clean migrate migrate-down backup restore rotate-secrets
 
 SHELL := /bin/bash
 
@@ -67,6 +67,9 @@ backup: ## Run the nightly backup now (age-encrypted, signed, pruned)
 
 restore: ## Restore a backup generation: make restore GEN=<timestamp-dir>
 	bash scripts/restore.sh "${MIKE_BACKUP_ROOT:-/mike/data/backups}" "$(GEN)"
+
+rotate-secrets: ## Rotate every generated credential (§4.8): bash setup.sh rotate-secrets
+	bash setup.sh rotate-secrets
 
 migrate: ## Run Alembic upgrade to head
 	alembic upgrade head
