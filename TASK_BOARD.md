@@ -1,7 +1,7 @@
 # PROJECT MIKE — CENTRAL TASK BOARD
 
 > **Orion (PM) — Mandatory Engineering Pipeline (MEP) Tracker**
-> Last Updated: 2026-09-27 (Phases 1–5 signed off; Phase 6 post-GO enhancements in progress)
+> Last Updated: 2026-10-02 (Phases 1–5 signed off; Phase 6 post-GO enhancements P6-T01–T07 merged)
 >
 > **Phase Gate Record:** Phase 1 approved by Principal on 2026-09-13 — "Proceed to Phase 2" (signed off as-is, see ARCHITECTURE.md section 7 Errata).
 
@@ -12,8 +12,9 @@
 | 1 | Specification & System Architecture | Architect | `approved` | ✅ 2026-09-13 — "Proceed to Phase 2" |
 | 2 | Test-Driven Development & Implementation | Engineer | `complete` | ✅ exit criteria met 2026-09-18 (P2-T01–T23; awaiting formal gate review) |
 | 3 | Full Project Testing & Validation | QA | `complete` | ✅ exit criteria met 2026-09-20 (P3-T01–T12; awaiting formal gate review) |
-| 4 | Deployment Readiness & Operationalization | DevOps | `in_progress` | — |
-| 5 | Final Deployment Verification & Handover | Delivery | `pending` | — |
+| 4 | Deployment Readiness & Operationalization | DevOps | `complete` | ✅ exit criteria met 2026-09-26 (P4-T01–T09 + P4-RH1; no formal gate review — GO covers it) |
+| 5 | Final Deployment Verification & Handover | Delivery | `complete` | ✅ Principal GO recorded 2026-09-27 (daemon-host checklist items 7–11 remain ⏳) |
+| 6 | Post-GO enhancements | Engineer | `complete` | ✅ P6-T01–T07 merged 2026-09-27 → 2026-10-02 (PRs #54–#58; not a gated phase) |
 
 ---
 
@@ -78,7 +79,7 @@
 
 ---
 
-## PHASE 3 — FULL PROJECT TESTING & VALIDATION (pending)
+## PHASE 3 — FULL PROJECT TESTING & VALIDATION (complete)
 
 ### Exit Criteria: Unit, Integration, and E2E scenarios passing; OWASP Top 10 static scan clean; no hardcoded secrets; E2E simulations green.
 
@@ -99,7 +100,7 @@
 
 ---
 
-## PHASE 4 — DEPLOYMENT READINESS & OPERATIONALIZATION (in progress)
+## PHASE 4 — DEPLOYMENT READINESS & OPERATIONALIZATION (complete)
 
 ### Exit Criteria: Dockerfiles clean; compose with 5 networks + volumes; .env.example; setup.sh; build; DB migrate; admin user; services /health.
 
@@ -142,7 +143,7 @@
 | ⏳ pending | Queued, not started; blocked by prior phase gate |
 | 🚧 blocked | Hard blocker; requires Principal escalation |
 
-## PHASE 6 — POST-GO ENHANCEMENTS (approvals provenance, reminder delivery, tasks surface)
+## PHASE 6 — POST-GO ENHANCEMENTS (approvals provenance, reminder delivery, tasks surface, security quick wins, tool recommendations)
 
 | ID | Task | Owner | Status | Notes |
 |---|---|---|---|---|
@@ -152,10 +153,11 @@
 | P6-T04 | CI quality-gate workflow (every push/PR) | Engineer | ✅ done (2026-10-02) | All static gates previously ran only when someone remembered. Delivered tests-first (9 contract tests in `tests/docker/test_ci_workflow.py`, RED confirmed — `pytest.importorskip("yaml")` guard): `.github/workflows/ci.yml` with 6 jobs running the repo's OWN locked commands — `ruff check services/ tests/`, `MYPYPATH=... mypy --explicit-package-bases` (strict), `pytest tests/ -q -m "not docker"`, `scripts/secrets_scan.py`, bandit, and `pip-audit`; installed via `uv sync --frozen` (never a drifting `pip install`); triggers on `pull_request` + `push` to master with a concurrency group that cancels superseded runs. Tests: 9/9 (pyyaml present in dev extras). **CI first run (run 37013785475, 2026-10-02) failed 5 of 6 jobs; every fix landed tests-first (the CI contract grew the matching assertions):** sync needed the repo's documented extras (`--extra dev --extra docker` — without them `import docker` resolves to the local `docker/` artifacts directory: 6 SDK test failures + a mypy testcontainers miss); bandit runs via `uvx` (it is not a project dependency — `uv run bandit` failed to spawn); the audit export needed `--no-emit-project --no-hashes` (the editable project line broke pip-audit's hash-pinned install); the three fixture passwords gained `# secrets-scan: ok` annotations; and the audit itself surfaced **37 real advisories** → locked upgrades (cryptography 50.0.2, weasyprint 70, pillow 12.3, pyjwt 2.15.1, urllib3 2.8, oauthlib 4; pyproject caps raised) plus PyPDF2→`pypdf` 6.19 (EOL package; the fix only exists in the successor line). The four chromadb 1.5.9 advisories have **no fixed release upstream** — listed explicitly via `--ignore-vuln` (exit code fully honoured; BUILD_VERIFICATION §9 carries the same command). Re-verified after upgrades: 1,830 passed / 5 deselected, ruff + mypy clean, secrets 0/386, bandit exit 0, pip-audit exit 0. |
 | P6-T05 | Login brute-force protection | Engineer | ✅ done (2026-10-02) | `POST /auth/login` had no failed-attempt tracking — indefinite brute force. Delivered tests-first (9 contract tests in `tests/api_gateway/test_login_throttle.py`, RED confirmed): `services/api_gateway/throttle.py` — a pure per-username sliding-window `LoginThrottle` (env-tunable `MIKE_LOGIN_MAX_FAILURES` default 5, `MIKE_LOGIN_LOCKOUT_MINUTES` default 15, 15-min window; one attacker spraying names cannot lock the Principal out; aged-out failures stop counting; expiry clears the causing failures so the counter cannot resurrect a lapsed lock). The login endpoint checks the lock **before** credential verification — a locked username gets 429 + `Retry-After` even with the CORRECT password; every unknown-user/bad-password/bad-TOTP 401 records a failure, and the moment the threshold locks, an `auth.lockout` row is audit-logged (§4.7; `result="denied"` satisfies `ck_audit_log_result`); a successful login clears the count. Per-app `app.state.login_throttle` keeps conftest's fresh-app isolation. Tests: 9/9. |
 | P6-T06 | Recurring maintenance cadence (§4.8/§4.9) | Engineer | ✅ done (2026-10-02) | Secret rotation and backup hygiene were spec'd but had no scheduled runbook. Delivered tests-first (4 contract tests in `tests/docker/test_maintenance_cadence.py`, RED confirmed): Makefile gains `make rotate-secrets` (`.PHONY` + target → `bash setup.sh rotate-secrets`, the §4.8 quarterly rotation of every generated credential) and BUILD_VERIFICATION.md gains §9 "Recurring maintenance" — quarterly rotation row, nightly-backup row, and an **after-every-backup key-escrow row**: copy `docker/secrets/age_backup_private_key` + `backup_ed25519_key` OFF HOST or the step exits 4 (the P5-T01 finding), plus notes that operator-pasted API-key stubs survive rotation and that smoke + offline drill should be re-run after any rotation. Tests: 4/4. |
+| P6-T07 | Tool recommendations: evidence-backed suggestions from the user's own signals | Engineer | ✅ done (2026-10-02) | The builder could only build what the Principal already knew to ask for. Delivered tests-first (24 new contracts RED-confirmed: 6 `tests/tool_recommender/test_signals.py` + 11 `tests/tool_recommender/test_recommender.py` + 7 `tests/api_gateway/test_tool_recommendations.py`): a **module-only** package `services/tool_recommender/` (no compose service, no DB writes, no I/O of its own) plus a **read-only** gateway surface `GET /api/v1/tool-recommendations`. `signals.py` ranks the user's own material — `interest_keyword` rows (case-insensitive dedupe keeping the strongest weight, blanks dropped), `search_query` text and `task` titles (frequency-ranked, weights normalized to the top, ties alphabetical), capped at `MAX_SIGNALS=20` — and excludes `registered_tool` names from the citable term set. `recommender.py` composes a §4.4 Layer-1 CDATA-wrapped prompt (every signal phrase escaped as untrusted data), parses untrusted model output tolerantly (prose/fences stripped, invalid items skipped, never raises), enforces the **evidence rule** (a suggestion quoting no real signal is dropped), slug-dedupes against existing tools, ranks deterministically by score then name and caps at 5. The model call is an **injected seam** (`tool_llm_fn` on `create_app`) — a source-level contract test proves the package never imports any execution stack — and with no model wired in (or a failing one) a deterministic heuristic fallback (interest→Tracker, search→Digest, task→Board) keeps the surface answering offline; empty signals → empty list, no model call. Response shape: `{items, engine: "llm"|"heuristic", signals: {interests, searches, task_terms, existing_tools}}`; `limit` clamped 1..10 (`MAX_LIMIT`); JWT-scoped to the caller's own rows; router contract asserts GET-only (no state-changing verb exists). Tests: 24/24 new; full suite 1,854 passed / 5 docker-deselected / 0 failed; ruff clean; mypy --strict clean (285 files); secrets scan 0 findings (395 tracked files); UI vitest 35/35. |
 
 ### Phase 6 gates
 
-- Full suite **1,830 passed / 5 docker-deselected / 0 failed** (chunks 579+432+764+55; +22 vs 1,808 — the 22 new P6-T04/T05/T06 contracts: 9 login-throttle + 9 CI-workflow + 4 maintenance-cadence).
-- ruff clean · mypy --strict clean (276 files, +4) · secrets scan 0 findings (386 tracked files).
+- Full suite **1,854 passed / 5 docker-deselected / 0 failed** (1,859 collected; +24 vs 1,830 — the 24 new P6-T07 contracts: 6 signals + 11 recommender + 7 gateway; the earlier +22 covered P6-T04/T05/T06: 9 login-throttle + 9 CI-workflow + 4 maintenance-cadence).
+- ruff clean · mypy --strict clean (285 files) · secrets scan 0 findings (395 tracked files) · bandit 0 HIGH / 0 MEDIUM (109 triaged LOW) · pip-audit exit 0 (chromadb 1.5.9: 4 no-fix-upstream advisories ignored by CVE).
 - UI vitest **35/35** (incl. 3 new ReminderBell contracts).
 - Honest caveat: reminder delivery is contract-tested at every seam (compute → dispatch → outbox → flush) but the **live end-to-end push** (calendar worker → Bot API on a daemon host) is daemon-gated like GREEN_LIGHT items 7–11.
