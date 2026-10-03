@@ -2,15 +2,16 @@
 
 Whole-system map: every service, the shared library, the test tree, and the
 real dependency edges between files and directories, grounded in the
-repository as it exists at the Phase 5 release commit.
+repository as it exists at HEAD (Phases 1–5 complete with GO; Phase 6
+P6-T01–T07 merged via PRs #54–#58).
 
 - **Stack:** Python 3.12, FastAPI, SQLAlchemy 2.0, PostgreSQL 16, uv-locked
   environment (`uv.lock`), containerized with Docker Compose behind Caddy.
 - **Scale:** **20 python service packages** under `services/` (17 runtime
   services + the `shared` library + the `testing_framework` + the
   `tool_recommender` package), 34 database
-  tables (single Alembic head `68fae8433f0f`), 23 compose services
-  (17 python + 6 infrastructure).
+  tables (single Alembic head `68fae8433f0f`), 22 compose services
+  (16 python + 6 infrastructure).
 
 ## 1. Repository layout (top level)
 
@@ -18,13 +19,13 @@ repository as it exists at the Phase 5 release commit.
 ├── services/                 all Python packages (see §2)
 ├── tests/                    test tree mirroring the services (see §4)
 ├── alembic/                  migrations (single head 68fae8433f0f, 34 tables)
-├── docker/                   per-service Dockerfiles + secrets template dir
-├── compose-fragments/        compose fragments assembled by setup.sh
-├── docs/ (n8n/)              12 n8n workflow JSON exports (queue/ops flows)
+├── docker/                   per-service Dockerfiles, secrets template dir,
+│                             n8n/workflows (12 queue/ops JSON exports)
+├── .github/workflows/        CI pipeline (ci.yml — lint, contracts, docker bands)
 ├── scripts/                  operational shell/python entrypoints (§5)
 ├── setup.sh                  host provisioning (user, dirs, 17 secret files,
-│                             compose assembly, db boot, admin + TOTP)
-├── docker-compose.yml        23 services: 17 python + 6 infra
+│                             db boot + live alembic, admin user + TOTP)
+├── docker-compose.yml        22 services: 16 python + 6 infra
 ├── Makefile                  dev/ops targets (bootstrap, install, smoke, …)
 ├── ARCHITECTURE.md           signed spec (source of truth for scope)
 ├── BUILD_VERIFICATION.md     the command-level verification runbook
@@ -100,13 +101,14 @@ mike_common/
 tests/
 ├── tests/db/                  engine-factory contract suite (Item 5 / P4-RH1)
 ├── tests/e2e/                 core-4 offline drill E2E + evidence (P5-T02)
-├── tests/docker/              deployment-artifact + doc contract suites (409+)
+├── tests/docker/              deployment-artifact + doc contract suites (481)
 ├── tests/integration/         cross-service API integration tests
 ├── tests/models/              model/migration parity + PG16 testcontainers suite
 ├── tests/task_service/        service-level + repo-level task suites
 ├── tests/builder_agent/       runner sandbox + job persistence suites
 ├── tests/knowledge_bank/      KB api/retrieval suites
 ├── tests/api_gateway/ …       one band per service package (same name as services/)
+├── tests/tool_recommender/    P6-T07 recommender contracts (17 tests)
 └── tests/testing_framework/   tests for the testing framework itself
 ```
 
@@ -184,8 +186,8 @@ Key edges, verified against source:
 
 ```
 make bootstrap          # fresh Linux machine: deps → uv → env → validate → stack
-sudo bash setup.sh      # host provisioning: secrets (0600), compose assembly,
-                        # db boot, live alembic, admin user + TOTP
+sudo bash setup.sh      # host provisioning: secrets (0600), db boot,
+                        # live alembic, admin user + TOTP
 make smoke              # full-stack verification (GREEN_LIGHT item 7)
 ```
 

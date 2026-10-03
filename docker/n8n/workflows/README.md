@@ -19,7 +19,7 @@ coordinator workflows**, baked into the n8n image at build time by
 | `code-review-trigger.json` | Watches builder jobs, fires `/api/v1/code-review/run` after deploys (§3.13) | webhook + poll |
 | `agent-planner-trigger.json` | Daily 07:00 kickoff POSTing `/api/v1/agent/plan` with `allow_online_tools=false`, stops before execution (§3.14) | schedule 07:00 |
 
-Constraints enforced by `tests/docker/test_n8n_workflows.py` (33 tests):
+Constraints enforced by `tests/docker/test_n8n_workflows.py` (36 tests):
 
 - Every HTTP node targets only documented §3 endpoints on `api-gateway:8000`
   (§4.1: n8n is backend-only, no internet), method + path validated together.

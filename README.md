@@ -14,7 +14,7 @@ dependency audit) — the two source-of-truth documents:
 | Document | Role |
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | The specification: 34-table data model, §3 API contracts, §4 security (approval engine, 5-layer prompt-injection defense, sandboxing, secrets, backup) |
-| [TASK_BOARD.md](TASK_BOARD.md) | The pipeline tracker: Phases 1–5 done (spec → TDD → validation → deployment readiness → handover, Principal GO recorded 2026-09-27), Phase 6 post-GO enhancements merged (PR #55) |
+| [TASK_BOARD.md](TASK_BOARD.md) | The pipeline tracker: Phases 1–5 done (spec → TDD → validation → deployment readiness → handover, Principal GO recorded 2026-09-27), Phase 6 post-GO enhancements P6-T01–T07 merged (PRs #54–#58) |
 
 Docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [TASK_BOARD.md](TASK_BOARD.md) · [BUILD_VERIFICATION.md](BUILD_VERIFICATION.md)
 
@@ -64,16 +64,16 @@ Docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [TASK_BOARD.md](TASK_BOARD.md) · [B
 | 3 — Validation | E2E sims, injection/escape batteries, static scans, 96% cov | ✅ |
 | 4 — Deployment readiness | 19 Docker images, compose, setup.sh, smoke, migrations, n8n workflows, §4.9 backup/restore, build doc, P4-RH1 robustness sweep (proxy-only runners, ownership-scoped task repo, job persistence, task views, hardened DB engine factory) | ✅ |
 | 5 — Final verification & handover | Clean-VM build, offline sim, rollback docs, GREEN_LIGHT checklist, handover package, sign-off request | ✅ **GO recorded 2026-09-27** — daemon-host items 7–11 remain before production bring-up |
-| 6 — Post-GO enhancements | Approval provenance (ui/telegram channel stamping + HMAC bridge), reminder delivery (UI pop-ups + Telegram push), tasks gateway surface (create/list/due/**complete**), security quick wins (CI quality gates, login brute-force lockout, maintenance cadence) | ✅ P6-T01–T06 merged (PR #55) |
+| 6 — Post-GO enhancements | Approval provenance (ui/telegram channel stamping + HMAC bridge), reminder delivery (UI pop-ups + Telegram push), tasks gateway surface (create/list/due/**complete**), security quick wins (CI quality gates, login brute-force lockout, maintenance cadence), tool recommendations (evidence-backed, offline heuristic) | ✅ P6-T01–T07 merged (PRs #54–#58) |
 
 Phase 5 so far: **P5-T01** sandbox portion re-verified green on a fresh clone
 (1,694 tests / 5 docker-deselected / 0 failed, all static gates — this caught
 and fixed a secrets-scan annotation regression); **P5-T02** delivered
 (core-4 offline-session E2E green in-sandbox + the `make offline-drill`
 daemon-host drill — it also caught and fixed a live KB API auth defect where
-every real service-token request would have 401'd). The full suite now stands
+every real service-token request would have 401'd). The suite then stood
 at **1,702 passed / 5 docker-deselected / 0 failed**, ruff + mypy strict
-clean, secrets scan 0 findings.
+clean, secrets scan 0 findings (Phase 6 later lifted it to 1,854 — see below).
 
 **P5-T03** delivered (`ROLLBACK.md` + 14 contract tests locking it to the real
 machinery: approval-gated tool-container stop via the Docker Proxy, git
@@ -214,7 +214,7 @@ rotation all accumulate — NVMe matters for Postgres and Chroma latency.
 250 GB gives well over a year of headroom; off-host backup escrow
 (BUILD_VERIFICATION.md §9) is the real safeguard, not local disk size.
 - **Cores mainly serve builds.** The builder agent's test/lint loop, image
-builds, and the 1,830-test suite all parallelize. BUILD_VERIFICATION.md's
+builds, and the 1,854-test suite all parallelize. BUILD_VERIFICATION.md's
 fresh-clone baseline is ≥ 4 cores and ≥ 8 GB free disk — that is the floor
 for `make bootstrap`, not a comfortable daily driver.
 
@@ -249,7 +249,7 @@ mike/
 ├── alembic.ini              # Migration config (DSN via ALEMBIC_DATABASE_URL / secrets)
 ├── docker-compose.yml       # Whole stack: 5 isolated networks w/ exact CIDRs, 17 file
 │                            #   secrets, healthcheck chains, hardened builder envelope
-├── env.example              # All 84 runtime variables documented, zero real values
+├── env.example              # All 87 runtime variables documented, zero real values
 │                            #   (no leading dot per platform errata #5; setup.sh copies
 │                            #   it to env.runtime which compose loads)
 ├── setup.sh                 # One-time host init: users/perms, every Docker secret,

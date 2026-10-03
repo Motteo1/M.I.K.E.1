@@ -5,10 +5,11 @@ Every command below is real; no steps are elided. Follow top-to-bottom in one
 shell from the repository root. Success criteria are stated per step; the
 overall release gate is the checklist at the end.
 
-> **Where we are in the pipeline:** Phases 1–3 complete (spec → tests-first
-> implementation → full validation). Phase 4 closes with this document.
-> Phase 5 (clean-VM rehearsal, offline simulation, rollback/handover docs) runs
-> the same commands on pristine hardware.
+> **Where we are in the pipeline:** Phases 1–5 complete (spec → tests-first
+> implementation → full validation → deployment readiness → handover; Principal
+> GO recorded 2026-09-27, daemon-host checklist items 7–11 still ⏳). Phase 6
+> post-GO enhancements (P6-T01–T07) are merged. This runbook is re-run verbatim
+> on every clean-VM rehearsal — the expected counts below track the current HEAD.
 
 ---
 
@@ -55,12 +56,12 @@ uvx bandit -q -c pyproject.toml -r services/ tests/
 ```
 
 - **Expected:** all four pass; bandit reports **0 HIGH, 0 MEDIUM** (its exit
-  code is 1 whenever any finding exists — the ~95 LOW findings are the
+  code is 1 whenever any finding exists — the ~109 LOW findings are the
   P3-T10-triaged test-fixture subprocess/password-literal set; see the
   `[tool.bandit]` block in `pyproject.toml`).
 - **Time:** ~2–4 min total (mypy dominates).
 - **Success:** ruff `All checks passed!`; mypy `Success: no issues found in
-  244 source files`; secrets scan exits 0; bandit severity table `High: 0,
+  285 source files`; secrets scan exits 0; bandit severity table `High: 0,
   Medium: 0`.
 
 ## 3. Unit / integration / E2E suite (no Docker needed)
@@ -69,9 +70,9 @@ uvx bandit -q -c pyproject.toml -r services/ tests/
 .venv/bin/python -m pytest tests/ -q -m "not docker" --tb=short
 ```
 
-- **Expected:** `1577 passed, 5 deselected` (the 5 `docker`-marked tests
-  deselect cleanly without a daemon; they run in step 6).
-- **Time:** ~2.5 min on 4 cores.
+- **Expected:** `1854 passed, 5 deselected` (1,859 collected; the 5 `docker`-
+  marked tests deselect cleanly without a daemon; they run in step 6).
+- **Time:** ~3 min on 4 cores.
 - **Success:** exit 0, zero failures.
 
 ---
@@ -227,7 +228,7 @@ Security upkeep is part of the runbook, not an afterthought:
 ## Success checklist (release gate)
 
 - [ ] Steps 1–7 all exit 0 in order on the fresh clone
-- [ ] Full suite: `1577 passed, 5 docker-deselected` (or `1582 passed` with the daemon present)
+- [ ] Full suite: `1854 passed, 5 docker-deselected` (or `1859 passed` with the daemon present)
 - [ ] Coverage gate ≥ 95%: `python -m pytest tests/ -q -m "not docker" --cov=services --cov-fail-under=95` (P3-T12 measured 96%)
 - [ ] All 19 images built; all `/startup` + `/healthz` probes 200 (smoke exit 0)
 - [ ] Offline drill: `make offline-drill` exit 0 — core 4 (chat, email-queue, KB-retrieve, tasks) verified with egress cut; queued email delivered after reconnect (P5-T02)
