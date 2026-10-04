@@ -115,6 +115,9 @@ services:
     networks:
       backend:
       knowledge-net:
+      # §4.5: sandbox peer for the builder's offline codegen LLM path —
+      # internal-only network, model weights pre-pulled into ollama-models.
+      sandbox:
     volumes:
       - ollama-models:/root/.ollama
     healthcheck:
@@ -316,6 +319,12 @@ services:
       sandbox:
     environment:
       MIKE_SERVICE: builder_agent
+      # §4.5 offline codegen LLM: the builder's only inference dependency is
+      # the Ollama peer over the internal sandbox network (pre-pulled model,
+      # no egress, no credential — non-secret env config per §4.8).
+      MIKE_OLLAMA_URL: http://ollama:11434
+      MIKE_BUILDER_LLM_MODEL: qwen2.5-coder:7b
+      MIKE_BUILDER_LLM_TIMEOUT_S: "600"
     secrets:
       - docker_proxy_token_secret
       - internal_service_hmac_key
@@ -326,6 +335,8 @@ services:
         condition: service_healthy
       registry:
         condition: service_started
+      ollama:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/startup"]
       interval: 15s

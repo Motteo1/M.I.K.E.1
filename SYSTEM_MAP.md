@@ -176,6 +176,9 @@ Key edges, verified against source:
   (`/internal/kb/search`, HMAC-verified — the P5-T02 positional-verify fix).
 - `builder_agent` → `docker_proxy` client (`sandboxed_runners.py` — proxy-only
   runners; the orchestrator rejects local runners).
+- `builder_agent` → Ollama (`generator.py` — offline codegen LLM over the
+  sandbox-internal network; model pre-pulled into `ollama-models`, output
+  path/size/hash-validated before staging).
 - `telegram_bot` → `outbox_inbox` (approved email queue → delivery).
 - `outbox_inbox` → PostgreSQL (transactional outbox table) and → the
   compose network for delivery.

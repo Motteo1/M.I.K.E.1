@@ -146,7 +146,7 @@ All state-changing actions traverse the Approval Service; defaults to **Tier 2 (
 | 2 | Local UI (SPA) | frontend | React + Vite | Engineer |
 | 3 | API Gateway (FastAPI) | frontend, backend, knowledge-net | Python 3.12 + FastAPI | Engineer |
 | 4 | n8n Orchestrator | backend | n8n (Node.js) | DevOps |
-| 5 | Ollama (LLM) | backend, knowledge-net | Go (official image) | DevOps |
+| 5 | Ollama (LLM) | backend, knowledge-net, sandbox | Go (official image) | DevOps |
 | 6 | Chroma Vector DB | backend, knowledge-net | Python (official image) | DevOps |
 | 7 | PostgreSQL (Metadata) | backend | PostgreSQL 16 | DevOps |
 | 8 | Knowledge Bank Service | backend, knowledge-net | Python 3.12 + FastAPI | Engineer |
@@ -1548,6 +1548,7 @@ LAYER 5 — RETRIEVAL-TO-PROMPT ISOLATION
 - **NO bind mount of `/var/run/docker.sock`** → instead calls Docker Proxy API (strict allowlist)
 - **NO volume mount of any path under `/mike/data/`** (not read-only, not even `/mike/builder-workspace/` as rw)
 - **NO network access** (`network_mode: sandbox` only; and sandbox network has `internal: true` with no gateway)
+- **Offline codegen LLM:** the builder's only inference dependency is the Ollama peer (`/api/generate` at `http://ollama:11434`, model weights pre-pulled into the `ollama-models` volume), reachable over the internal sandbox network — no internet egress, no external LLM API, no credential. Endpoint/model are non-secret env config (`MIKE_OLLAMA_URL`, `MIKE_BUILDER_LLM_MODEL`, `MIKE_BUILDER_LLM_TIMEOUT_S`); LLM output remains untrusted input and passes the §4.4 Layer 4 secret prescan before any staging write.
 - Python package installs: pre-seeded PyPI mirror as offline tarballs; npm: Verdaccio local cache container (also in sandbox-net only)
 
 **Builder Workspace Handoff:**
