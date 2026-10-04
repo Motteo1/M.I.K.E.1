@@ -101,7 +101,7 @@ PLACEMENT: dict[str, set[str]] = {
     "caddy": {"frontend"},
     "api-gateway": {"frontend", "backend", "knowledge-net"},
     "n8n": {"backend"},
-    "ollama": {"backend", "knowledge-net"},
+    "ollama": {"backend", "knowledge-net", "sandbox"},
     "chroma": {"backend", "knowledge-net"},
     "db": {"backend"},
     "knowledge-bank": {"backend", "knowledge-net"},
@@ -366,7 +366,11 @@ DEPENDS_ON: dict[str, dict[str, str]] = {
     "api-gateway": {"db": "service_healthy"},
     "caddy": {"api-gateway": "service_healthy"},
     "knowledge-bank": {"db": "service_healthy", "chroma": "service_healthy"},
-    "builder-agent": {"docker-proxy": "service_healthy", "registry": "service_started"},
+    "builder-agent": {
+        "docker-proxy": "service_healthy",
+        "registry": "service_started",
+        "ollama": "service_healthy",
+    },
     "n8n": {"db": "service_healthy"},
 }
 

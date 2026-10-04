@@ -15,6 +15,8 @@ from services.builder_agent.generator import (
     GeneratedFile,
     GenerationError,
     GenerationResult,
+    LLMFixer,
+    LLMSettings,
     ProjectGenerator,
 )
 from services.builder_agent.runners import LintResult, LintRunner, TestResult, TestRunner
@@ -25,6 +27,8 @@ __all__ = [
     "GeneratedFile",
     "GenerationError",
     "GenerationResult",
+    "LLMFixer",
+    "LLMSettings",
     "LintResult",
     "LintRunner",
     "ProjectGenerator",
