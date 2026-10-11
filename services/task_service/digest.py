@@ -3,18 +3,22 @@
 The digest bundles what n8n's daily cron needs: tasks due today, overdue
 tasks, completed-yesterday count, and a deterministic rendered summary
 that downstream email/Telegram transports can send verbatim.
+
+P6-T08 Phase B adds the schedule-manager connection: a ``conflict_digest``
+summary string (counted/hard/soft) that n8n's daily cron can append to any
+delivery, built from the schedule manager's conflict report.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from services.task_service.service import Task, TaskService
 
-__all__ = ["Digest", "DigestBuilder"]
+__all__ = ["ConflictDigestInfo", "Digest", "DigestBuilder"]
 
 
 def _start_of_day(day: datetime) -> datetime:
@@ -53,6 +57,24 @@ class Digest:
             lines.append("")
             lines.append(f"✅ Completed yesterday: {self.completed_yesterday}")
         return "\n".join(lines)
+
+
+class ConflictDigestInfo:
+    """Standalone renderer for the schedule-manager conflict line (P6-T08).
+
+    Kept separate from :class:`DigestBuilder` so the calendar service can
+    build the line without importing the whole task domain (offline drill
+    keeps the core-4 dependencies flat).
+    """
+
+    @staticmethod
+    def render(hard: int, soft: int, tier2: int) -> str:
+        if hard + soft == 0:
+            return "No schedule conflicts."
+        parts = [f"Schedule conflicts: {hard + soft} ({hard} hard, {soft} soft)"]
+        if tier2:
+            parts.append(f"  {tier2} require standard approval (synced)")
+        return "\n".join(parts)
 
 
 class DigestBuilder:
@@ -117,3 +139,25 @@ class DigestBuilder:
             and start <= t.reminder_at <= end
         ]
         return sorted(out, key=lambda t: t.reminder_at)  # type: ignore[arg-type,return-value]
+
+    def conflict_digest(self, *, conflicts: list[Any] | None = None) -> str:
+        """Schedule-manager conflicts section (P6-T08 Phase B).
+
+        ``conflicts`` comes from the calendar service's resolver report
+        (``ScheduleResolver.evaluate(...).conflicts``). The renderer is
+        deterministic (snapshot-friendly like the task sections). If
+        ``conflicts`` is None (schedule data not fetched by the caller),
+        a quiet skip means the digest degrades gracefully for task-only
+        installs.
+        """
+        if conflicts is None:
+            return ""
+        if not conflicts:
+            return "No schedule conflicts."
+        hard = sum(1 for c in conflicts if getattr(c.severity, "value", c.severity) == "hard")
+        soft = len(conflicts) - hard
+        tier2 = sum(1 for c in conflicts if getattr(c, "tier_required", 1) >= 2)
+        lines = [f"Schedule conflicts: {len(conflicts)} ({hard} hard, {soft} soft)"]
+        if tier2:
+            lines.append(f"  {tier2} require standard approval (synced)")
+        return "\n".join(lines)

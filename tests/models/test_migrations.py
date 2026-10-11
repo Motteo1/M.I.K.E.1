@@ -86,7 +86,8 @@ def test_downgrade_base_leaves_no_alembic_version_table(migration_db: Path) -> N
 
 
 def test_upgrade_head_is_stamped_with_single_revision(migration_db: Path) -> None:
-    """P4-T06: upgrade head stamps exactly the v1.0.0 revision (68fae8433f0f)."""
+    """P4-T06 + P6-T08: upgrade head stamps the chain tip
+    (schedule-manager revision a7f1c2d4e5b6 on top of v1.0.0)."""
     cfg = _alembic_cfg(migration_db)
     command.upgrade(cfg, "head")
     engine = create_engine(f"sqlite:///{migration_db}")
@@ -95,14 +96,18 @@ def test_upgrade_head_is_stamped_with_single_revision(migration_db: Path) -> Non
             ver = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
     finally:
         engine.dispose()
-    assert ver == "68fae8433f0f"
+    assert ver == "a7f1c2d4e5b6"
 
 
 def test_migration_head_matches_single_revision(migration_db: Path) -> None:
-    """Exactly one head revision in the migration chain (v1.0.0)."""
+    """Exactly one head revision (linear chain: v1.0.0 -> a7f1c2d4e5b6).
+
+    Scripts may add docstring-only/empty revisions later; for now the count
+    is pinned to the two real chain members.
+    """
     script_dir = REPO_ROOT / "alembic" / "versions"
     revisions = list(script_dir.glob("*.py"))
-    assert len(revisions) == 1, f"expected single migration file, got {revisions}"
+    assert len(revisions) == 2, f"expected two migration files, got {revisions}"
 
 
 def test_stamped_version_recorded(migration_db: Path) -> None:

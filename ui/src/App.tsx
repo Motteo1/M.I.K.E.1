@@ -5,6 +5,7 @@ import { Chat } from "./components/Chat";
 import { DomainBrowser } from "./components/DomainBrowser";
 import { CalendarPanel } from "./components/CalendarPanel";
 import { ReminderBell } from "./components/ReminderBell";
+import { SchedulePanel } from "./components/SchedulePanel";
 import { TaskList } from "./components/TaskList";
 import type {
   ApprovalRequest,
@@ -28,7 +29,7 @@ export function App() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [requests] = useState<ApprovalRequest[]>([]);
   const [domains] = useState<KnowledgeDomain[]>([]);
-  const [events] = useState<CalendarEvent[]>([]);
+  const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [selectedDomain, setSelectedDomain] = useState<string | null>(null);
 
@@ -51,7 +52,14 @@ export function App() {
 
   useEffect(() => {
     void refreshTasks();
-  }, [refreshTasks]);
+    void apiFetch<{ items: Array<CalendarEvent & { kind: string }> }>("/api/v1/schedule/timeline")
+      .then((data) => {
+        setEvents(data.items.filter((i) => i.kind === "event"));
+      })
+      .catch(() => {
+        // offline tolerance: keep the last known events (P5-T02 semantics)
+      });
+  }, []);
 
   const completeTask = useCallback(
     async (id: string) => {
@@ -101,7 +109,8 @@ export function App() {
       {domains.length > 0 && (
         <DomainBrowser domains={domains} selectedId={selectedDomain} onSelect={setSelectedDomain} />
       )}
-      {events.length > 0 && <CalendarPanel events={events} />}
+      <CalendarPanel events={events} />
+      <SchedulePanel />
       {tasks.length > 0 && (
         <TaskList tasks={tasks} onToggle={(id) => void completeTask(id)} />
       )}

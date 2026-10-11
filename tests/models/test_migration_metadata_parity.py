@@ -20,13 +20,15 @@ from mike_common.db import (
 )
 
 REPO = Path(__file__).resolve().parents[2]
-MIGRATION = REPO / "alembic" / "versions" / "68fae8433f0f_v1_0_0_initial_schema_34_tables.py"
-MIGRATION_SRC = MIGRATION.read_text(encoding="utf-8")
+VERSIONS = REPO / "alembic" / "versions"
+ALL_MIGRATIONS_SRC = "\n".join(
+    p.read_text(encoding="utf-8") for p in sorted(VERSIONS.glob("*.py"))
+)
 
 
 def _upgrade_created_tables() -> set[str]:
-    """Table names created by upgrade(), parsed from the op.create_table calls."""
-    tree = ast.parse(MIGRATION_SRC)
+    """Table names created by upgrade() across the whole migration chain."""
+    tree = ast.parse(ALL_MIGRATIONS_SRC)
     tables: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.FunctionDef) and node.name == "upgrade":
@@ -51,12 +53,13 @@ def test_upgrade_creates_all_metadata_tables() -> None:
     assert not extra, f"tables created by upgrade() but not in metadata: {sorted(extra)}"
 
 
-def test_upgrade_count_is_34() -> None:
-    assert len(_upgrade_created_tables()) == 34
+def test_upgrade_count_is_35() -> None:
+    """34 v1.0.0 spec tables + scheduled_activity (P6-T08 second head)."""
+    assert len(_upgrade_created_tables()) == 35
 
 
 def test_downgrade_drops_every_upgrade_table() -> None:
-    tree = ast.parse(MIGRATION_SRC)
+    tree = ast.parse(ALL_MIGRATIONS_SRC)
     dropped: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.FunctionDef) and node.name == "downgrade":
@@ -82,7 +85,7 @@ def test_downgrade_drops_every_upgrade_table() -> None:
 def test_key_table_column_parity(table: str) -> None:
     """Spot-check: every metadata column of key tables is created in upgrade()."""
     created_cols: dict[str, set[str]] = {}
-    tree = ast.parse(MIGRATION_SRC)
+    tree = ast.parse(ALL_MIGRATIONS_SRC)
     for node in ast.walk(tree):
         if isinstance(node, ast.FunctionDef) and node.name == "upgrade":
             for sub in ast.walk(node):
