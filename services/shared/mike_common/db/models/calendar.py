@@ -1,5 +1,5 @@
-"""Calendar tables: calendar_account, calendar_event
-(ARCHITECTURE.md 2.10, Enhancement 1)."""
+"""Calendar tables: calendar_account, calendar_event, scheduled_activity
+(ARCHITECTURE.md 2.10, Enhancement 1; schedule manager P6-T08)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, SmallInteger, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from mike_common.db.base import Base, TimestampMixin, UUIDPkMixin
@@ -71,4 +71,51 @@ class CalendarEvent(UUIDPkMixin, TimestampMixin, Base):
     source: Mapped[str] = mapped_column(String(16), nullable=False, default="local")
 
 
-__all__ = ["CalendarAccount", "CalendarEvent"]
+class ScheduledActivity(UUIDPkMixin, TimestampMixin, Base):
+    """``scheduled_activity`` — schedule manager record (P6-T08).
+
+    A user/agent-proposed activity the schedule resolver places into free
+    time. ``flexibility`` mirrors the calendar's hard-coding: ``fixed``
+    activities are checked against busy windows (conflict → ``conflicted``
+    status), ``flexible`` ones slide into the largest free slot their
+    priority can claim.
+    """
+
+    __tablename__ = "scheduled_activity"
+    __table_args__ = (
+        Index("ix_scheduled_activity_user_status", "user_id", "resolution_status"),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(GUID(), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(512), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    desired_start: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    desired_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    scheduled_start: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    scheduled_end: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    flexibility: Mapped[str] = mapped_column(String(16), nullable=False, default="flexible")
+    resolution_status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="pending"
+    )
+    priority: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=2)
+    respect_quiet_hours: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    linked_calendar_event_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("calendar_event.id"), nullable=True
+    )
+    linked_task_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("task.id"), nullable=True
+    )
+    approval_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("approval_request.id"), nullable=True
+    )
+
+
+__all__ = ["CalendarAccount", "CalendarEvent", "ScheduledActivity"]

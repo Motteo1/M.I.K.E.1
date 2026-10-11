@@ -20,6 +20,7 @@ from .routers.health import router as health_router
 from .routers.internal import configure_internal
 from .routers.internal import router as internal_router
 from .routers.recommender import recommendations_router
+from .routers.schedule import schedule_router
 from .routers.tasks import reminders_router, tasks_router
 
 if TYPE_CHECKING:
@@ -61,6 +62,7 @@ def create_app(
     app.include_router(chat_router)
     app.include_router(tasks_router)
     app.include_router(reminders_router)
+    app.include_router(schedule_router)
     app.include_router(recommendations_router)
     app.include_router(internal_router)
 

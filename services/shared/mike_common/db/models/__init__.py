@@ -10,7 +10,7 @@ Grouping mirrors ARCHITECTURE.md section 2 subsections:
 - knowledge       2.7  knowledge_domain/item/relationship/entity
 - tools_builder   2.8  registered_tool, builder_job, tool_function
 - conversation    2.9  conversation, conversation_message
-- calendar        2.10 calendar_account, calendar_event
+- calendar        2.10 calendar_account, calendar_event, scheduled_activity
 - task            2.11 task
 - diagnostics     2.12 system_patch, diagnostic_run
 - analytics       2.13 usage_metric
@@ -25,7 +25,11 @@ from mike_common.db.models.analytics import UsageMetric
 from mike_common.db.models.approval import ApprovalBatch, ApprovalRequest
 from mike_common.db.models.audit import AuditLog
 from mike_common.db.models.auth import AuthToken, User
-from mike_common.db.models.calendar import CalendarAccount, CalendarEvent
+from mike_common.db.models.calendar import (
+    CalendarAccount,
+    CalendarEvent,
+    ScheduledActivity,
+)
 from mike_common.db.models.codereview import CodeReview
 from mike_common.db.models.comms import InboxMessage, OutboxMessage
 from mike_common.db.models.conversation import Conversation, ConversationMessage
@@ -48,7 +52,7 @@ from mike_common.db.models.task import Task
 from mike_common.db.models.tools_builder import BuilderJob, RegisteredTool, ToolFunction
 from mike_common.db.models.trace import TraceLog
 
-# Spec order for auditability: 17 groups, 34 tables
+# Spec order for auditability: 17 groups, 35 tables (34 spec + scheduled_activity)
 ALL_MODEL_CLASSES: tuple[type, ...] = (
     User,
     AuthToken,                      # 2.1 (2)
@@ -74,7 +78,8 @@ ALL_MODEL_CLASSES: tuple[type, ...] = (
     Conversation,
     ConversationMessage,            # 2.9 (2)
     CalendarAccount,
-    CalendarEvent,                  # 2.10 (2)
+    CalendarEvent,
+    ScheduledActivity,              # 2.10 (3 — incl. schedule manager P6-T08)
     Task,                           # 2.11 (1)
     SystemPatch,
     DiagnosticRun,                  # 2.12 (2)
@@ -86,4 +91,4 @@ ALL_MODEL_CLASSES: tuple[type, ...] = (
     TraceLog,                       # 2.17 (1)
 )
 
-__all__ = ["ALL_MODEL_CLASSES", "AgentPlan", "ApprovalBatch", "ApprovalRequest", "AuditLog", "AuthToken", "BuilderJob", "CalendarAccount", "CalendarEvent", "CodeReview", "Conversation", "ConversationMessage", "DiagnosticRun", "DocumentTemplate", "GeneratedDocument", "InboxMessage", "InterestKeyword", "KnowledgeDomain", "KnowledgeEntity", "KnowledgeItem", "KnowledgeRelationship", "NewsItem", "NotificationRule", "OutboxMessage", "RegisteredTool", "SearchQuery", "SearchResult", "SystemPatch", "Task", "ToolFunction", "TraceLog", "UsageMetric", "User", "UserLocation", "WeatherCache"]
+__all__ = ["ALL_MODEL_CLASSES", "AgentPlan", "ApprovalBatch", "ApprovalRequest", "AuditLog", "AuthToken", "BuilderJob", "CalendarAccount", "CalendarEvent", "CodeReview", "Conversation", "ConversationMessage", "DiagnosticRun", "DocumentTemplate", "GeneratedDocument", "InboxMessage", "InterestKeyword", "KnowledgeDomain", "KnowledgeEntity", "KnowledgeItem", "KnowledgeRelationship", "NewsItem", "NotificationRule", "OutboxMessage", "RegisteredTool", "ScheduledActivity", "SearchQuery", "SearchResult", "SystemPatch", "Task", "ToolFunction", "TraceLog", "UsageMetric", "User", "UserLocation", "WeatherCache"]

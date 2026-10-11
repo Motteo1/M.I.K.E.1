@@ -52,6 +52,19 @@ async def main(stop: asyncio.Event, *, interval_s: int = DEFAULT_INTERVAL_S) -> 
             due = scheduler.due_jobs(now=now, window_s=float(interval))
             if due:
                 print(f"[calendar_service] dispatching {len(due)} reminder(s)", flush=True)
+            # P6-T08 Phase C: opt-in auto-scheduling (MIKE_SCHEDULE_AUTORESOLVE=1).
+            # Inert without the flag — run_cycle returns {"enabled": False}.
+            from services.calendar_service.auto_scheduler import run_cycle
+
+            schedule_result = run_cycle(engine, now=now)
+            if schedule_result.get("enabled") and (
+                schedule_result.get("scheduled", 0) or schedule_result.get("deferred", 0)
+            ):
+                print(
+                    f"[calendar_service] autoschedule: {schedule_result.get('scheduled', 0)} scheduled, "
+                    f"{schedule_result.get('deferred', 0)} deferred",
+                    flush=True,
+                )
         except Exception as exc:
             print(f"[calendar_service] cycle error: {exc}", flush=True)
             engine = None  # rebuild on the next cycle
