@@ -14,7 +14,7 @@ dependency audit) — the two source-of-truth documents:
 | Document | Role |
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | The specification: 34-table data model, §3 API contracts, §4 security (approval engine, 5-layer prompt-injection defense, sandboxing, secrets, backup) |
-| [TASK_BOARD.md](TASK_BOARD.md) | The pipeline tracker: Phases 1–5 done (spec → TDD → validation → deployment readiness → handover, Principal GO recorded 2026-09-27), Phase 6 post-GO enhancements P6-T01–T07 merged (PRs #54–#58) |
+| [TASK_BOARD.md](TASK_BOARD.md) | The pipeline tracker: Phases 1–5 done (spec → TDD → validation → deployment readiness → handover, Principal GO recorded 2026-09-27), Phase 6 post-GO enhancements P6-T01–T08 (P6-T01–T07 merged via PRs #54–#58; P6-T08 schedule manager landed 2026-10-11) |
 
 Docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [TASK_BOARD.md](TASK_BOARD.md) · [BUILD_VERIFICATION.md](BUILD_VERIFICATION.md)
 
@@ -40,6 +40,14 @@ Docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [TASK_BOARD.md](TASK_BOARD.md) · [B
   /api/v1/tool-recommendations`: read-only, every suggestion cites a real
   signal, deduped against your registered tools, heuristic engine keeps it
   working offline).
+- **Scheduling.** Mike plans your time: flexible activities ("gym, 6–7pm,
+  flexible") are placed into the free gaps around immovable calendar events,
+  quiet hours, and deadlines — highest priority first; fixed activities are
+  never moved, only reported as hard/soft conflicts with their approval tier
+  (1 local, 2 when the linked event is Google-synced) — see `GET
+  /api/v1/schedule/timeline` + `/conflicts` and the `SchedulePanel` in the UI.
+  Background auto-placement is opt-in (`MIKE_SCHEDULE_AUTORESOLVE=1`,
+  default off).
 - **Daily life automation via n8n**: news/weather digests, task summaries,
   calendar reminders, interest mining, code-review triggers, agent kickoffs —
   all restricted to read-only + enqueue-only API calls (§4.3: automation never
@@ -55,7 +63,7 @@ Docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [TASK_BOARD.md](TASK_BOARD.md) · [B
 - **Audit everything**: an INSERT-only `audit_log` records every auth, approval,
   send, deploy, patch, and denial.
 
-## Status (2026-10-02)
+## Status (2026-10-13)
 
 | Phase | Scope | Status |
 |---|---|---|
@@ -64,7 +72,7 @@ Docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [TASK_BOARD.md](TASK_BOARD.md) · [B
 | 3 — Validation | E2E sims, injection/escape batteries, static scans, 96% cov | ✅ |
 | 4 — Deployment readiness | 19 Docker images, compose, setup.sh, smoke, migrations, n8n workflows, §4.9 backup/restore, build doc, P4-RH1 robustness sweep (proxy-only runners, ownership-scoped task repo, job persistence, task views, hardened DB engine factory) | ✅ |
 | 5 — Final verification & handover | Clean-VM build, offline sim, rollback docs, GREEN_LIGHT checklist, handover package, sign-off request | ✅ **GO recorded 2026-09-27** — daemon-host items 7–11 remain before production bring-up |
-| 6 — Post-GO enhancements | Approval provenance (ui/telegram channel stamping + HMAC bridge), reminder delivery (UI pop-ups + Telegram push), tasks gateway surface (create/list/due/**complete**), security quick wins (CI quality gates, login brute-force lockout, maintenance cadence), tool recommendations (evidence-backed, offline heuristic) | ✅ P6-T01–T07 merged (PRs #54–#58) |
+| 6 — Post-GO enhancements | Approval provenance (ui/telegram channel stamping + HMAC bridge), reminder delivery (UI pop-ups + Telegram push), tasks gateway surface (create/list/due/**complete**), security quick wins (CI quality gates, login brute-force lockout, maintenance cadence), tool recommendations (evidence-backed, offline heuristic), schedule manager (timeline/conflicts + flexible-activity auto-placement, tier-gated reschedule) | ✅ P6-T01–T08 (P6-T01–T07 merged via PRs #54–#58; P6-T08 landed 2026-10-11) |
 
 Phase 5 so far: **P5-T01** sandbox portion re-verified green on a fresh clone
 (1,694 tests / 5 docker-deselected / 0 failed, all static gates — this caught
@@ -153,6 +161,25 @@ the read-only router (GET only), and a source-level guarantee that
 `services/tool_recommender` never references any execution stack — the LLM
 call is an injected seam, with a deterministic heuristic fallback that keeps
 the surface working offline.
+
+**Schedule manager (P6-T08, 2026-10-11):** time management finally has a
+planner. A new `scheduled_activity` table (35th table, Alembic revision
+`a7f1c2d4e5b6`) feeds a pure resolver
+(`services/calendar_service/schedule_manager.py`) that treats calendar
+events, quiet hours, and already-placed items as immovable busy windows and
+drops `flexible` activities into the gaps — priority 4 first, DAILY/WEEKLY
+RRULEs expanded over the horizon, 15-minute minimum slot. The gateway gains
+`/api/v1/schedule`: a merged `timeline` (events + activities + due tasks), a
+`conflicts` report (hard/soft severity + required tier), create/list
+`activities`, and a tier-gated `reschedule` — local-only moves apply
+immediately, Google-linked moves open a Tier-2 `approval_request` instead of
+touching the synced event. An opt-in auto-resolver
+(`MIKE_SCHEDULE_AUTORESOLVE=1`, default off, 168h lookahead) runs each cycle
+inside the calendar worker and marks activities `scheduled` or `deferred`;
+the task digest gained a deterministic conflict line (`conflict_digest()`);
+and the UI ships a `SchedulePanel` (timeline + conflicts,
+offline-tolerant). 47 new pytest contracts (18 gateway, 25 calendar, 4
+digest) + 3 new UI vitest contracts are green.
 
 Daemon-gated items (need a Docker host — now reachable via `make bootstrap`
 on a fresh machine): `make smoke`, `make offline-drill`, setup.sh steps 4–6
@@ -307,6 +334,8 @@ mike/
 │   │                        #     UploadWidget, SettingsPanel, CalendarPanel, TaskList,
 │   │                        #     AnalyticsCharts, GraphViz, CodeReviewFindings,
 │   │                        #     AgentPlanSteps, DebugPanel
+│   │                        #   + test-only additions (no stories yet): ReminderBell
+│   │                        #     (P6-T02) and SchedulePanel (P6-T08)
 │   ├── src/sw.ts            #   Service worker: cache-first shell, network-first API (offline)
 │   └── dist/                #   Build output (served by the ui-caddy image)
 │

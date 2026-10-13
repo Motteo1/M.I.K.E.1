@@ -48,11 +48,11 @@ non-runtime packages:
 
 | Package | Role (from the module docstring) | Compose service |
 |---|---|---|
-| `api_gateway` | Sole ingress: JWT auth (Telegram users), HMAC-scoped internal proxying, rate limits | `api-gateway` |
+| `api_gateway` | Sole ingress: JWT auth (Telegram users), HMAC-scoped internal proxying, rate limits; also mounts the P6-T08 `/api/v1/schedule` router (`routers/schedule.py`: timeline, conflicts, create/list/reschedule activities) | `api-gateway` |
 | `agent_planner` | Agent Planner (§2.16/§4.3): plans, approvals, tool orchestration | `agent-planner` |
 | `analytics_service` | Metric ingestion, trend computation, dashboard rollups, CSV (§2.13) | `analytics-service` |
 | `builder_agent` | Tool-building agent (§4.5): sandboxed proxy-only runners, job persistence | `builder-agent` |
-| `calendar_service` | Calendar domain (Google Calendar via client-secret file) | `calendar-service` |
+| `calendar_service` | Calendar domain (Google Calendar via client-secret file); P6-T08 `schedule_manager.py` (pure `ScheduleResolver`) + `auto_scheduler.py` (opt-in, `MIKE_SCHEDULE_AUTORESOLVE=1`, hooked into the reminder worker) | `calendar-service` |
 | `code_review` | Code Review Service (§2.15) | `code-review` |
 | `debug_trace` | Debug/trace domain (§2.17) | `debug-trace` |
 | `document_generator` | Document Generation Service (§2.14) | `document-generator` |
@@ -107,7 +107,9 @@ tests/
 ├── tests/task_service/        service-level + repo-level task suites
 ├── tests/builder_agent/       runner sandbox + job persistence suites
 ├── tests/knowledge_bank/      KB api/retrieval suites
-├── tests/api_gateway/ …       one band per service package (same name as services/)
+├── tests/calendar_service/    P6-T08 schedule contracts: resolver (21) + auto-scheduler (4)
+├── tests/api_gateway/ …       one band per service package (same name as services/),
+│                               incl. P6-T08 schedule + reschedule suites (18 tests)
 ├── tests/tool_recommender/    P6-T07 recommender contracts (17 tests)
 └── tests/testing_framework/   tests for the testing framework itself
 ```
@@ -184,6 +186,13 @@ Key edges, verified against source:
   compose network for delivery.
 - every service → `services/shared/mike_common` (models, config, audit,
   security) — the shared library has no outbound service dependencies.
+- `api_gateway` → `/api/v1/schedule` router → `mike_common.db` tables
+  (`calendar_event`, `calendar_account`, `scheduled_activity`, `task`) and the
+  pure helpers in `calendar_service/schedule_manager.py` (P6-T08 — the router
+  and the resolver share the same overlap/tier functions, no I/O in the
+  resolver); `calendar_service` runtime worker → `auto_scheduler.run_cycle`
+  (only when `MIKE_SCHEDULE_AUTORESOLVE=1`) persists placements back into
+  `scheduled_activity`.
 
 ## 7. How to bring the system up
 

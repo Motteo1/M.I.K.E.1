@@ -675,6 +675,33 @@ All tables use UUID primary keys (the high-write `usage_metric` and `trace_log` 
 | `created_at` | TIMESTAMPTZ | DEFAULT NOW() |
 | `updated_at` | TIMESTAMPTZ | DEFAULT NOW() |
 
+#### Table: `scheduled_activity` (P6-T08 — schedule manager)
+
+> **Addition (P6-T08, 2026-10-11):** this is the **35th** table, created by
+> Alembic revision `a7f1c2d4e5b6` on top of `68fae8433f0f`. The "34 Tables"
+> heading above and the counts derived from it are pending an errata pass.
+
+| Column | Type | Constraints |
+|--------|------|-------------|
+| `id` | UUID | PK |
+| `user_id` | UUID | FK→user(id), NOT NULL |
+| `title` | VARCHAR(512) | NOT NULL |
+| `description` | TEXT | NULL |
+| `desired_start` | TIMESTAMPTZ | NOT NULL | Requested window start |
+| `desired_end` | TIMESTAMPTZ | NOT NULL | Must be after `desired_start` |
+| `scheduled_start` | TIMESTAMPTZ | NULL | Resolver placement (NULL while pending) |
+| `scheduled_end` | TIMESTAMPTZ | NULL |
+| `flexibility` | VARCHAR(16) | NOT NULL | `fixed/flexible` — fixed is never moved, only classified |
+| `resolution_status` | VARCHAR(16) | NOT NULL | `pending/scheduled/deferred/conflicted/cancelled` |
+| `priority` | SMALLINT | NOT NULL | 1–4; 4 claims free slots first |
+| `respect_quiet_hours` | BOOLEAN | DEFAULT false | Flexible opt-out of quiet hours |
+| `linked_calendar_event_id` | UUID | FK→calendar_event(id), NULL |
+| `linked_task_id` | UUID | FK→task(id), NULL |
+| `approval_id` | UUID | FK→approval_request(id), NULL | Tier-gated reschedule (Tier 2) |
+| `created_at` | TIMESTAMPTZ | DEFAULT NOW() |
+| `updated_at` | TIMESTAMPTZ | DEFAULT NOW() |
+| INDEX(user_id); INDEX(user_id, resolution_status) | | |
+
 ---
 
 ### 2.11 Task Management (Enhancement 2)
@@ -1347,7 +1374,42 @@ Endpoints:
 - `GET /api/v1/debug/services` → per-service version, build info, uptime
 - `POST /api/v1/debug/log-level?service=api-gateway&level=debug` → Tier 3
 
-### 3.18 Internal Service-to-Service APIs (NOT exposed via reverse proxy)
+### 3.18 Schedule Manager (Enhancement 1 — P6-T08)
+
+Auto-placement surface over the calendar. Fixed activities and synced calendar
+events are immovable busy windows; `flexible` activities are placed into the
+free gaps by the pure `ScheduleResolver` (`services/calendar_service/schedule_manager.py`,
+priority 4 first, DAILY/WEEKLY RRULE expansion, quiet-hours clipping,
+`MIKE_MIN_SLOT_MINUTES` floor). Background auto-placement runs **only** when
+`MIKE_SCHEDULE_AUTORESOLVE=1` (default off → inert) over a
+`MIKE_SCHEDULE_LOOKAHEAD_H`-hour horizon.
+
+```python
+class ScheduledActivityRequest(BaseModel):
+    title: str                       # 1..512 chars
+    desired_start: datetime
+    desired_end: datetime            # must be > desired_start (422 otherwise)
+    description: str | None = None
+    flexibility: Literal["fixed", "flexible"] = "flexible"
+    priority: int = 2                 # 1–4; higher priority claims slots first
+    respect_quiet_hours: bool = False
+```
+
+Endpoints (JWT-scoped to the caller's own rows):
+- `GET /api/v1/schedule/timeline?days=` (1–31, default 7) — confirmed calendar
+  events + scheduled activities + due tasks merged and sorted by start
+- `GET /api/v1/schedule/conflicts` — fixed activities colliding with busy
+  windows; each conflict carries `severity` (`hard`/`soft`) and `tier_required`
+  (1 for local-only state, 2 when the linked event is Google-synced)
+- `POST /api/v1/schedule/activities` (201) — creates a `pending` activity
+- `GET /api/v1/schedule/activities` — list, newest first, ≤100
+- `POST /api/v1/schedule/activities/{id}/reschedule` — Tier 1 (local-only)
+  applies immediately; Tier 2 (Google-linked) inserts an `approval_request`
+  (`action_type="calendar_event_update"`, tier 2, 48h expiry), flips the
+  activity to `resolution_status="conflicted"`, and returns `approval_id` for
+  the §3.2 approval flow — provider-synced events are never moved directly.
+
+### 3.19 Internal Service-to-Service APIs (NOT exposed via reverse proxy)
 
 ```
 Knowledge Bank Service (only reachable from API GW, on knowledge-net, shared-secret):
@@ -1637,6 +1699,7 @@ All 11 enhancements routed through the Approval Engine. Quick reference for wher
 | Enhancement | User Action | Default Tier | Notes |
 |---|---|---|---|
 | 1 Calendar | Create meeting via Mike | 2 (Standard) if synced to Google; 1 if local-only | OAuth dance in UI; sync jobs Tier 1 |
+| 1 Calendar — P6-T08 schedule manager | Reschedule a scheduled activity (`POST /api/v1/schedule/activities/{id}/reschedule`) | 1 (local-only, applied immediately); 2 if the linked event is Google-synced | Tier 2 opens an `approval_request` (`calendar_event_update`) and marks the activity `conflicted` until approved; the resolver never touches provider-synced events |
 | 2 Tasks | Natural language "Create task…" | 1 (Quick) | Mike extracts priority/due date |
 | 3 Convo Memory | Conversation summary auto-proposed | 1 (Quick) | Default 24h expiry; batching |
 | 4 Analytics | Generate insights report | 0 (Auto) | Read-only; no state change |

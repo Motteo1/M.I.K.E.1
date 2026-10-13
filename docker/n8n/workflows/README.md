@@ -19,6 +19,11 @@ coordinator workflows**, baked into the n8n image at build time by
 | `code-review-trigger.json` | Watches builder jobs, fires `/api/v1/code-review/run` after deploys (§3.13) | webhook + poll |
 | `agent-planner-trigger.json` | Daily 07:00 kickoff POSTing `/api/v1/agent/plan` with `allow_online_tools=false`, stops before execution (§3.14) | schedule 07:00 |
 
+P6-T08 note: `services/task_service/digest.py` gained a deterministic
+schedule-conflict renderer (`conflict_digest()` — hard/soft counts + tier-2
+flag) that a digest delivery *could* append; **no workflow appends it yet**,
+so `task-digest.json` remains task-only until that seam is wired.
+
 Constraints enforced by `tests/docker/test_n8n_workflows.py` (36 tests):
 
 - Every HTTP node targets only documented §3 endpoints on `api-gateway:8000`
