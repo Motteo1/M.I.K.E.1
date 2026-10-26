@@ -292,7 +292,7 @@ with engine.begin() as conn:
     else:
         new_id = uuid.uuid4()
         conn.execute(
-            text("INSERT INTO \\\"user\\\" (id, username, password_hash, totp_secret, totp_enabled, role, default_approval_tier) VALUES (:i, :u, :h, :s, true, 'admin', 2)"),
+            text("INSERT INTO \\\"user\\\" (id, username, password_hash, totp_secret, totp_enabled, role, default_approval_tier, auto_allow_paths, auto_allow_email_domains) VALUES (:i, :u, :h, :s, true, 'admin', 2, '{}', '{}')"),
             {"i": new_id, "u": username, "h": pw_hash, "s": secret},
         )
         print(json.dumps({"user_id": str(new_id), "uri": uri, "created": True}))

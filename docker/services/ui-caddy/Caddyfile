@@ -11,6 +11,10 @@
 }
 
 :8443 {
+	# Self-signed pair provisioned by setup.sh (P4-T04 binds them ro at
+	# /etc/caddy/certs/). When compose launches this service as root (Windows
+	# file-share layer presents the bind root:root 0600), the image entrypoint
+	# stages readable copies and runs a rewritten config — see entrypoint.sh.
 	tls /etc/caddy/certs/cert.pem /etc/caddy/certs/key.pem
 
 	# Liveness probe target.

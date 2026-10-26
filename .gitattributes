@@ -1,0 +1,14 @@
+# M.I.K.E. runs in Linux containers: every mounted/baked text file
+# (entrypoint.sh, Makefile, setup.sh, Dockerfiles, n8n workflow JSON, …) is
+# executed or parsed by Linux tooling, where CRLF endings are fatal. Pin LF
+# for all text on checkout so core.autocrlf can never re-introduce CRLF.
+* text=auto eol=lf
+
+# Windows-native artefacts (none tracked today) must keep CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# git's auto-detection leaves binaries (NUL-containing) untouched; the
+# tracked no-EOL files (py.typed, empty __init__.py, minified single-line
+# JSON) are unaffected as they contain no line endings to convert.

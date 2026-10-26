@@ -115,7 +115,7 @@ probes_pass() {
 	log "all 16 mike/* python services answered /startup with 200"
 
 	# Third-party liveness endpoints (caddy /health, n8n /healthz, registry).
-	"${COMPOSE[@]}" exec -T caddy wget -q -O /dev/null https://127.0.0.1:8443/health || fail "caddy /health failed"
+	"${COMPOSE[@]}" exec -T caddy wget -q --no-check-certificate -O /dev/null https://127.0.0.1:8443/health || fail "caddy /health failed"
 	"${COMPOSE[@]}" exec -T n8n wget -q -O /dev/null http://127.0.0.1:5678/healthz || fail "n8n /healthz failed"
 	"${COMPOSE[@]}" exec -T registry wget -q -O /dev/null http://127.0.0.1:5000/v2/ || fail "registry /v2/ failed"
 	log "caddy /health, n8n /healthz, registry /v2/ all answered"

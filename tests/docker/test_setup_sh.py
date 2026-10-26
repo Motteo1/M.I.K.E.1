@@ -19,6 +19,7 @@ the P4-T02 compose topology without executing privileged steps:
 from __future__ import annotations
 
 import re
+import shutil
 import subprocess  # nosec B404 - fixed-argv bash syntax check
 from pathlib import Path
 
@@ -44,7 +45,7 @@ def test_setup_sh_exists() -> None:
 
 def test_setup_bash_syntax_valid() -> None:
     result = subprocess.run(  # nosec B603, B607 - fixed argv, repo-local file
-        ["bash", "-n", str(SETUP)], capture_output=True, text=True, check=False
+        [shutil.which("bash") or "bash", "-n", str(SETUP)], capture_output=True, text=True, check=False
     )
     assert result.returncode == 0, f"bash -n failed: {result.stderr}"
 

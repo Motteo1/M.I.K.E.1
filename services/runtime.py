@@ -93,7 +93,11 @@ _ALL_SERVICES = (
 )
 
 # Docker secrets mount point (§4.8); module constant so tests can redirect it.
-RUN_SECRETS_DIR = Path("/run/secrets")
+# MIKE_SECRETS_DIR lets the init stage copy the §4.8 files to a runtime-owned
+# staging dir on file-share-first hosts (Docker Desktop/virtiofs presents the
+# per-file secret mounts as root-owned 0600 — see the entrypoint privilege
+# staging block); on a Linux daemon the default path applies unchanged.
+RUN_SECRETS_DIR = Path(os.environ.get("MIKE_SECRETS_DIR", "/run/secrets"))
 
 
 # ── configuration (§4.8: secrets via Docker secret files, never env values) ──

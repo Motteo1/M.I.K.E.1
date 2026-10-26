@@ -6,7 +6,11 @@
 FROM mike-base:local
 
 # docker SDK for RealDockerExecutor (the base image ships the rest).
+# Temporarily root: the base image switches to uid 10001, so pip installs into
+# the shared venv must run before that (mirrors the base-image install phase).
+USER 0:0
 RUN uv pip install --python /app/.venv/bin/python "docker>=7.1,<8"
+USER 10001:10001
 
 COPY docker/services/docker-proxy/entrypoint.sh /usr/local/bin/entrypoint.sh
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint.sh"]
