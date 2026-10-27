@@ -408,8 +408,10 @@ class TestOtelBridge:
         rows = dbsession.query(TraceLog).all()
         assert len(rows) == 1
         assert rows[0].operation == "task.create"
-        # OTel SDK resource default (no Resource override in the test provider)
-        assert rows[0].service_name == "unknown_service"
+        # OTel SDK resource default (no Resource override in the test provider);
+        # SDK >=1.45 appends the language ("unknown_service:python"), earlier
+        # SDKs left service.name unset (exporter default "unknown_service").
+        assert rows[0].service_name.startswith("unknown_service")
         assert rows[0].duration_ms is not None
 
     def test_exporter_empty_batch_success(self, dbsession: Session) -> None:

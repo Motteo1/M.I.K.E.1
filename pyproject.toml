@@ -39,7 +39,10 @@ dependencies = [
     # pypdf is the maintained successor of PyPDF2 (same PdfReader/errors API);
     # PyPDF2 3.0.1 is EOL and PYSEC-2026-1835 is only fixed in the pypdf line.
     "pypdf>=3.9.0,<7.0",
-    "Pillow>=10.4.0,<13.0",
+    # Cap raised 2026-10-27 (CI dependency audit): <13.0 pinned 12.3.0, which
+    # carries 37 advisories (incl. GHSA-78g4-xqwv-q3g8, CVE-2026-114501,
+    # CVE-2026-112398); all fixed in 13.0.0.
+    "Pillow>=13.0.0,<14.0",
     "pytesseract>=0.3.13,<1.0",
     # Document generation
     "Jinja2>=3.1.0,<4.0",
