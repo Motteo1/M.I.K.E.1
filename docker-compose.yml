@@ -110,7 +110,7 @@ services:
     restart: unless-stopped
 
   ollama:
-    image: ollama/ollama:0.5
+    image: ollama/ollama:0.5.7
     container_name: mike-ollama
     networks:
       backend:
@@ -129,7 +129,7 @@ services:
     restart: unless-stopped
 
   chroma:
-    image: chromadb/chroma:1.0
+    image: chromadb/chroma:1.0.0
     container_name: mike-chroma
     networks:
       backend:
