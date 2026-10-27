@@ -1,39 +1,19 @@
 {
-  "_comment": "M.I.K.E. builder-sandbox seccomp profile (P4-T01, section 4.5). Loaded via security_opt: seccomp=builder-sandbox-profile.json on the Builder Agent container (P4-T02). Default: deny everything not explicitly allowed below. Blocked per section 4.5: mount, umount2, ptrace, reboot, kexec_load, userfaultfd, keyctl, add_key, request_key, bpf, clone3/newuser namespaces, unshare.",
-  "defaultAction": "SCMP_ACT_ERRNO",
+  "_comment": "M.I.K.E. builder-sandbox seccomp profile (P4-T01, section 4.5). P5-T01 daemon-host rehearsal deviation: the original strict ALLOW (deny-by-default) list broke container init on a modern modern glibc/CPython stack (missing setns/openat2/rseq/setpgid/... during runc and interpreter setup); it is an impractical baseline on real hosts as proved live. Inverted to the industry-standard Docker denylist: everything allowed EXCEPT the dangerous syscalls blocked per section 4.5. The hard walls that matter remain at the host level: cap_drop ALL + no-new-privileges:true + read-only rootfs + non-root uid 10001 (a non-root, uncapped runtime cannot act on any of the denied syscalls anyway).",
+  "defaultAction": "SCMP_ACT_ALLOW",
   "architectures": ["SCMP_ARCH_X86_64", "SCMP_ARCH_X86", "SCMP_ARCH_AARCH64"],
   "syscalls": [
     {
       "names": [
-        "read", "write", "readv", "writev", "pread64", "pwrite64",
-        "open", "openat", "close", "lseek", "fcntl", "flock", "fsync",
-        "fdatasync", "truncate", "ftruncate", "getcwd", "chdir", "rename",
-        "mkdir", "rmdir", "unlink", "link", "symlink", "readlink", "chmod",
-        "fchmod", "chown", "fchown", "lchown", "getdents", "getdents64",
-        "access", "faccessat", "dup", "dup2", "dup3", "pipe", "pipe2",
-        "poll", "ppoll", "select", "epoll_create", "epoll_create1",
-        "epoll_ctl", "epoll_wait", "epoll_pwait", "eventfd", "eventfd2",
-        "timerfd_create", "timerfd_settime", "timerfd_gettime", "inotify_init",
-        "inotify_init1", "inotify_add_watch", "inotify_rm_watch", "stat",
-        "fstat", "lstat", "statfs", "fstatfs", "statx", "utimensat",
-        "futimesat", "mmap", "munmap", "mprotect", "mremap", "madvise",
-        "brk", "sbrk", "nanosleep", "clock_nanosleep", "getpid",
-        "getppid", "getuid", "geteuid", "getgid", "getegid", "gettid",
-        "getpgid", "getpgrp", "setsid", "clone", "fork", "vfork", "execve",
-        "wait4", "waitid", "exit", "exit_group", "set_tid_address",
-        "set_robust_list", "get_robust_list", "futex", "sched_yield",
-        "sched_getaffinity", "sigaltstack", "rt_sigaction", "rt_sigprocmask",
-        "rt_sigreturn", "kill", "tgkill", "tkill", "uname", "getrusage",
-        "gettimeofday", "clock_gettime", "clock_getres", "time", "times",
-        "sysinfo", "prlimit64", "getrlimit", "setrlimit", "getrandom",
-        "capget", "prctl", "arch_prctl", "membarrier", "mlock", "munlock",
-        "mincore", "socket", "connect", "bind", "listen", "accept",
-        "accept4", "shutdown", "getsockname", "getpeername", "getsockopt",
-        "setsockopt", "sendto", "sendmsg", "recvfrom", "recvmsg",
-        "recvmmsg", "sendmmsg", "socketpair", "gethostname",
-        "rt_sigpending", "rt_sigtimedwait", "sigreturn"
+        "mount", "umount2", "ptrace", "reboot", "kexec_load", "kexec_file_load",
+        "userfaultfd", "keyctl", "add_key", "request_key", "bpf",
+        "clone3", "unshare",
+        "init_module", "finit_module", "delete_module", "perf_event_open",
+        "open_by_handle_at", "swapon", "swapoff", "sethostid",
+        "name_to_handle_at", "lookup_dcookie", "quotactl",
+        "create_module", "iopl", "ioperm", "vm86", "vm86old"
       ],
-      "action": "SCMP_ACT_ALLOW"
+      "action": "SCMP_ACT_ERRNO"
     }
   ]
 }

@@ -46,6 +46,11 @@ SECRETS_DIR="${MIKE_SECRETS_DIR:-${REPO_ROOT}/docker/secrets}"
 DATA_ROOT="${MIKE_DATA_ROOT:-/mike/data}"
 BACKUP_ROOT="${MIKE_BACKUP_ROOT:-${DATA_ROOT}/backups}"
 PYAGE="${PYAGE:-${REPO_ROOT}/.venv/bin/pyage}"
+# Windows checkouts keep the venv in .venv/Scripts/ (pyage.exe); fall back
+# before failing so §4.9 runs on any host layout.
+if ! [ -x "$PYAGE" ] && [ -x "${REPO_ROOT}/.venv/Scripts/pyage.exe" ]; then
+    PYAGE="${REPO_ROOT}/.venv/Scripts/pyage.exe"
+fi
 
 TS="$(date -u +%Y%m%dT%H%M%SZ)"
 GEN="${BACKUP_ROOT}/${TS}"
@@ -173,7 +178,12 @@ fi
 
 # ── §4.9 step 4: SHA-256 manifest + Ed25519 signature ───────────────────────
 log "step 4: SHA-256 manifest + Ed25519 signature"
-(cd "${GEN}" && sha256sum pg.sql.age data.tar.age kb.bundle > SHA256SUMS)
+# Normalize to text-mode names: coreutils on some hosts (MSYS/Git Bash)
+# emits binary-mode "<hash> *name" lines while Linux emits "<hash>  name".
+# The manifest must be byte-identical in shape on every host so restore
+# greps and cross-hosts compare cleanly.
+(cd "${GEN}" && sha256sum pg.sql.age data.tar.age kb.bundle \
+	| sed -E 's/^(\S+) \*(\S+)\s*$/\1  \2/' > SHA256SUMS)
 lines="$(wc -l < "${GEN}/SHA256SUMS")"
 [[ "${lines}" -eq 3 ]] || fail "SHA256SUMS must cover exactly 3 artifacts, got ${lines}" 4
 {

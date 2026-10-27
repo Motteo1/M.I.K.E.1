@@ -15,6 +15,7 @@ Locks two deliverables against the real record:
 from __future__ import annotations
 
 import re
+import shutil
 import subprocess  # nosec B404 - fixed-argv bash syntax check
 from pathlib import Path
 
@@ -38,11 +39,34 @@ def test_go_recorded_in_signoff() -> None:
 
 
 def test_daemon_items_still_honest_after_go() -> None:
-    """A GO on the sign-off must not fabricate the live rehearsals."""
+    """A GO on the sign-off must not fabricate the live rehearsals.
+
+    Items 7-11 split by OBSERVED state (2026-10-21/25 daemon-host rehearsal
+    round, recorded on the task board): a row with no live run yet stays ⏳
+    and must cite the daemon-gated command it awaits; a row flipped ✅ must
+    carry the live-rehearsal date that earned the flip (a verification date
+    plus the recorded live evidence — drill exit 0, PG16 head, backup
+    generation). A ✅ without a live date is fabrication.
+    """
     rows = [line for line in CHECKLIST_TEXT.splitlines() if re.match(r"^\|\s*[7-9]\s*\|", line)]
     rows += [line for line in CHECKLIST_TEXT.splitlines() if re.match(r"^\|\s*1[01]\s*\|", line)]
+    gated = (
+        "make smoke",
+        "make offline-drill",
+        "setup.sh",
+        "pytest -m docker",
+        "make backup",
+        "make restore",
+    )
     for row in rows:
-        assert "⏳" in row, f"daemon-gated row must stay pending: {row[:60]}"
+        if "⏳" in row:
+            assert any(g in row for g in gated), (
+                f"pending row must cite the gated command it awaits: {row[:80]}"
+            )
+        else:
+            assert re.search(r"2026-10-2\d", row), (
+                f"done row must carry its live-rehearsal date: {row[:80]}"
+            )
 
 
 def test_item14_go_without_fabricating_evidence() -> None:
@@ -62,7 +86,7 @@ def test_item14_go_without_fabricating_evidence() -> None:
 def test_bootstrap_exists_and_valid_bash() -> None:
     assert BOOTSTRAP.is_file(), "scripts/bootstrap.sh is the bring-up deliverable"
     result = subprocess.run(  # nosec B603, B607 - fixed argv, repo-local file
-        ["bash", "-n", str(BOOTSTRAP)], capture_output=True, text=True, check=False
+        [shutil.which("bash") or "bash", "-n", str(BOOTSTRAP)], capture_output=True, text=True, check=False
     )
     assert result.returncode == 0, f"bash -n failed: {result.stderr}"
 

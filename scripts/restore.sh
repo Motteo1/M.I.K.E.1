@@ -38,6 +38,11 @@ umask 077
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PYAGE="${PYAGE:-${REPO_ROOT}/.venv/bin/pyage}"
+# Windows checkouts keep the venv in .venv/Scripts/ (pyage.exe); fall back
+# before failing so §4.9 runs on any host layout.
+if ! [ -x "$PYAGE" ] && [ -x "${REPO_ROOT}/.venv/Scripts/pyage.exe" ]; then
+    PYAGE="${REPO_ROOT}/.venv/Scripts/pyage.exe"
+fi
 SECRETS_DIR="${MIKE_SECRETS_DIR:-${REPO_ROOT}/docker/secrets}"
 DATA_ROOT="${MIKE_DATA_ROOT:-/mike/data}"
 COMPOSE=(docker compose -f "${REPO_ROOT}/docker-compose.yml")

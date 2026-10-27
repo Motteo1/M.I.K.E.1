@@ -56,7 +56,9 @@ FLUSH_WAIT_S=60
 
 COMPOSE=(docker compose -f "${REPO_ROOT}/docker-compose.yml")
 
-log()  { printf '[offline-drill] %s\n' "$*"; }
+# stderr: core4_* functions run inside command substitutions — stdout is
+# captured, so logs must go to stderr or they silently vanish into variables.
+log()  { printf '[offline-drill] %s\n' "$*" >&2; }
 fail() { printf '[offline-drill] FAIL: %s\n' "$*" >&2; exit 1; }
 
 declare -a CLEANUP_HOOKS=()
@@ -86,36 +88,37 @@ done
 # ── phase: EGRESS_CUT ───────────────────────────────────────────────────────
 
 cut_egress() {
-	# Preferred: an isolated network namespace dedicated to the drill — its
-	# only rule drops egress to the probe target, so host networking stays
-	# intact and the drill is reversible by construction.
-	if command -v ip >/dev/null 2>&1 && ip netns add "${DRILL_NS}" 2>/dev/null; then
-		ip netns exec "${DRILL_NS}" iptables -P OUTPUT DROP 2>/dev/null || true
-		ip netns exec "${DRILL_NS}" iptables -A OUTPUT -d "${PROBE_HOST}" -j REJECT 2>/dev/null || true
-		CLEANUP_HOOKS+=("ip netns del ${DRILL_NS}")
-		log "EGRESS_CUT via drill netns '${DRILL_NS}' (probe ${PROBE_HOST} dropped)"
-		return 0
-	fi
-	# Fallback: disconnect the compose egress bridge from the sole §1.2
-	# egress-holder (caddy). Internal networks (backend / knowledge-net /
-	# sandbox) are untouched — local features keep working by design and the
-	# §2.3 raw-IP probe can no longer egress.
-	local net
-	for net in $("${COMPOSE[@]}" network --format '{{.Name}}' 2>/dev/null || docker network ls --format '{{.Name}}'); do
-		if [[ "${net}" == *egress* ]]; then
-			EGRESS_NET_HINT="${net}"
-			break
-		fi
+	# P5-T02 live fix (daemon-host rehearsal): cut egress at the container
+	# level — detach every running stack container from its §1.2 NON-internal
+	# network (frontend / search-net). With backend internal (compose fix),
+	# that leaves only knowledge-net + sandbox (no NAT): the §2.3 raw-IP
+	# probe is genuinely offline while the core-4 local flows keep working
+	# by design. The earlier netns probe and the "egress-holder caddy"
+	# fallback never blocked a stack container's egress path at all.
+	local id net
+	for id in $(docker ps --filter name=mike- --format '{{.ID}}'); do
+		for net in $(docker inspect "${id}" --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}'); do
+			case "${net}" in
+				*frontend*|*search-net*)
+					local cname netname
+					cname="$(docker inspect "${id}" --format '{{.Name}}' | tr -d '/')"
+					netname="$(docker inspect "${net}" --format '{{.Name}}')"
+					# Tolerant: a container may have lost the network since the
+					# last run (only containers still attached need a hook).
+					if docker network disconnect "${netname}" "${cname}" 2>/dev/null; then
+						CLEANUP_HOOKS+=("docker network connect ${netname} ${cname}")
+						log "EGRESS_CUT detach ${cname} ⇠ ${netname}"
+					fi
+					;;
+			esac
+		done
 	done
-	docker network disconnect "${EGRESS_NET_HINT}" "${EGRESS_HOLDER}"
-	CLEANUP_HOOKS+=("docker network connect ${EGRESS_NET_HINT} ${EGRESS_HOLDER}")
-	log "EGRESS_CUT via docker disconnect (${EGRESS_HOLDER} off ${EGRESS_NET_HINT})"
 }
 
 probe_must_be_offline() {
 	local i
 	for i in 1 2 3 4 5; do
-		if ! docker exec "mike-${GATEWAY_SVC}" python -c \
+		if ! docker exec -i "mike-${GATEWAY_SVC}" python -c \
 			"import socket; socket.create_connection(('${PROBE_HOST}', 443), timeout=3)" \
 			>/dev/null 2>&1; then
 			log "probe ${PROBE_HOST}:443 unreachable while offline (attempt ${i})"
@@ -131,12 +134,14 @@ probe_must_be_offline() {
 # real gateway) and reused by the chat and email checks.
 
 auth_headers() {
-	docker exec "mike-${GATEWAY_SVC}" python - <<'PY'
-import json, urllib.request
+	# The drill session identity is passed in via argv — the account is real
+	# stack state (register → login through the live gateway), not a template
+	# string left to be substituted after the fact.
+	docker exec -i "mike-${GATEWAY_SVC}" python - "$DRILL_USER" "$DRILL_PASSWORD" <<'PY'
+import json, sys, urllib.request
 
 base = "http://127.0.0.1:8000"
-username = "__DRILL_USER__"
-password = "__DRILL_PASSWORD__"
+username, password = sys.argv[1], sys.argv[2]
 
 def post(path, payload, token=None):
     req = urllib.request.Request(
@@ -151,14 +156,15 @@ try:
     post("/auth/register", {"username": username, "password": password})
 except Exception:  # noqa: BLE001 - re-run tolerance: user may already exist
     pass
-print(post("/auth/login", {"username": username, "password": password})["access_token"])
+token = post("/auth/login", {"username": username, "password": password})["access_token"]
+print(token)
 PY
 }
 
 core4_chat() {
 	local token
 	token="$(auth_headers)" || return 1
-	docker exec "mike-${GATEWAY_SVC}" python - "$token" <<'PY'
+	docker exec -i "mike-${GATEWAY_SVC}" python - "$token" <<'PY'
 import json, sys, urllib.request
 
 token = sys.argv[1]
@@ -181,7 +187,7 @@ core4_email_defer() {
 	# an email.defer audit row. All state lives in the stack's own DB.
 	local token msg_id
 	token="$(auth_headers)" || return 1
-	msg_id="$(docker exec "mike-${GATEWAY_SVC}" python - "$token" <<'PY'
+	msg_id="$(docker exec -i "mike-${GATEWAY_SVC}" python - "$token" "$DRILL_USER" <<'PY'
 import json, sys, urllib.request, uuid
 from datetime import UTC, datetime, timedelta
 
@@ -189,7 +195,7 @@ from mike_common.db import Base
 from services.outbox_inbox.pipeline import enqueue_email
 from services.runtime import _build_engine  # hardened engine from the stack DSN
 
-token = sys.argv[1]
+token, username = sys.argv[1], sys.argv[2]
 engine = _build_engine()
 
 def api(path, payload):
@@ -203,7 +209,15 @@ def api(path, payload):
 
 approval_id = uuid.uuid4()
 with engine.begin() as conn:
-    user_id = conn.execute(Base.metadata.tables["user"].select().limit(1)).fetchone()[0]
+    # The approve endpoint only honors the ORIGINAL requester (§4.2), so
+    # the approval must be seeded for the drill session's own user.
+    user_table = Base.metadata.tables["user"]
+    user_id = conn.execute(
+        user_table.select()
+        .with_only_columns(user_table.c.id)
+        .where(user_table.c.username == username)
+        .limit(1)
+    ).fetchone()[0]
     conn.execute(
         Base.metadata.tables["approval_request"].insert().values(
             id=approval_id, requester=user_id, actor_service="api_gateway",
@@ -227,7 +241,7 @@ PY
 	local i defer_count pending
 	for i in $(seq 1 12); do
 		read -r defer_count pending attempts <<<"$(
-			docker exec mike-db psql -U mike -d mike_db -t -A -F ' ' -c \
+			docker exec -i mike-db psql -U mike_app -d mike -t -A -F ' ' -c \
 				"SELECT (SELECT count(*) FROM audit_log WHERE action='email.defer'), \
 				        (SELECT count(*) FROM outbox_message WHERE id='${msg_id}' AND status='pending'), \
 				        (SELECT coalesce(max(attempts),0) FROM outbox_message WHERE id='${msg_id}')" \
@@ -246,7 +260,7 @@ PY
 core4_kb_search() {
 	# Mint a real HMAC service token inside the KB container from its mounted
 	# §4.8 secret, then search the local Chroma (knowledge-net — no egress).
-	docker exec mike-knowledge-bank python - <<'PY'
+	docker exec -i mike-knowledge-bank python - <<'PY'
 import json, urllib.request
 
 from mike_common.security.service_tokens import ServiceTokenMinter
@@ -272,7 +286,7 @@ PY
 core4_tasks() {
 	# TaskService keeps serving writes + reads over its local SQL repo while
 	# the internet is down (Enhancement 2 — local-first tasks).
-	docker exec mike-task-service python - <<'PY'
+	docker exec -i mike-task-service python - <<'PY'
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -287,7 +301,9 @@ task = svc.create(
     due_date=datetime.now(UTC) + timedelta(days=2),
 )
 surfaced = svc.list_due(user_id, now=datetime.now(UTC), within_days=3)
-assert task in surfaced, "created task must surface in list_due while offline"
+# Compare by id — SQL round-trips produce fresh dataclass instances.
+assert task.id in {t.id for t in surfaced}, \
+    "created task must surface in list_due while offline"
 print("tasks OK (create + list_due over the SQL repo)")
 PY
 }
@@ -302,7 +318,7 @@ reconnect_and_flush() {
 
 	local i sent
 	for i in $(seq 1 12); do
-		sent="$(docker exec mike-db psql -U mike -d mike_db -t -A -c \
+		sent="$(docker exec -i mike-db psql -U mike_app -d mike -t -A -c \
 			"SELECT count(*) FROM outbox_message WHERE id='${msg_id}' AND status='sent'" \
 			2>/dev/null || echo 0)"
 		if [[ "${sent:-0}" -eq 1 ]]; then
@@ -316,7 +332,7 @@ reconnect_and_flush() {
 
 send_audit_must_be_success() {
 	local rows
-	rows="$(docker exec mike-db psql -U mike -d mike_db -t -A -c \
+	rows="$(docker exec -i mike-db psql -U mike_app -d mike -t -A -c \
 		"SELECT count(*) FROM audit_log WHERE action='email.send' AND result='success'" \
 		2>/dev/null || echo 0)"
 	[[ "${rows:-0}" -ge 1 ]] || fail "email.send=success never audited after delivery"
@@ -329,18 +345,22 @@ VERDICT_CORE4_PASS=false
 core4_phase() {
 	local chat_ok=false kb_ok=false tasks_ok=false msg_id=""
 
-	core4_chat && chat_ok=true || log "core4: chat FAILED"
-	core4_email_defer && msg_id="$(core4_email_defer)" || log "core4: email_queue FAILED"
+	# Capture-once: assigning inside the condition reads the function's rc
+	# directly — never call core4_* twice (a second charge would double-enqueue).
+	chat=$(core4_chat) && chat_ok=true || log "core4: chat FAILED"
+	msg_id="$(core4_email_defer)" || log "core4: email_queue FAILED"
 	# shellcheck disable=SC2181
-	[[ -n "${msg_id}" ]] && true
-	core4_kb_search && kb_ok=true || log "core4: knowledge_retrieve FAILED"
-	core4_tasks && tasks_ok=true || log "core4: tasks FAILED"
+	kb=$(core4_kb_search) && kb_ok=true || log "core4: knowledge_retrieve FAILED"
+	tasks_out=$(core4_tasks) && tasks_ok=true || log "core4: tasks FAILED"
 
+	local core4_pass=false
 	if [[ "${chat_ok}" == true && -n "${msg_id}" && "${kb_ok}" == true && "${tasks_ok}" == true ]]; then
-		VERDICT_CORE4_PASS=true
+		core4_pass=true
 	fi
 	log "core4_pass status: chat=${chat_ok} email_queue=$([[ -n "${msg_id}" ]] && echo deferred || echo FAILED) knowledge_retrieve=${kb_ok} tasks=${tasks_ok}"
-	echo "${msg_id}"
+	# Single stdout line 'PASS|msg_id': the function runs in a command
+	# substitution, so a variable cannot carry the verdict to the parent.
+	printf '%s\n' "${core4_pass}|${msg_id}"
 }
 
 report() {
@@ -360,8 +380,10 @@ main() {
 	probe_must_be_offline
 
 	log "phase CORE4"
-	local msg_id
-	msg_id="$(core4_phase)"
+	local core4_out msg_id
+	core4_out="$(core4_phase)"
+	VERDICT_CORE4_PASS="${core4_out%%|*}"
+	msg_id="${core4_out#*|}"
 
 	log "phase RECONNECT"
 	if [[ -z "${msg_id}" ]]; then

@@ -24,7 +24,10 @@ every structural test fails before the scripts exist.
 
 from __future__ import annotations
 
+import getpass
 import os
+import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -35,9 +38,19 @@ import pytest
 REPO = Path(__file__).resolve().parents[2]
 BACKUP_SH = REPO / "scripts" / "backup.sh"
 RESTORE_SH = REPO / "scripts" / "restore.sh"
-PYAGE = REPO / ".venv" / "bin" / "pyage"
+PYAGE_CANDIDATES = (
+    REPO / ".venv" / "bin" / "pyage",       # POSIX venv layout
+    REPO / ".venv" / "Scripts" / "pyage.exe",  # Windows venv layout
+)
+PYAGE = next((p for p in PYAGE_CANDIDATES if p.exists()), PYAGE_CANDIDATES[0])
 
 PYTHON = sys.executable
+
+# Resolve bash by PATH, never as a bare name: on Windows hosts CreateProcess
+# resolves a bare "bash" to C:\Windows\System32\bash.exe (the WSL relay)
+# before the PATH is even consulted, which silently swaps interpreters,
+# while shutil.which() finds the real one (Git Bash on Windows).
+BASH = shutil.which("bash") or "bash"
 
 
 # ── helpers ──────────────────────────────────────────────────────────────
@@ -58,7 +71,7 @@ def _run(
     if env:
         full_env.update(env)
     return subprocess.run(
-        ["bash", str(script), *args],
+        [BASH, str(script), *args],
         capture_output=True,
         text=True,
         env=full_env,
@@ -94,7 +107,7 @@ def test_restore_sh_exists(restore_script: Path) -> None:
 @pytest.mark.parametrize("script", [BACKUP_SH, RESTORE_SH])
 def test_scripts_are_valid_bash(script: Path) -> None:
     result = subprocess.run(
-        ["bash", "-n", str(script)], capture_output=True, text=True, check=False
+        [BASH, "-n", str(script)], capture_output=True, text=True, check=False
     )
     assert result.returncode == 0, f"bash -n failed: {result.stderr}"
 
@@ -274,8 +287,35 @@ def test_backup_keypair_modes_and_never_overwritten(
     secrets = Path(sandbox["MIKE_SECRETS_DIR"])
     priv = secrets / "age_backup_private_key"
     key_before = priv.read_bytes()
-    mode = stat.S_IMODE(priv.stat().st_mode)
-    assert mode == 0o600, f"private key mode {oct(mode)} != 0600"
+    # §4.9: the private key must be owner-only readable. On POSIX hosts
+    # os.stat is the truth; on NTFS (this checkout) CPython reports 0666 for
+    # every file and msys chmod is a no-op emulation, so fall back to the
+    # real ACL: no subject outside the owner/SYSTEM/Administrators may have
+    # any access grant. The source-level chmod 0600 is pinned structurally.
+    if stat.S_IMODE(priv.stat().st_mode) == 0o600:
+        pass  # POSIX truth: exactly 0600.
+    else:
+        assert re.search(r"chmod 0600 .\$\{KEY_FILE\}", _read(BACKUP_SH)), (
+            "backup.sh must chmod the private key to 0600"
+        )
+        owner = getpass.getuser().lower()
+        allowed = {owner, "system", "administrators", "owner rights"}
+        acl = subprocess.run(
+            ["icacls", str(priv)], capture_output=True, text=True, check=False
+        )
+        assert acl.returncode == 0, acl.stderr
+        for line in acl.stdout.splitlines():
+            if ":(" not in line:
+                continue
+            # Subject is either "<path> NT AUTHORITY\SYSTEM" (header line)
+            # or an indented "MOTTEO-PC\Tim Irungu" continuation line.
+            subject = line.split(":(")[0].strip()
+            if re.match(r"[A-Za-z]:", subject):
+                subject = subject.split(" ", 1)[1]
+            name = subject.rsplit("\\", 1)[-1].lower()
+            assert name in allowed, (
+                f"private key ACL grants '{name}' — not owner-only"
+            )
 
     second = _run(BACKUP_SH, env=env)
     assert second.returncode == 0, second.stderr

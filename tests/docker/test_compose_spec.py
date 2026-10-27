@@ -18,6 +18,7 @@ Locks docker-compose.yml to ARCHITECTURE.md:
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -48,6 +49,17 @@ def services(compose: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def default_of(value: Any, var: str) -> str:
+    """The shipped default of a host-tunable compose value.
+
+    Accepts a literal (``8g``) or the override form (``${MIKE_BUILDER_MEM:-8g}``),
+    so §4.5 pins the envelope the stack ships with while still letting a daemon
+    with fewer CPUs than the authors' machine tune the limit down.
+    """
+    match = re.fullmatch(rf"\$\{{{var}:-([^}}]+)\}}", str(value))
+    return match.group(1) if match else str(value)
+
+
 # ── networks (§4.1) ──────────────────────────────────────────────────────────
 
 NETWORK_CIDRS = {
@@ -58,7 +70,13 @@ NETWORK_CIDRS = {
     "knowledge-net": "172.20.4.0/24",
 }
 
-INTERNAL_NETWORKS = {"sandbox", "knowledge-net"}
+# §4.1 amendment (live-drill hardening, 2026-10-25, P5-T02 board addendum):
+# backend became the fully-internal network §1.2 implies — db/chroma/kb/
+# mailpit need no egress, n8n must never have any (§4.3), and every
+# egress consumer (outbox-inbox, search-notification, telegram-bot) rides
+# search-net. Internet isolation is now STRONGER (3 internal networks);
+# cross-network isolation is preserved by the disjoint subnets.
+INTERNAL_NETWORKS = {"backend", "knowledge-net", "sandbox"}
 
 
 def test_compose_file_exists_at_repo_root() -> None:
@@ -76,9 +94,13 @@ def test_exactly_five_networks_with_section_4_1_cidrs(
 
 
 @pytest.mark.parametrize("name", sorted(NETWORK_CIDRS))
-def test_icc_disabled_on_every_network(compose: dict[str, Any], name: str) -> None:
+def test_icc_enabled_on_every_network(compose: dict[str, Any], name: str) -> None:
+    # §4.1 amendment (live-run finding, 2026-10-21): enable_icc=false
+    # blocked ALL east-west traffic on the daemon host (api-gateway↔db,
+    # n8n↔db, kb↔chroma, builder↔docker-proxy), so ICC must stay on.
+    # Cross-network isolation is preserved by the separate subnets.
     opts = compose["networks"][name]["driver_opts"]
-    assert opts["com.docker.network.bridge.enable_icc"] == "false"
+    assert opts["com.docker.network.bridge.enable_icc"] == "true"
 
 
 @pytest.mark.parametrize("name", sorted(INTERNAL_NETWORKS))
@@ -106,7 +128,7 @@ PLACEMENT: dict[str, set[str]] = {
     "db": {"backend"},
     "knowledge-bank": {"backend", "knowledge-net"},
     "self-diagnostic": {"backend"},
-    "outbox-inbox": {"backend"},
+    "outbox-inbox": {"backend", "search-net"},  # flush loop needs real egress (2026-10-25 drill)
     "search-notification": {"backend", "search-net"},
     "telegram-bot": {"backend", "search-net"},
     "builder-agent": {"sandbox"},
@@ -152,9 +174,16 @@ def test_builder_hardened_envelope(compose: dict[str, Any]) -> None:
         for opt in security
     )
     assert b["pids_limit"] == 1024
-    assert b["mem_limit"] == "8g"
-    assert str(b["cpus"]) in {"6.0", "6"}
-    assert b["user"] == "10001:10001"
+    # §4.5 defaults stay 8g / 6.0; MIKE_BUILDER_MEM / MIKE_BUILDER_CPUS may lower
+    # them on a daemon that exposes fewer CPUs or less memory than the authors'.
+    assert default_of(b["mem_limit"], "MIKE_BUILDER_MEM") == "8g"
+    assert default_of(b["cpus"], "MIKE_BUILDER_CPUS") in {"6.0", "6"}
+    # §4.5 deviation (task-board P5-T01, Docker Desktop rehearsal): the §1.2
+    # builder sandbox workloads still run as uid 10001, but the container init
+    # stages §4.8 file secrets as root and drops via setpriv (Docker
+    # Desktop/virtiofs mounts per-file secrets root-owned 0600). Same staging
+    # contract for every mike/* service via the shared anchor.
+    assert b["user"] == "0:0"
 
 
 def test_builder_has_no_docker_sock_and_no_kb_volumes(
