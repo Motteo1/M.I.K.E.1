@@ -82,15 +82,15 @@ Tool registrations live in `registered_tool`/`builder_job`. Two options:
 - **Schema rollback (only if the rollback includes reverting a migration):**
 
   ```bash
-  alembic downgrade 68fae8433f0f   # v1.0.0 is the only revision (base schema)
+  alembic downgrade red_team_run_01   # undo only P7-T08 (weekly_review)
+  alembic downgrade base              # full revert — drops all 42 tables
   ```
 
-  With a single migration there is exactly one downgrade target:
-  `68fae8433f0f` is the base 34-table schema itself, so `downgrade` from it
-  is `base` (drops all tables) — **never run this without the §4.9 backup
-  from Rule 0** and a follow-up `alembic upgrade head` after the revert.
-  Routine tool rollbacks never touch alembic: v1.0.0 has had no follow-up
-  revisions.
+  Phase 7 added eight chained revisions after the base schema; the single
+  head is `weekly_review_01`. Downgrade one revision to drop only the latest
+  table, or to `base` to drop everything — **never run the full revert
+  without the §4.9 backup from Rule 0** and a follow-up `alembic upgrade head`
+  after the revert. Routine tool rollbacks never touch alembic.
 
 ### 1.4 Images
 

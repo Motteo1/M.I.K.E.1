@@ -13,7 +13,7 @@ dependency audit) — the two source-of-truth documents:
 
 | Document | Role |
 |---|---|
-| [ARCHITECTURE.md](ARCHITECTURE.md) | The specification: 34-table data model, §3 API contracts, §4 security (approval engine, 5-layer prompt-injection defense, sandboxing, secrets, backup) |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | The specification: 42-table data model, §3 API contracts, §4 security (approval engine, 5-layer prompt-injection defense, sandboxing, secrets, backup) |
 | [TASK_BOARD.md](TASK_BOARD.md) | The pipeline tracker: Phases 1–5 done (spec → TDD → validation → deployment readiness → handover, Principal GO recorded 2026-09-27), Phase 6 post-GO enhancements P6-T01–T08 (P6-T01–T07 merged via PRs #54–#58; P6-T08 schedule manager landed 2026-10-11) |
 
 Docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [TASK_BOARD.md](TASK_BOARD.md) · [BUILD_VERIFICATION.md](BUILD_VERIFICATION.md)
@@ -349,7 +349,7 @@ mike/
 │   └── secrets/             #   RUNTIME-ONLY, gitignored, 0600 (created by setup.sh — never commit)
 │
 ├── tests/                   # Mirrors services/ + cross-cutting suites (pytest, asyncio auto):
-│   ├── models/              #   34-table model contracts + PG16 testcontainers (docker mark)
+│   ├── models/              #   42-table model contracts + PG16 testcontainers (docker mark)
 │   ├── db/                  #   Hardened DB engine factory contract (36 tests, P4-RH1)
 │   ├── security/            #   50-payload prompt-injection battery, 20-vector sandbox-escape battery
 │   ├── integration/         #   Real FastAPI apps over shared SQLite + embedded Chroma
@@ -361,7 +361,7 @@ mike/
 │   ├── runtime/             #   Entrypoint/worker/health wiring tests
 │   └── framework/           #   testing_framework mock/scenario suite
 │
-├── alembic/                 # migrations/ v1.0.0 — all 34 tables; pristine downgrade (P4-T06)
+├── alembic/                 # migrations/ v1.0.0 + Phase 7 chain — 42 tables; pristine downgrade
 ├── scripts/
 │   ├── smoke.sh             # First-build smoke: registry → build → up --wait → probe everything
 │   ├── bootstrap.sh         # One-command fresh-Linux bring-up: deps → uv → env → validate → stack
@@ -369,7 +369,7 @@ mike/
 │   ├── backup.sh            # §4.9 nightly backup: pg_dump + data tar + KB bundle →
 │   │                        #   age-encrypted (pyage), Ed25519-signed manifest, 30d/1y rotation
 │   ├── restore.sh           # §4.9 restore: verify-then-mutate, dry-run mode, Tier-3 gate
-│   ├── migration_roundtrip.py  # Re-runnable P4-T06 evidence: 34 tables up→down→up
+│   ├── migration_roundtrip.py  # Re-runnable evidence: 42 tables up→down→up
 │   └── secrets_scan.py      # TruffleHog-equivalent scan (9 formats + entropy) — CI gate
 │
 ├── coverage_phase3.json     # Tracked P3-T12 coverage evidence (phase gate artifact)

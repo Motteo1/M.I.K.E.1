@@ -33,6 +33,7 @@ P6-T01–T07 merged via PRs #54–#58).
 ├── ROLLBACK.md               reversal procedures (P5-T03)
 ├── GREEN_LIGHT_CHECKLIST.md  release go/no-go (P5-T04)
 ├── HANDOVER.md               handover release package (P5-T05)
+├── PHASE7_COMPLETION_REPORT.md  Phase 7 gates, acceptance evidence and GO/NO-GO
 ├── SIGNOFF_REQUEST.md        Principal sign-off record (P5-T06)
 ├── SYSTEM_MAP.md             this document
 ├── TASK_BOARD.md             per-task acceptance records (source of truth)
@@ -131,7 +132,7 @@ one-to-one with `services/`, so a new package gets a new band by convention.
 | `offline_drill.sh` | P5-T02 live offline drill: egress cut → core-4 → reconnect |
 | `backup.sh` / `restore.sh` | nightly backup + generation restore (exit codes 0–6) |
 | `secrets_scan.py` | repo secret scanner (0-findings gate) |
-| `migration_roundtrip.py` | 34-table up → downgrade → re-upgrade proof |
+| `migration_roundtrip.py` | 42-table up → downgrade → re-upgrade proof |
 
 ## 6. Dependency edges (real import/runtime relationships)
 
@@ -158,7 +159,7 @@ one-to-one with `services/`, so a new package gets a new band by convention.
   │  approval/* (single-use tokens)      │
   └──────────────────┬───────────────────┘
                      ▼
-        PostgreSQL 16 (34 tables, alembic head 68fae8433f0f)
+        PostgreSQL 16 (42 tables, alembic head weekly_review_01)
         Chroma (knowledge-net, KB's own vector store)
 ```
 

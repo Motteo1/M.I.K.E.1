@@ -164,7 +164,7 @@
 - UI vitest **35/35** (incl. 3 new ReminderBell contracts).
 - Honest caveat: reminder delivery is contract-tested at every seam (compute → dispatch → outbox → flush) but the **live end-to-end push** (calendar worker → Bot API on a daemon host) is daemon-gated like GREEN_LIGHT items 7–11.
 
-## PHASE 7 — RUNTIME AGENTS (P7-T00 … P7-T07, per PHASE7_AGENTS_BRIEF.md)
+## PHASE 7 — RUNTIME AGENTS (P7-T00 … P7-T08; T01–T07 per PHASE7_AGENTS_BRIEF.md, T08 extension)
 
 | ID | Task | Owner | Status | Notes |
 |---|---|---|---|---|
@@ -177,3 +177,23 @@
 | P7-T06 | Decision Support Agent (`mike.decision_support`) | Engineer | ✅ done (2026-11-01) | On-demand decision structuring (never a cron, never called by another agent): extracts options (explicit list, "A vs B", or do / do-not for "should I"), gathers four local evidence sources — KB notes incl. prior `type: decision` items, related tasks with state, conversation memory, caller-scoped audit history — and states gaps prominently (explicit note when no KB covers the decision). Memo: Decision / Options / What you already know / Gaps / optional "LLM perspective, not a recommendation" (only when requested); copy is non-directive (no "you should"/"I recommend"). Pure analysis: no task, calendar or email proposals — the only approval is a Tier 1 `decision_memo_save` pending proposal, `saved_kb_id` NULL unless approved. Fully offline (100% local evidence). Data: `decision_session` in migration `decision_session_01` from `research_session_01` (40th table, linear head). Surfaces: `POST /api/v1/decisions`, `GET /api/v1/decisions/sessions`, chat framing should I / help me decide / what are my options for. Module-only package `services/decision_support/` (no compose service). Tests: 24 new (20 service/schema + 4 gateway incl. chat framing) + §3.24 schema + 3-step scenario; RED confirmed (24 failing). |
 | P7-T07 | Red Team Agent (`mike.red_team`) | Engineer | ✅ done (2026-11-02) | Adversarial scanner inside `self_diagnostic`: versioned 50-payload battery in `services/self_diagnostic/red_team_payloads/` (PROMPT_INJECTION 15, SANDBOX_ESCAPE 10, APPROVAL_BYPASS 15, EXFILTRATION 10), every descriptor schema-validated before execution and payloads treated as data. Probes run shadowed against local fixtures only (CDATA balance + digest, PathValidator + lexical guard, approval floor preservation, output entropy/pattern scan), rotate by a logged seed, and a crashing probe counts as a bypass. Denied → `red_team.probe`/`denied` audit; bypass → `red_team.bypass`/`success`, Tier 3 `system_patch` approval (critical) with payload + observed response, and an outbox notification. `red_team_run` records seed/probes/findings/summary. Triggers: n8n nightly 03:00 (`MIKE_RED_TEAM_CRON`), post-patch hook, manual `POST /api/v1/diagnostic/red-team/run`. Migration `red_team_run_01` from `decision_session_01` (41st table, linear head; 17 workflows). Tests: 17 new (13 service/schema + 2 gateway + schema) + §3.25 + 3-step scenario; RED confirmed (17 failing). |
 | P7-T08 | Weekly Review Agent (`mike.weekly_review`) | Engineer | ✅ done (2026-11-03) | Eighth runtime agent, added after the brief's seven (extension recorded in ARCHITECTURE §8.8 and the roster). Forward-looking counterpart to T04's backward reflection: ISO-week window over the caller's own completed/carried/overdue tasks, confirmed meetings, notes added and resolved approvals; memo sections Week at a glance / Commitments / Decisions / What got in the way / Next week's three priorities (≤3, each backed by a carried task; explicit "No commitments recorded" when empty) / One question for you, with non-moralizing copy. Deterministic and fully offline; never mutates tasks, calendar or priorities; only approval is a Tier 1 `weekly_review_save` pending proposal (`saved_kb_id` NULL). `weekly_review` row per user/week (UNIQUE, re-runs update in place) in migration `weekly_review_01` from `red_team_run_01` (42nd table, linear head; 18 workflows). Surfaces: `POST /api/v1/weekly-review/run`, `GET /api/v1/weekly-review/reviews`, chat phrases weekly review / review my week / week in review; n8n `weekly-review-trigger.json` Sunday 19:00 (`MIKE_WEEKLY_REVIEW_CRON`). Tests: 20 new (16 service/schema + 4 gateway incl. chat trigger) + §3.26 schema + 3-step scenario; RED confirmed (20 failing). |
+
+### Phase 7 gate summary (2026-11-03, head `f3dfe61`)
+
+Eight runtime agents delivered tests-first, zero new compose services, all state
+changes through the approval engine. Acceptance records: P7-T01 … P7-T08 above.
+
+| Gate | Result |
+|---|---|
+| ruff | ✅ clean (`services/`, `tests/`, `scripts/`) |
+| mypy --strict | ✅ 350 files, no issues |
+| pytest `-m "not docker"` | ✅ 2,128 passed / 3 failed (Pango-only PDF tests, environment) / 5 deselected |
+| secrets_scan | ✅ 0 findings across 484 tracked files |
+| bandit | ✅ exit 0 |
+| pip-audit | ✅ no known vulnerabilities (5 documented ignores) |
+| migration round-trip | ✅ 42 tables, up → downgrade → up identical; single head `weekly_review_01` |
+| n8n inventory | ✅ 18 workflows, documented endpoints only |
+
+**GO/NO-GO:** **GO**, conditional on (1) confirming the GitHub Actions run is
+green on a Pango-equipped runner and (2) `make smoke` + `make offline-drill` on
+the Docker daemon host. Full report: `PHASE7_COMPLETION_REPORT.md`.

@@ -73,7 +73,7 @@ def test_suite_counts_cited() -> None:
 
 
 def test_migration_revision_cited() -> None:
-    assert "68fae8433f0f" in TEXT, "migration id must match the real head"
+    assert "weekly_review_01" in TEXT, "migration id must match the real head"
 
 
 def test_required_artifacts_cited() -> None:

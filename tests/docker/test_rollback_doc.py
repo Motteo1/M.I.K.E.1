@@ -49,11 +49,11 @@ def test_tool_deploy_stop_and_revert() -> None:
 
 
 def test_downgrade_targets_the_real_revision() -> None:
-    """The doc must name the actual migration id, not a placeholder."""
-    assert "68fae8433f0f" in TEXT, "downgrade target must be revision 68fae8433f0f"
-    # And that id must be the real head in alembic/versions/.
+    """The doc must name the actual previous revision, not a placeholder."""
+    assert "red_team_run_01" in TEXT, "downgrade target must be revision red_team_run_01"
+    # And that id must be a real revision in alembic/versions/.
     versions = list((REPO / "alembic" / "versions").glob("*.py"))
-    assert any("68fae8433f0f" in p.read_text(encoding="utf-8") for p in versions)
+    assert any("red_team_run_01" in p.read_text(encoding="utf-8") for p in versions)
 
 
 def test_tool_registry_seams_named() -> None:

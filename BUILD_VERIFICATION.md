@@ -8,7 +8,9 @@ overall release gate is the checklist at the end.
 > **Where we are in the pipeline:** Phases 1–5 complete (spec → tests-first
 > implementation → full validation → deployment readiness → handover; Principal
 > GO recorded 2026-09-27, daemon-host checklist items 7–11 still ⏳). Phase 6
-> post-GO enhancements (P6-T01–T07) are merged. This runbook is re-run verbatim
+> post-GO enhancements (P6-T01–T07) are merged, and Phase 7 (P7-T00–P7-T08,
+> eight runtime agents) is complete — see `PHASE7_COMPLETION_REPORT.md` for its
+> gate summary and GO/NO-GO. This runbook is re-run verbatim
 > on every clean-VM rehearsal — the expected counts below track the current HEAD.
 
 ---
@@ -83,7 +85,7 @@ uvx bandit -q -c pyproject.toml -r services/ tests/
 .venv/bin/python scripts/migration_roundtrip.py
 ```
 
-- **Expected:** `upgrade head` → exactly 34 tables → `downgrade base` →
+- **Expected:** `upgrade head` → exactly 42 tables → `downgrade base` →
   `re-upgrade` → identical inventory.
 - **Time:** < 30 s.
 - **Success:** exit 0, "byte-identical" table inventory printed. (The PG 16

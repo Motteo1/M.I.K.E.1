@@ -1751,7 +1751,7 @@ No conflicts identified between the 11 enhancements and core requirements.
 
 ---
 
-## 8. PHASE 7 ADDENDUM — RUNTIME AGENT ROSTER (in progress)
+## 8. PHASE 7 ADDENDUM — RUNTIME AGENT ROSTER (complete)
 
 Phase 7 (P7-T01…P7-T07, per PHASE7_AGENTS_BRIEF.md) adds seven runtime agents
 alongside the shipped stack, plus the T08 weekly-review extension requested after
@@ -1777,6 +1777,14 @@ at Phase 7 close.
 Agents never call other agents: each is a terminal producer consumed only by the
 Principal, the approval engine, and the notification surface. Cross-agent
 isolation is enforced by source-level contract tests (pattern: services/tool_recommender).
+
+**Phase 7 status: complete (2026-11-03, head `f3dfe61`).** All eight agents are
+implemented, wired and documented. Schema is at **42 tables** across **10
+revisions** with the single linear head `weekly_review_01`; the n8n inventory is
+**18 workflows**. Gates: ruff clean, mypy --strict clean (350 files), pytest
+2,128 passed (3 Pango-only PDF failures in the dev sandbox), secrets 0 findings
+(484 files), bandit 0, pip-audit 0, migration round-trip 42 tables identical.
+Evidence and the GO/NO-GO recommendation: `PHASE7_COMPLETION_REPORT.md`.
 
 ### 8.1 Inbox Triage Agent (P7-T01, `mike.inbox_triage`)
 
