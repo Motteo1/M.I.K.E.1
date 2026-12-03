@@ -65,6 +65,10 @@ Docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [TASK_BOARD.md](TASK_BOARD.md) · [B
 
 ## Status (2026-10-13)
 
+Per-phase snapshots (the test/service/table counts below are those recorded at
+each phase's close, not the current head; current counts: 42 tables, 18 n8n
+workflows, 23 packages — see SYSTEM_MAP.md and PHASE7_COMPLETION_REPORT.md).
+
 | Phase | Scope | Status |
 |---|---|---|
 | 1 — Specification & architecture | ARCHITECTURE.md signed | ✅ |
@@ -72,6 +76,7 @@ Docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [TASK_BOARD.md](TASK_BOARD.md) · [B
 | 3 — Validation | E2E sims, injection/escape batteries, static scans, 96% cov | ✅ |
 | 4 — Deployment readiness | 19 Docker images, compose, setup.sh, smoke, migrations, n8n workflows, §4.9 backup/restore, build doc, P4-RH1 robustness sweep (proxy-only runners, ownership-scoped task repo, job persistence, task views, hardened DB engine factory) | ✅ |
 | 5 — Final verification & handover | Clean-VM build, offline sim, rollback docs, GREEN_LIGHT checklist, handover package, sign-off request | ✅ **GO recorded 2026-09-27** — daemon-host items 7–11 remain before production bring-up |
+| 7 — Runtime agents | Eight agents: inbox triage, meeting prep, KB curator, reflection, research, decision support, red team, weekly review (T08 extension); 42 tables, 10 revisions, 18 workflows | ✅ P7-T00–P7-T08 (P7-T01–T07 per brief; T08 extension) |
 | 6 — Post-GO enhancements | Approval provenance (ui/telegram channel stamping + HMAC bridge), reminder delivery (UI pop-ups + Telegram push), tasks gateway surface (create/list/due/**complete**), security quick wins (CI quality gates, login brute-force lockout, maintenance cadence), tool recommendations (evidence-backed, offline heuristic), schedule manager (timeline/conflicts + flexible-activity auto-placement, tier-gated reschedule) | ✅ P6-T01–T08 (P6-T01–T07 merged via PRs #54–#58; P6-T08 landed 2026-10-11) |
 
 Phase 5 so far: **P5-T01** sandbox portion re-verified green on a fresh clone
@@ -163,8 +168,9 @@ call is an injected seam, with a deterministic heuristic fallback that keeps
 the surface working offline.
 
 **Schedule manager (P6-T08, 2026-10-11):** time management finally has a
-planner. A new `scheduled_activity` table (35th table, Alembic revision
-`a7f1c2d4e5b6`) feeds a pure resolver
+planner. A new `scheduled_activity` table (35th table at P6-T08, Alembic revision
+`a7f1c2d4e5b6` — historical; the schema is now 42 tables at head
+`weekly_review_01`) feeds a pure resolver
 (`services/calendar_service/schedule_manager.py`) that treats calendar
 events, quiet hours, and already-placed items as immovable busy windows and
 drops `flexible` activities into the gaps — priority 4 first, DAILY/WEEKLY

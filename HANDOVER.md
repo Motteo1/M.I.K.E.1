@@ -43,8 +43,9 @@ request to the live KB API would have failed auth**. Fixed positionally
 Contract-locked by `tests/docker/test_rollback_doc.py` (14 tests): tool-deploy
 rollback via the approval-gated audited proxy op `stop-container` (direct
 docker/compose stop documented as out-of-band), `git revert` (never
-force-push), soft registry status flip, honest single-revision alembic
-reality (head `68fae8433f0f` *is* the base schema), localhost:5000-only
+force-push), soft registry status flip, honest alembic reality **as of P5-T03** (then the head `68fae8433f0f` *was*
+the base schema; Phase 7 moved the head to `weekly_review_01` — see
+PHASE7_COMPLETION_REPORT.md), localhost:5000-only
 registry purge; KB rollback via `git log --grep="Approval:"`, git revert +
 Chroma re-index, archive→live move for deletes with a **fresh approval**
 (single-use tokens, replay refused); backup-first Rule 0 and the exact
@@ -66,7 +67,7 @@ commit above) — no side-channel artifacts:
 
 | Component | Location |
 |---|---|
-| Source (16 services + shared lib + UI) | `services/`, `services/shared/mike_common/`, `ui/` |
+| Source (17 runtime services + 6 non-runtime packages incl. 3 module-only agents + UI) | `services/`, `services/shared/mike_common/`, `ui/` |
 | Hardened DB engine factory (P4-RH1 Item 5) | `services/shared/mike_common/db/engine.py` + `tests/db/test_engine_factory.py` |
 | Deployment: 19-image compose stack | `docker-compose.yml`, `docker/`, `Makefile` (build-images/smoke) |
 | Environment template (84 vars, zero real values) | `env.example` |

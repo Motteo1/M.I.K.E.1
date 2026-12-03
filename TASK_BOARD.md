@@ -1,7 +1,7 @@
 # PROJECT MIKE — CENTRAL TASK BOARD
 
 > **Orion (PM) — Mandatory Engineering Pipeline (MEP) Tracker**
-> Last Updated: 2026-10-02 (Phases 1–5 signed off; Phase 6 post-GO enhancements P6-T01–T07 merged)
+> Last Updated: 2026-11-03 (Phases 1–6 complete; Phase 7 P7-T00–P7-T08 complete — see Phase 7 gate summary)
 >
 > **Phase Gate Record:** Phase 1 approved by Principal on 2026-09-13 — "Proceed to Phase 2" (signed off as-is, see ARCHITECTURE.md section 7 Errata).
 
@@ -14,7 +14,15 @@
 | 3 | Full Project Testing & Validation | QA | `complete` | ✅ exit criteria met 2026-09-20 (P3-T01–T12; awaiting formal gate review) |
 | 4 | Deployment Readiness & Operationalization | DevOps | `complete` | ✅ exit criteria met 2026-09-26 (P4-T01–T09 + P4-RH1; no formal gate review — GO covers it) |
 | 5 | Final Deployment Verification & Handover | Delivery | `complete` | ✅ Principal GO recorded 2026-09-27 (daemon-host checklist items 7–11 remain ⏳) |
-| 6 | Post-GO enhancements | Engineer | `complete` | ✅ P6-T01–T07 merged 2026-09-27 → 2026-10-02 (PRs #54–#58; not a gated phase) |
+| 6 | Post-GO enhancements | Engineer | `complete` | ✅ P6-T01–T08 merged 2026-09-27 → 2026-10-11 (T01–T07 via PRs #54–#58; T08 landed 2026-10-11; not a gated phase) |
+| 7 | Runtime agents | Engineer | `complete` | ✅ P7-T00–P7-T08 delivered 2026-10-27 → 2026-11-03; GO conditional on CI confirmation + daemon smoke/offline drill (PHASE7_COMPLETION_REPORT.md) |
+
+> **Historical records:** every acceptance row is a point-in-time record of
+> what was delivered and measured on that date (suite counts, table counts,
+> migration heads and workflow inventories included). Figures in older rows are
+> intentionally historical and may precede the current schema. Current state at
+> head `weekly_review_01`: 42 tables, 10 revisions, 18 workflows, 23 packages —
+> see `SYSTEM_MAP.md` and `PHASE7_COMPLETION_REPORT.md`.
 
 ---
 

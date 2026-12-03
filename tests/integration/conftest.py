@@ -1,7 +1,7 @@
 """Shared integration fixtures: FastAPI TestClients over one SQLite engine.
 
 Wires REAL apps (API Gateway, Docker Proxy) to a real SQLite database with
-all 34 tables, real JWT/HMAC security primitives, and the InMemory docker
+all 42 tables, real JWT/HMAC security primitives, and the InMemory docker
 executor.  External universes (LLM, Telegram, SMTP/IMAP) use the
 testing-framework mocks per repo convention.
 

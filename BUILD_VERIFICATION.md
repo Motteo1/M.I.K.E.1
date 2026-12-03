@@ -26,7 +26,7 @@ overall release gate is the checklist at the end.
 | Root or sudo | `id -u` | setup.sh enforces EUID 0 |
 
 Host resources matter for the build phase: allow **≥ 8 GB free disk** and
-**≥ 4 CPU cores** (WeasyPrint base image + 19 containers).
+**≥ 4 CPU cores** (WeasyPrint base image + 23 compose containers).
 
 ```bash
 # Fresh clone

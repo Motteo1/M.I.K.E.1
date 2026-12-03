@@ -7,12 +7,20 @@
 > before each implementation (P7-T00 pre-flight applied all corrections on
 > 2026-10-27).
 
+> **Historical artifact (P7-T00, 2026-10-27):** this brief was authored when the
+> phase planned seven agents and 41 tables. It is kept verbatim as the
+> implementation input; the delivered phase closed with **eight** agents (T08
+> weekly review is a later extension), **42 tables**, **10 revisions** at head
+> `weekly_review_01`, and **18 n8n workflows**. Current counts and gate evidence:
+> `PHASE7_COMPLETION_REPORT.md`; the binding per-agent contracts are
+> `ARCHITECTURE.md` §8.1–§8.8.
+
 ## Pre-flight corrections (P7-T00, verified against HEAD 8e7e997 on 2026-10-27)
 
 | # | Brief said | Verified reality | Resolution |
 |---|---|---|---|
 | 1 | Single alembic head `68fae8433f0f` | Two revisions: `68fae8433f0f` → `a7f1c2d4e5b6` (scheduled_activity, P6-T08 second head). Linear single head = `a7f1c2d4e5b6`. | Every Phase 7 migration chains from `a7f1c2d4e5b6` (single linear head preserved). |
-| 2 | "34 tables" | 35 tables (35 registered models; parity test pins `test_upgrade_count_is_35`). | 35 + 6 new agent tables → 41 total at Phase 7 close. |
+| 2 | "34 tables" | 35 tables (35 registered models; parity test pins `test_upgrade_count_is_35`). | 35 + 6 new agent tables → 41 total at Phase 7 close. *(Superseded: the actual close added a seventh agent table — 42 at head `weekly_review_01`.)* |
 | 3 | "1,854 tests" | 1,918 passed / 5 docker-deselected / 0 failed at HEAD 8e7e997 (rbenv: ruff, mypy --strict, secrets 0 findings, bandit clean, pip-audit exit 0). | Phase 7 baseline = **1,918**; target ≈ 2,090+ with 0 regressions. |
 | 4 | "22 compose services" | 23 service definitions in docker-compose.yml. | Docs updated in P7 wrap. |
 | 5 | KB curator obeys `/knowledge-base/`, `/knowledge-archive/` | Real runtime paths: `MIKE_KB_ROOT=/kb` (git repo), staging inside approval-id subpath, archive per §4.6 (`/mike/data/knowledge-base|staging|archive` on the host, mounted at `/kb`). | Curator rules restated against the §4.6 host paths and the KB service API (`/internal/kb/*`); no direct volume access from any agent. |
@@ -334,7 +342,7 @@ Between agents, report back: what was built; test counts (new + total vs the 1,9
 1. Full test suite + all static gates green (≈ 2,090+ tests, 0 failures).
 2. ARCHITECTURE.md §8 "Runtime Agent Roster" documenting all 7 agents (the roster consolidates inside the single Phase 7 addendum section).
 3. TASK_BOARD.md updated with Phase 7 gate summary and P7-T01…P7-T07 acceptance records.
-4. SYSTEM_MAP.md updated: new packages, new tables (35 → 41), new dependency edges, new n8n workflows.
+4. SYSTEM_MAP.md updated: new packages, new tables (35 → 41 as planned; **42 actual** at close), new dependency edges, new n8n workflows.
 5. BUILD_VERIFICATION.md updated with any new operational commands.
 6. `make smoke` and `make offline-drill` pass on a daemon host (or noted as daemon-gated with evidence).
 7. Phase 7 completion report with GO/NO-GO recommendation for the Principal.

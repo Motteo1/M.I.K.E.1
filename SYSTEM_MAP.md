@@ -21,7 +21,7 @@ P6-T01–T07 merged via PRs #54–#58).
 ├── tests/                    test tree mirroring the services (see §4)
 ├── alembic/                  migrations (single linear head weekly_review_01; 42 tables + triage view)
 ├── docker/                   per-service Dockerfiles, secrets template dir,
-│                             n8n/workflows (16 queue/ops JSON exports incl. the P7-T01–T04 agent triggers)
+│                             n8n/workflows (18 queue/ops JSON exports incl. the P7-T01–T08 agent triggers)
 ├── .github/workflows/        CI pipeline (ci.yml — lint, contracts, docker bands)
 ├── scripts/                  operational shell/python entrypoints (§5)
 ├── setup.sh                  host provisioning (user, dirs, 17 secret files,
@@ -45,8 +45,9 @@ P6-T01–T07 merged via PRs #54–#58).
 ## 2. Service packages (`services/`)
 
 Every service is a small FastAPI app sharing one hardened base
-(`services/shared/`) and one DB engine factory. 17 runtime services plus three
-non-runtime packages:
+(`services/shared/`) and one DB engine factory. 17 runtime services plus six
+non-runtime packages (shared, testing_framework, tool_recommender, and the
+module-only research, decision_support and weekly_review agents):
 
 | Package | Role (from the module docstring) | Compose service |
 |---|---|---|
