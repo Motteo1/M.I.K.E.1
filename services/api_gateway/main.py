@@ -23,6 +23,7 @@ from .routers.knowledge_curator import curation_router
 from .routers.meetings import meetings_router
 from .routers.recommender import recommendations_router
 from .routers.reflection import reflection_router
+from .routers.research import research_router
 from .routers.schedule import schedule_router
 from .routers.tasks import reminders_router, tasks_router
 from .routers.triage import triage_router
@@ -38,6 +39,8 @@ def create_app(
     jwt_manager: JWTManager | None = None,
     tool_llm_fn: Callable[[str], str] | None = None,
     triage_llm_fn: Callable[[str], str] | None = None,
+    research_search_fn: Callable[[str], list[dict[str, Any]]] | None = None,
+    research_llm_fn: Callable[[str], str] | None = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application."""
     app = FastAPI(
@@ -63,6 +66,13 @@ def create_app(
     if triage_llm_fn is not None:
         app.state.triage_llm_fn = triage_llm_fn
 
+    # P7-T05 (§8.5): optional search/model seams for the research agent. With
+    # no search seam the agent runs its explicit offline KB-only synthesis.
+    if research_search_fn is not None:
+        app.state.research_search_fn = research_search_fn
+    if research_llm_fn is not None:
+        app.state.research_llm_fn = research_llm_fn
+
     # Mount routers
     app.include_router(health_router)
     app.include_router(auth_router)
@@ -77,6 +87,7 @@ def create_app(
     app.include_router(meetings_router)
     app.include_router(curation_router)
     app.include_router(reflection_router)
+    app.include_router(research_router)
     app.include_router(internal_router)
 
     # P6-T01: the internal decide bridge shares the gateway's DB factory; the

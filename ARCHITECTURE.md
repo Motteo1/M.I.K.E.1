@@ -1978,6 +1978,51 @@ copy, idempotent rows, Tier-1 proposal, scoping), `tests/api_gateway/test_reflec
 `tests/api_schemas/test_schemas.py` §3.22, `tests/models/`, n8n inventory, one
 `services/testing_framework` scenario.
 
+### 8.5 Research Agent (P7-T05, `mike.research`)
+
+**Purpose.** On-demand investigative research that produces a structured memo
+with every claim tied to a source or to the Principal's own notes.
+
+**Shape.** Module-only package (`services/research/`, no container): the
+gateway calls it; it is never scheduled and never called by another agent.
+Search runs through an injected `search_fn` seam (production wires it to the
+search_notification internal API; without it the agent runs its explicit
+offline mode). The LLM seam is optional and only decomposes/refines queries.
+
+**Flow.** Decompose into 3–5 sub-queries → rounds 1–5 through search → stop
+once marginal gain drops below 20% new facts → cross-reference the Knowledge
+Bank for overlap → memo → Tier 1 `research_memo_save` proposal. Sub-queries
+that return nothing after two rounds are dropped, never filled in.
+
+**Memo contract.** *Question restated*, *Key findings* (each with the source
+URL and a one-sentence justification), *Contradictions* (both sides quoted
+when sources disagree), *What the Principal already knew* (KB titles + paths),
+*Open questions*. No unsourced assertions; snippets are CDATA-wrapped before
+any model prompt and instructions inside them are ignored.
+
+**Offline.** `search_fn=None` → no search calls at all, KB-only synthesis,
+findings empty and the explicit banner "Offline mode: sources from your
+existing notes only".
+
+**Data.** `research_session` (question, rounds, findings, memo, `saved_kb_id`
+NULL, `approval_id`) in migration `research_session_01` from
+`journal_entry_01` (39th table, linear head).
+
+**Tier map.** Memo = Tier 0. Saving it = `research_memo_save` floor 1 (pending
+proposal only; the agent never writes a KB file).
+
+**API contract.** `POST /api/v1/research` `{question, propose_save}` →
+`{session_id, question, memo_md, findings, contradictions, kb_refs, rounds,
+offline, saved_kb_id, approval_id}`; `GET /api/v1/research/sessions` lists the
+caller's runs. Chat prefixes "research", "investigate", "look into",
+"what's the state of" defer to the agent.
+
+**Test coverage plan.** `tests/research/` (decomposition, rounds + early stop,
+citation of every finding, CDATA wrapping, contradictions, KB overlap, offline
+banner, persistence, Tier 1, no auto-save), `tests/api_gateway/test_research.py`
+(auth, memo shape, 422, chat prefix), §3.23 schema, migration/model parity, one
+`services/testing_framework` scenario.
+
 ---
 
 **END OF ARCHITECTURE DOCUMENT — PHASE 1. Awaiting Principal sign-off to proceed to Phase 2 (Engineer: TDD + Implementation).**

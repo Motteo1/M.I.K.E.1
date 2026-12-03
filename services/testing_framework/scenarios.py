@@ -733,3 +733,93 @@ def build_reflection_scenario() -> Scenario:
     sc.step("week", week_step)
     sc.step("persist", persist_step)
     return sc
+
+
+def build_research_scenario() -> Scenario:
+    """P7-T05 §8.5: online rounds → cited memo; offline KB-only; Tier-1 proposal."""
+    sc = Scenario(name="research-memo")
+    sc.ctx = {"engine": None, "online": None, "offline": None}
+
+    def collect_step(lib: AssertionLibrary) -> None:
+        import tempfile
+        import uuid as _uuid
+
+        from sqlalchemy import create_engine
+
+        from mike_common.db import Base
+        from mike_common.db.models import ALL_MODEL_CLASSES  # noqa: F401
+        from services.research.agent import run_research
+
+        path = Path(tempfile.mkdtemp(prefix="research-")) / "scenario.db"
+        eng = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
+        Base.metadata.create_all(eng)
+        sc.ctx["engine"] = eng
+
+        user_id = _uuid.uuid4()
+        with eng.begin() as conn:
+            conn.execute(
+                Base.metadata.tables["user"].insert().values(
+                    id=user_id, username="scen-research", password_hash="h", role="user"
+                )
+            )
+
+        def search(query: str) -> list[dict[str, object]]:
+            return [
+                {
+                    "title": f"Source on {query}",
+                    "url": f"https://example.com/{abs(hash(query)) % 9973}",
+                    "snippet": f"Background about {query}.",
+                    "source": "web",
+                }
+            ]
+
+        online = run_research(
+            eng, user_id=str(user_id), question="How do Rust CLIs parse arguments?", search_fn=search
+        )
+        sc.ctx["online"] = online
+        lib.expect(online["findings"], "online research collects findings")
+        lib.expect(all(f["url"] in online["memo_md"] for f in online["findings"]), "memo cites urls")
+
+    def offline_step(lib: AssertionLibrary) -> None:
+        from services.research.agent import OFFLINE_BANNER, run_research
+
+        engine = sc.ctx["engine"]
+        from sqlalchemy import select
+
+        from mike_common.db import Base
+
+        with engine.connect() as conn:
+            user = conn.execute(select(Base.metadata.tables["user"].c.id)).scalar_one()
+        offline = run_research(
+            engine, user_id=str(user), question="How do Rust CLIs parse arguments?", search_fn=None
+        )
+        sc.ctx["offline"] = offline
+        lib.expect(offline["offline"] is True, "offline flag set")
+        lib.expect(OFFLINE_BANNER in offline["memo_md"], "explicit offline banner")
+        lib.expect(offline["findings"] == [], "no search results invented offline")
+
+    def proposal_step(lib: AssertionLibrary) -> None:
+        from sqlalchemy import select
+
+        from mike_common.db import Base
+
+        engine = sc.ctx["engine"]
+        online = sc.ctx["online"]
+        lib.expect(online["saved_kb_id"] is None, "memo never auto-saved")
+        with engine.connect() as conn:
+            rows = conn.execute(
+                select(Base.metadata.tables["research_session"].c.id)
+            ).fetchall()
+            approval = conn.execute(
+                select(Base.metadata.tables["approval_request"].c.tier).where(
+                    Base.metadata.tables["approval_request"].c.action_type
+                    == "research_memo_save"
+                )
+            ).fetchall()
+        lib.expect(len(rows) == 2, "one session row per run")
+        lib.expect([int(a[0]) for a in approval] == [1, 1], "Tier-1 save proposals only")
+
+    sc.step("collect", collect_step)
+    sc.step("offline", offline_step)
+    sc.step("proposal", proposal_step)
+    return sc

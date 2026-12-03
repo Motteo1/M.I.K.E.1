@@ -755,3 +755,43 @@ class TestInboxTriageSchemas:
         )
         assert entry.sentiment == "neutral"
         assert entry.approval_id is None
+
+
+    # ── §3.23 Research (P7-T05) ─────────────────────────────────────────
+
+    def test_research_session_shape(self) -> None:
+        from services.api_gateway.routers.research import ResearchSession
+
+        session = ResearchSession(
+            session_id=str(uuid.uuid4()),
+            question="How do Rust CLIs parse arguments?",
+            memo_md="# Research memo\n## Question restated\n...",
+            findings=[
+                {
+                    "title": "Rust CLI book",
+                    "url": "https://doc.rust-lang.org/cli",
+                    "snippet": "<external-content>Clap is common.</external-content>",
+                    "justification": "Clap is common.",
+                    "source": "web",
+                }
+            ],
+            contradictions=[],
+            kb_refs=[{"title": "Rust notes", "path": "/kb/rust.md"}],
+            rounds=[{"round": 1, "queries": ["rust cli"], "new_facts": 1, "gain": 1.0}],
+            offline=False,
+            saved_kb_id=None,
+        )
+        assert session.saved_kb_id is None
+        assert session.findings[0].url.startswith("https://")
+
+    def test_research_request_rejects_short_question(self) -> None:
+        import pydantic
+
+        from services.api_gateway.routers.research import ResearchRequest
+
+        try:
+            ResearchRequest(question="why")
+        except pydantic.ValidationError:
+            pass
+        else:
+            raise AssertionError("short research questions must be rejected")

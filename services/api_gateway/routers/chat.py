@@ -120,15 +120,25 @@ def send_chat(
     conversation_id = body.conversation_id or str(uuid.uuid4())
     offline_mode = bool(body.force_offline)
     reply = f"[Stubbed response to: {body.message}]"
-    # P7-T04 (§8.4): a deterministic trigger phrase defers to the reflection
-    # agent (no extra LLM classifier in the chat path). Best-effort: a
-    # reflection failure never breaks the chat turn.
-    from services.analytics_service.reflection import detect_reflection_trigger
+    # P7-T05 (§8.5): "research X" / "investigate X" / "look into X" defers to
+    # the research agent. Keyword heuristic only, no LLM classifier in the
+    # chat path; best-effort so a research failure never breaks the turn.
+    from services.research.agent import detect_research_trigger
 
-    if detect_reflection_trigger(body.message):
-        reflection = _try_reflection(request, current_user.get("sub", ""))
-        if reflection:
-            reply = reflection
+    research_question = detect_research_trigger(body.message)
+    if research_question:
+        memo = _try_research(request, current_user.get("sub", ""), research_question)
+        if memo:
+            reply = memo
+    else:
+        # P7-T04 (§8.4): a deterministic trigger phrase defers to the reflection
+        # agent. Best-effort: a reflection failure never breaks the chat turn.
+        from services.analytics_service.reflection import detect_reflection_trigger
+
+        if detect_reflection_trigger(body.message):
+            reflection = _try_reflection(request, current_user.get("sub", ""))
+            if reflection:
+                reply = reflection
     # In production, this forwards to n8n webhook and returns the LLM response.
     # For now, return a stubbed response (or the reflection entry).
     _persist_chat_turn(
@@ -146,6 +156,27 @@ def send_chat(
         tokens_used=0,
         offline_mode=offline_mode,
     )
+
+
+def _try_research(request: Request, user_sub: str, question: str) -> str | None:
+    """Run the research agent for a chat prefix; None if it cannot run."""
+    from services.research.agent import run_research
+
+    try:
+        factory = getattr(request.app.state, "db_session_factory", None)
+        if factory is None or not user_sub:
+            return None
+        result = run_research(
+            factory().get_bind(),
+            user_id=user_sub,
+            question=question,
+            search_fn=getattr(request.app.state, "research_search_fn", None),
+            llm_fn=getattr(request.app.state, "research_llm_fn", None),
+        )
+        memo = str(result.get("memo_md") or "")
+        return memo or None
+    except Exception:
+        return None
 
 
 def _try_reflection(request: Request, user_sub: str) -> str | None:
