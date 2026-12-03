@@ -699,3 +699,23 @@ class TestInboxTriageSchemas:
         )
         assert resp.items[0].reply_draft is None
         assert resp.batch_id is None and resp.batch_summary is None
+
+    # ── §3.20 Meeting prep (P7-T02) ───────────────────────────────────────
+
+    def test_meeting_brief_response_shape(self) -> None:
+        from services.api_gateway.routers.meetings import BriefResponse
+
+        brief = BriefResponse(
+            event_id=str(uuid.uuid4()),
+            title="Roadmap review",
+            start="2026-10-28T09:00:00+00:00",
+            attendees=[{"name": "Alice", "email": "a@example.com", "role": None}],
+            kb_refs=[],
+            conversation_refs=[],
+            email_refs=[],
+            task_refs=[],
+            briefing_md="### Roadmap review",
+            sections={"consider_asking": ["What outcome do you want?"]},
+        )
+        assert brief.attendees[0]["role"] is None
+        assert brief.briefing_md.startswith("###")

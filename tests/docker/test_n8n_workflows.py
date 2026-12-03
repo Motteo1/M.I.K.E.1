@@ -58,7 +58,10 @@ ENHANCEMENT = [
     "agent-planner-trigger.json",
 ]
 P4_T09_BACKUP = ["backup-nightly.json"]
-P7_AGENTS = ["inbox-triage-trigger.json"]  # grows with P7-T02…T07
+P7_AGENTS = [
+    "inbox-triage-trigger.json",
+    "meeting-prep-trigger.json",
+]  # grows with P7-T03…T07
 EXPECTED_FILES = sorted(CORE + ENHANCEMENT + P4_T09_BACKUP + P7_AGENTS)
 
 
@@ -335,6 +338,7 @@ def test_http_paths_are_documented_api_v1_endpoints(workflows: dict[str, Any]) -
         "GET /api/v1/news",
         # §3.19 inbox triage (Phase 7 P7-T01 — enqueue-only proposals)
         "POST /api/v1/triage/run",
+        "POST /api/v1/meetings/prep/run",
         # §3.16 diagnostics
         "POST /api/v1/diagnostic/run",
         "GET /api/v1/diagnostic/runs",

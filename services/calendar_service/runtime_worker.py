@@ -19,7 +19,7 @@ import os
 from datetime import UTC, datetime
 from typing import Any
 
-from services.calendar_service.reminders import ReminderScheduler
+from services.calendar_service.reminders import OutboxReminderQueue, ReminderScheduler
 
 DEFAULT_INTERVAL_S = 60
 
@@ -65,6 +65,23 @@ async def main(stop: asyncio.Event, *, interval_s: int = DEFAULT_INTERVAL_S) -> 
                     f"{schedule_result.get('deferred', 0)} deferred",
                     flush=True,
                 )
+            # P7-T02 (§8.2) event-driven meeting prep: the worker is the
+            # "event sync" trigger surface — brief only events that do not have
+            # one yet (idempotent, quiet once the window is covered).
+            if os.environ.get("MIKE_MEETING_PREP_WORKER", "1") == "1":
+                from services.calendar_service.meeting_prep import run_meeting_prep
+
+                prep = run_meeting_prep(
+                    engine,
+                    now=now,
+                    queue=OutboxReminderQueue(engine),
+                    only_missing=True,
+                )
+                if prep.get("generated"):
+                    print(
+                        f"[calendar_service] meeting prep: {prep['generated']} briefing(s)",
+                        flush=True,
+                    )
         except Exception as exc:
             print(f"[calendar_service] cycle error: {exc}", flush=True)
             engine = None  # rebuild on the next cycle

@@ -453,3 +453,102 @@ def _run_with_binding(self: ScenarioRunner, scenario: Scenario) -> ScenarioResul
 
 
 ScenarioRunner.run = _run_with_binding  # type: ignore[method-assign]
+
+
+def build_meeting_prep_scenario() -> Scenario:
+    """P7-T02 §8.2: window scan → briefing markdown → durable reminder."""
+    sc = Scenario(name="meeting-prep-briefing")
+    sc.ctx = {"engine": None, "result": None, "notifications": []}
+
+    def window_step(lib: AssertionLibrary) -> None:
+        from datetime import UTC, datetime, timedelta
+
+        from services.calendar_service.meeting_prep import find_upcoming_events
+
+        engine = sc.ctx["engine"]
+        events = find_upcoming_events(
+            engine, user_id=None, now=datetime.now(UTC), window_hours=4
+        )
+        lib.expect(len(events) == 1, "one confirmed event inside the 4h window")
+        lib.expect(
+            events[0].start <= datetime.now(UTC) + timedelta(hours=4),
+            "event starts inside the prep window",
+        )
+
+    def run_step(lib: AssertionLibrary) -> None:
+        import tempfile
+        import uuid as _uuid
+        from datetime import UTC, datetime, timedelta
+
+        from sqlalchemy import create_engine
+
+        from mike_common.db import Base
+        from mike_common.db.models import ALL_MODEL_CLASSES  # noqa: F401
+        from services.calendar_service.meeting_prep import run_meeting_prep
+
+        path = tempfile.mktemp(suffix="-meeting-prep.db")
+        eng = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
+        Base.metadata.create_all(eng)
+        sc.ctx["engine"] = eng
+
+        user_id = _uuid.uuid4()
+        account_id = _uuid.uuid4()
+        event_id = _uuid.uuid4()
+        start = datetime.now(UTC) + timedelta(hours=2)
+        with eng.begin() as conn:
+            conn.execute(
+                Base.metadata.tables["user"].insert().values(
+                    id=user_id, username="scen-prep", password_hash="h", role="user"
+                )
+            )
+            conn.execute(
+                Base.metadata.tables["calendar_account"].insert().values(
+                    id=account_id,
+                    user_id=user_id,
+                    provider="local",
+                    account_label="primary",
+                )
+            )
+            conn.execute(
+                Base.metadata.tables["calendar_event"].insert().values(
+                    id=event_id,
+                    user_id=user_id,
+                    account_id=account_id,
+                    title="Roadmap review",
+                    start_time=start,
+                    end_time=start + timedelta(hours=1),
+                    attendees=[{"name": "Alice Chen", "email": "alice@example.com"}],
+                    status="confirmed",
+                    source="local",
+                )
+            )
+
+        class _Queue:
+            def enqueue_notification(self, notification: object) -> None:
+                sc.ctx["notifications"].append(notification)
+
+        result = run_meeting_prep(eng, user_id=str(user_id), queue=_Queue())
+        sc.ctx["result"] = result
+        lib.expect(result["generated"] == 1, "one briefing generated")
+        lib.expect(
+            "No prior context found for Alice Chen" in result["briefs"][0]["briefing_md"],
+            "missing context is stated, never invented",
+        )
+        lib.expect(len(sc.ctx["notifications"]) == 1, "reminder queued internally")
+
+    def persist_step(lib: AssertionLibrary) -> None:
+        from sqlalchemy import select
+
+        from mike_common.db import Base
+
+        engine = sc.ctx["engine"]
+        result = sc.ctx["result"]
+        with engine.connect() as conn:
+            rows = conn.execute(select(Base.metadata.tables["meeting_brief"].c.id)).fetchall()
+        lib.expect(len(rows) == 1, "brief persisted exactly once")
+        lib.expect(bool(result["briefs"][0]["sections"]["consider_asking"]), "questions proposed")
+
+    sc.step("generate briefing", run_step)
+    sc.step("window selection", window_step)
+    sc.step("persist + push", persist_step)
+    return sc

@@ -9,8 +9,8 @@ P6-T01–T07 merged via PRs #54–#58).
   environment (`uv.lock`), containerized with Docker Compose behind Caddy.
 - **Scale:** **20 python service packages** under `services/` (17 runtime
   services + the `shared` library + the `testing_framework` + the
-  `tool_recommender` package), 35 database
-  tables (single linear Alembic chain, head `triage_inbox_01` after P7-T01),
+  `tool_recommender` package), 36 database
+  tables (single linear Alembic chain, head `meeting_prep_01` after P7-T02),
   23 compose services (16 python + 7 infrastructure).
 
 ## 1. Repository layout (top level)
@@ -18,9 +18,9 @@ P6-T01–T07 merged via PRs #54–#58).
 ```
 ├── services/                 all Python packages (see §2)
 ├── tests/                    test tree mirroring the services (see §4)
-├── alembic/                  migrations (single linear head triage_inbox_01; 35 tables + triage view)
+├── alembic/                  migrations (single linear head meeting_prep_01; 36 tables + triage view)
 ├── docker/                   per-service Dockerfiles, secrets template dir,
-│                             n8n/workflows (13 queue/ops JSON exports incl. the P7-T01 triage trigger)
+│                             n8n/workflows (14 queue/ops JSON exports incl. the P7-T01/T02 agent triggers)
 ├── .github/workflows/        CI pipeline (ci.yml — lint, contracts, docker bands)
 ├── scripts/                  operational shell/python entrypoints (§5)
 ├── setup.sh                  host provisioning (user, dirs, 17 secret files,
@@ -52,7 +52,7 @@ non-runtime packages:
 | `agent_planner` | Agent Planner (§2.16/§4.3): plans, approvals, tool orchestration | `agent-planner` |
 | `analytics_service` | Metric ingestion, trend computation, dashboard rollups, CSV (§2.13) | `analytics-service` |
 | `builder_agent` | Tool-building agent (§4.5): sandboxed proxy-only runners, job persistence | `builder-agent` |
-| `calendar_service` | Calendar domain (Google Calendar via client-secret file); P6-T08 `schedule_manager.py` (pure `ScheduleResolver`) + `auto_scheduler.py` (opt-in, `MIKE_SCHEDULE_AUTORESOLVE=1`, hooked into the reminder worker) | `calendar-service` |
+| `calendar_service` | Calendar domain (Google Calendar via client-secret file); P6-T08 `schedule_manager.py` (pure `ScheduleResolver`) + `auto_scheduler.py` (opt-in, `MIKE_SCHEDULE_AUTORESOLVE=1`, hooked into the reminder worker); P7-T02 `meeting_prep.py` (§8.2 Meeting Prep Agent + `meeting_brief`) | `calendar-service` |
 | `code_review` | Code Review Service (§2.15) | `code-review` |
 | `debug_trace` | Debug/trace domain (§2.17) | `debug-trace` |
 | `document_generator` | Document Generation Service (§2.14) | `document-generator` |

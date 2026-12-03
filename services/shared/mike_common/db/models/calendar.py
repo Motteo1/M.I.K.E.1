@@ -7,7 +7,16 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, SmallInteger, String, Text
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    SmallInteger,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from mike_common.db.base import Base, TimestampMixin, UUIDPkMixin
@@ -118,4 +127,37 @@ class ScheduledActivity(UUIDPkMixin, TimestampMixin, Base):
     )
 
 
-__all__ = ["CalendarAccount", "CalendarEvent", "ScheduledActivity"]
+class MeetingBrief(UUIDPkMixin, TimestampMixin, Base):
+    """``meeting_brief`` — one stored briefing per calendar event (P7-T02).
+
+    ``briefing_json`` carries the structured refs (attendees, KB items,
+    conversations, email excerpts, tasks) exactly as returned by the agent;
+    ``approval_id`` links the optional Tier-1 briefing-email proposal.
+    """
+
+    __tablename__ = "meeting_brief"
+    __table_args__ = (
+        UniqueConstraint("event_id", name="uq_meeting_brief_event"),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(GUID(), nullable=False, index=True)
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("calendar_event.id"), nullable=False
+    )
+    briefing_md: Mapped[str] = mapped_column(Text, nullable=False)
+    briefing_json: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="ready", server_default="ready"
+    )
+    generated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    delivered_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    approval_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("approval_request.id"), nullable=True
+    )
+
+
+__all__ = ["CalendarAccount", "CalendarEvent", "MeetingBrief", "ScheduledActivity"]

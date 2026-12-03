@@ -71,7 +71,7 @@ commit above) — no side-channel artifacts:
 | Deployment: 19-image compose stack | `docker-compose.yml`, `docker/`, `Makefile` (build-images/smoke) |
 | Environment template (84 vars, zero real values) | `env.example` |
 | One-time host provisioning (secrets, DB, admin+TOTP) | `setup.sh` |
-| n8n automation (13 workflows: 12 P4-T07/T09 incl. §4.9 backup coordinator + 1 Phase 7 agent trigger, `inbox-triage-trigger.json`) | `docker/n8n/workflows/` |
+| n8n automation (14 workflows: 12 P4-T07/T09 incl. §4.9 backup coordinator + 2 Phase 7 agent triggers, `inbox-triage-trigger.json` and `meeting-prep-trigger.json`) | `docker/n8n/workflows/` |
 | Operations scripts | `scripts/` (smoke.sh, offline_drill.sh, backup.sh, restore.sh, migration_roundtrip.py, secrets_scan.py) |
 | Offline verification suite (P5-T02) | `tests/e2e/test_p5t02_offline_drill.py`, `_p5t02_evidence.py` |
 | Documentation | README, ARCHITECTURE.md, TASK_BOARD.md, BUILD_VERIFICATION.md, ROLLBACK.md, GREEN_LIGHT_CHECKLIST.md, this file |

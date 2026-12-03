@@ -1,0 +1,41 @@
+{
+  "name": "M.I.K.E. — Meeting Prep Trigger",
+  "nodes": [
+    {
+      "name": "Every 15 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [200, 220],
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "minutes", "minutesInterval": 15 }]
+        }
+      }
+    },
+    {
+      "name": "Run Meeting Prep",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [640, 320],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api-gateway:8000/api/v1/meetings/prep/run",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "window_hours", "value": 4 }
+          ]
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Every 15 Minutes": {
+      "main": [[{ "node": "Run Meeting Prep", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": {
+    "mike_role": "phase-7-t02-meeting-prep",
+    "mike_spec": "meeting-prep (§8.2): 15-minute cron scanning confirmed events inside MIKE_MEETING_PREP_WINDOW_HOURS (default 4). Briefings are read-only Tier 0; optional briefing e-mail is a Tier 1 approval proposal, never a send. n8n has no reachable human-decision endpoint."
+  }
+}

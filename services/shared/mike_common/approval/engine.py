@@ -156,6 +156,8 @@ DEFAULT_FLOOR_RULES: dict[str, FloorRule] = {
     "inbox_triage_destructive": FloorRule(
         "inbox_triage_destructive", 2, "Spam/delete labels escalate"
     ),
+    # Phase 7 (§8.2): optional pre-meeting briefing e-mail — a proposal only.
+    "meeting_brief_email": FloorRule("meeting_brief_email", 1, "Briefing e-mail proposal"),
     # Tier 1 rules
     "conversation_summary_save": FloorRule("conversation_summary_save", 1, ""),
     "interest_auto_discovered_save": FloorRule("interest_auto_discovered_save", 1, ""),

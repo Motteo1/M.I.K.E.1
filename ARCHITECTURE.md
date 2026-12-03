@@ -1832,6 +1832,63 @@ single-head chain + view lifecycle), `tests/docker/test_n8n_workflows.py`
 (board inventory + enqueue-only verification), one `services/testing_framework`
 scenario.
 
+### 8.2 Meeting Prep Agent (P7-T02, `mike.meeting_prep`)
+
+**Purpose.** Give the Principal a one-page briefing before every meeting so
+they walk in prepared: attendees resolved against the knowledge graph and
+Knowledge Bank, prior conversation summaries, recent email excerpts (sender +
+date, never full bodies), open tasks linked to the attendees or topic, and 2–3
+questions derived from the gaps.
+
+**Trigger surfaces.**
+- n8n cron `meeting-prep-trigger.json`: every 15 minutes, scanning confirmed
+  events inside `MIKE_MEETING_PREP_WINDOW_HOURS` (default 4, capped 24).
+- Event sync: the calendar worker runs the agent each cycle in `only_missing`
+  mode (`MIKE_MEETING_PREP_WORKER=1`, default on) — new events get one brief,
+  covered ones are not regenerated, no reminder/audit churn.
+- Manual: `POST /api/v1/meetings/{event_id}/brief` and
+  `POST /api/v1/meetings/prep/run` (JWT-scoped to the caller).
+
+**Data model (migration chained from `triage_inbox_01`).**
+- `meeting_brief`: `user_id`, `event_id` (UNIQUE — one brief per event),
+  `briefing_md`, `briefing_json` (structured refs), `status`, `generated_at`,
+  `delivered_at`, `approval_id` (optional Tier-1 briefing-email proposal).
+
+**Tier map.**
+| Proposal | action_type | Floor | Notes |
+|---|---|---|---|
+| briefing itself | — | Tier 0 | read-only; creates no approval |
+| pre-meeting briefing e-mail | `meeting_brief_email` | 1 | only when `MIKE_MEETING_BRIEFING_EMAIL=true`; creates a *pending* approval + *pending* outbox row, never a send |
+
+**API contract.** `POST /api/v1/meetings/{event_id}/brief` → null-body →
+`{event_id, title, start, attendees[], kb_refs[], conversation_refs[],
+email_refs[], task_refs[], briefing_md, sections}`; unknown **and** foreign
+events both 404 (existence never leaks). `POST /api/v1/meetings/prep/run`
+body `{window_hours? ≤ 24}` → `{run_id, generated, briefs[], skipped[]}`.
+
+**Rules & offline.** Attendees flagged `external_only` are dropped before any
+briefing; an event with only such attendees is skipped with reason
+`external_only_attendees`. Missing context is stated, never invented; roles
+are only repeated from the event payload. All retrieval is local PostgreSQL
+(keyword/project matching; the markdown notes that semantic retrieval is
+unavailable offline). Email bodies never appear in full — excerpts are capped
+at two sentences / 300 characters.
+
+**Reminder path.** Briefings push through the internal reminders path — the
+durable `OutboxReminderQueue` used by P6-T02 — never through the GET
+`/api/v1/reminders/due` poll surface.
+
+**Audit (§4.7).** One `meeting_prep.run` row per run that generated briefs
+(manual runs only, when any brief was produced).
+
+**Test coverage plan.** `tests/meeting_prep/` (window selection, external-only
+rules, no-fabrication copy, refs collection, excerpt caps, idempotent
+persistence, reminder push, Tier-1 e-mail proposal, audit), 
+`tests/api_gateway/test_meetings.py` (auth, ownership 404s, run + clamp),
+`tests/api_schemas/test_schemas.py` §3.20, `tests/models/test_migrations.py`
+(chain head + count), `tests/docker/test_n8n_workflows.py`, one
+`services/testing_framework` scenario.
+
 ---
 
 **END OF ARCHITECTURE DOCUMENT — PHASE 1. Awaiting Principal sign-off to proceed to Phase 2 (Engineer: TDD + Implementation).**

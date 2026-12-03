@@ -28,6 +28,7 @@ from mike_common.db.models.auth import AuthToken, User
 from mike_common.db.models.calendar import (
     CalendarAccount,
     CalendarEvent,
+    MeetingBrief,
     ScheduledActivity,
 )
 from mike_common.db.models.codereview import CodeReview
@@ -80,6 +81,7 @@ ALL_MODEL_CLASSES: tuple[type, ...] = (
     CalendarAccount,
     CalendarEvent,
     ScheduledActivity,              # 2.10 (3 — incl. schedule manager P6-T08)
+    MeetingBrief,                   # 2.10 (P7-T02 meeting prep)
     Task,                           # 2.11 (1)
     SystemPatch,
     DiagnosticRun,                  # 2.12 (2)
@@ -91,4 +93,4 @@ ALL_MODEL_CLASSES: tuple[type, ...] = (
     TraceLog,                       # 2.17 (1)
 )
 
-__all__ = ["ALL_MODEL_CLASSES", "AgentPlan", "ApprovalBatch", "ApprovalRequest", "AuditLog", "AuthToken", "BuilderJob", "CalendarAccount", "CalendarEvent", "CodeReview", "Conversation", "ConversationMessage", "DiagnosticRun", "DocumentTemplate", "GeneratedDocument", "InboxMessage", "InterestKeyword", "KnowledgeDomain", "KnowledgeEntity", "KnowledgeItem", "KnowledgeRelationship", "NewsItem", "NotificationRule", "OutboxMessage", "RegisteredTool", "ScheduledActivity", "SearchQuery", "SearchResult", "SystemPatch", "Task", "ToolFunction", "TraceLog", "UsageMetric", "User", "UserLocation", "WeatherCache"]
+__all__ = ["ALL_MODEL_CLASSES", "AgentPlan", "ApprovalBatch", "ApprovalRequest", "AuditLog", "AuthToken", "BuilderJob", "CalendarAccount", "CalendarEvent", "CodeReview", "Conversation", "ConversationMessage", "DiagnosticRun", "DocumentTemplate", "GeneratedDocument", "InboxMessage", "InterestKeyword", "KnowledgeDomain", "KnowledgeEntity", "KnowledgeItem", "KnowledgeRelationship", "MeetingBrief", "NewsItem", "NotificationRule", "OutboxMessage", "RegisteredTool", "ScheduledActivity", "SearchQuery", "SearchResult", "SystemPatch", "Task", "ToolFunction", "TraceLog", "UsageMetric", "User", "UserLocation", "WeatherCache"]
