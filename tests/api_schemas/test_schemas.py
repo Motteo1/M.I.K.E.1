@@ -851,3 +851,21 @@ class TestInboxTriageSchemas:
         )
         assert response.probes_run == 50
         assert response.critical_findings == []
+
+
+    # ── §3.26 Weekly review (P7-T08) ────────────────────────────────────
+
+    def test_weekly_review_shape(self) -> None:
+        from services.api_gateway.routers.weekly_review import WeeklyReviewResult
+
+        review = WeeklyReviewResult(
+            review_id=str(uuid.uuid4()),
+            week_start="2026-11-02T00:00:00+00:00",
+            week_end="2026-11-09T00:00:00+00:00",
+            content_md="# Weekly review\n## Week at a glance\n...",
+            stats={"tasks_completed": 3, "tasks_carried": 1},
+            priorities=[{"title": "Carry the migration", "reason": "Carry the migration — in_progress"}],
+            saved_kb_id=None,
+        )
+        assert review.saved_kb_id is None
+        assert len(review.priorities) == 1

@@ -139,6 +139,10 @@ def send_chat(
         decision = _try_decision(request, current_user.get("sub", ""), decision_question)
         if decision:
             reply = decision
+    elif _try_weekly_review_trigger(body.message):
+        review = _try_weekly_review(request, current_user.get("sub", ""))
+        if review:
+            reply = review
     else:
         # P7-T04 (§8.4): a deterministic trigger phrase defers to the reflection
         # agent. Best-effort: a reflection failure never breaks the chat turn.
@@ -184,6 +188,27 @@ def _try_research(request: Request, user_sub: str, question: str) -> str | None:
         )
         memo = str(result.get("memo_md") or "")
         return memo or None
+    except Exception:
+        return None
+
+
+def _try_weekly_review_trigger(message: str) -> bool:
+    from services.weekly_review.agent import detect_weekly_review_trigger
+
+    return detect_weekly_review_trigger(message) is not None
+
+
+def _try_weekly_review(request: Request, user_sub: str) -> str | None:
+    """Run the weekly review for a chat trigger; None if it cannot run."""
+    from services.weekly_review.agent import run_weekly_review
+
+    try:
+        factory = getattr(request.app.state, "db_session_factory", None)
+        if factory is None or not user_sub:
+            return None
+        result = run_weekly_review(factory().get_bind(), user_id=user_sub)
+        content = str(result.get("content_md") or "")
+        return content or None
     except Exception:
         return None
 

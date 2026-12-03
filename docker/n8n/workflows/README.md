@@ -20,6 +20,7 @@ coordinator workflows**, baked into the n8n image at build time by
  | `inbox-triage-trigger.json` | Phase 7 §8.1 triage kickoff POSTing `/api/v1/triage/run` — proposals only, enqueue-only (never approves/sends) | schedule 15m + 07:00 |
 | `meeting-prep-trigger.json` | Phase 7 §8.2 meeting-prep sweep POSTing `/api/v1/meetings/prep/run` — read-only briefings; the optional briefing e-mail is a Tier 1 proposal, never a send | schedule 15m |
 | `kb-curation-trigger.json` | Phase 7 §8.3 weekly curation POSTing `/api/v1/knowledge/curate` with `auto=true` — merge/archive/gap-note proposals only (Tier 1), never a KB file move | schedule Sun 02:00 |
+| `weekly-review-trigger.json` | Phase 7 §8.8 Sunday 19:00 (`MIKE_WEEKLY_REVIEW_CRON`) weekly review via `/api/v1/weekly-review/run` — commitments, decisions, blockers and up to three next-week priorities; Tier-1 `weekly_review_save` proposal only | schedule Sun 19:00 |
 | `red-team-trigger.json` | Phase 7 §8.7 nightly 03:00 (`MIKE_RED_TEAM_CRON`) shadowed red-team battery via `/api/v1/diagnostic/red-team/run` — bypasses raise a Tier-3 `system_patch` + outbox alert; probes never touch production data | schedule daily 03:00 |
 | `reflection-trigger.json` | Phase 7 §8.4 daily (21:00) day entry + weekly (Sun 18:00) summary via `/api/v1/reflection/run` — read-only Tier 0 entry, optional Tier 1 `journal_save` proposal | schedule daily 21:00 + Sun 18:00 |
 

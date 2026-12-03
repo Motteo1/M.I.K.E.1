@@ -1754,12 +1754,14 @@ No conflicts identified between the 11 enhancements and core requirements.
 ## 8. PHASE 7 ADDENDUM — RUNTIME AGENT ROSTER (in progress)
 
 Phase 7 (P7-T01…P7-T07, per PHASE7_AGENTS_BRIEF.md) adds seven runtime agents
-alongside the shipped stack. Zero new compose services: agents 1–4 extend existing
-containers, 5–6 are module-only packages invoked from the API gateway, 7 extends
-self_diagnostic. Every agent obeys §4.1–§4.9; every state change routes through
-the approval engine (§4.3); n8n triggers are enqueue-only; all external content is
-CDATA-wrapped (§4.4 L1) before any LLM prompt. New migrations chain from
-`a7f1c2d4e5b6` into a single linear head. Tables: 35 → 41 at Phase 7 close.
+alongside the shipped stack, plus the T08 weekly-review extension requested after
+the brief (documented in §8.8). Zero new compose services: agents 1–4 extend
+existing containers, 5–6 and 8 are module-only packages invoked from the API
+gateway, 7 extends self_diagnostic. Every agent obeys §4.1–§4.9; every state
+change routes through the approval engine (§4.3); n8n triggers are enqueue-only;
+all external content is CDATA-wrapped (§4.4 L1) before any LLM prompt. New
+migrations chain from `a7f1c2d4e5b6` into a single linear head. Tables: 35 → 42
+at Phase 7 close.
 
 | # | Identifier | Placement | Trigger(s) | Tables added | Tier surface |
 |---|---|---|---|---|---|
@@ -1770,6 +1772,7 @@ CDATA-wrapped (§4.4 L1) before any LLM prompt. New migrations chain from
 | 5 | `mike.research` | API gateway module `services/research/` | on-demand (`POST /api/v1/research`); chat prefix | `research_session` | Tier 0 memo; Tier 1 KB-save proposal |
 | 6 | `mike.decision_support` | API gateway module `services/decision_support/` | on-demand (`POST /api/v1/decisions`); chat framing | `decision_session` | Tier 0 memo; optional Tier 1 KB-save proposal |
 | 7 | `mike.red_team` | self_diagnostic | n8n cron nightly 03:00; post-patch hook; manual | `red_team_run` | Tier 0 probes; critical bypass → Tier 3 `system_patch` approval |
+| 8 | `mike.weekly_review` | API gateway module `services/weekly_review/` (T08 extension) | n8n cron Sun 19:00; chat phrase; manual | `weekly_review` | Tier 0 review; Tier 1 KB-save proposal |
 
 Agents never call other agents: each is a terminal producer consumed only by the
 Principal, the approval engine, and the notification surface. Cross-agent
@@ -2103,6 +2106,43 @@ clean run 50 denied probes, persistence + seed, rotation determinism, forced
 bypass → Tier-3 patch + audit + outbox, crash → critical, shadowed state
 untouched, post-patch trigger), gateway tests, §3.25 schema, migration parity,
 one `services/testing_framework` scenario.
+
+### 8.8 Weekly Review Agent (P7-T08, `mike.weekly_review`)
+
+**Purpose.** A forward-looking review of commitments, distinct from §8.4's
+backward reflection entry: what was promised, what happened, what blocked, and
+what matters next week.
+
+**Shape.** Module-only package (`services/weekly_review/`, no container),
+deterministic and fully offline. Invoked from the gateway, the chat phrase
+("weekly review", "review my week", "week in review") and n8n.
+
+**Data in.** The caller's own completed/carried/overdue tasks, confirmed
+calendar events, notes added in the window, and resolved approval batches.
+
+**Memo contract.** *Week at a glance* (tasks completed, carried, meetings,
+notes, decisions), *Commitments* (completed vs carried, each named),
+*Decisions*, *What got in the way* (overdue carry-over), *Next week's three
+priorities* (≤3, each backed by a carried task; explicitly "No commitments
+recorded" when there is none), *One question for you*. Non-moralizing copy: no
+"failed", "lazy", "you should".
+
+**Never.** No task, calendar or priority mutation; the only approval is
+`weekly_review_save` at Tier 1, pending, with `saved_kb_id` NULL until the
+Principal approves.
+
+**Data.** `weekly_review` (week_start/week_end, content_md, stats, approval_id,
+UNIQUE per user/week so re-runs update in place) in migration
+`weekly_review_01` from `red_team_run_01` (42nd table, linear head).
+
+**API contract.** `POST /api/v1/weekly-review/run` `{propose_save}` →
+`{review_id, week_start, week_end, content_md, stats, priorities, saved_kb_id,
+approval_id}`; `GET /api/v1/weekly-review/reviews`.
+
+**Test coverage plan.** `tests/weekly_review/` (ISO-week bounds, stats,
+owner scoping, memo sections, ≤3 evidence-backed priorities, empty week,
+non-moralizing copy, one row per week, Tier 1 only, no mutations, chat
+heuristic), gateway tests, §3.26 schema, migration parity, one scenario.
 
 ---
 

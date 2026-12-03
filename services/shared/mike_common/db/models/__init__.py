@@ -56,6 +56,7 @@ from mike_common.db.models.research import ResearchSession
 from mike_common.db.models.task import Task
 from mike_common.db.models.tools_builder import BuilderJob, RegisteredTool, ToolFunction
 from mike_common.db.models.trace import TraceLog
+from mike_common.db.models.weekly_review import WeeklyReview
 
 # Spec order for auditability: 17 groups, 35 tables (34 spec + scheduled_activity)
 ALL_MODEL_CLASSES: tuple[type, ...] = (
@@ -95,6 +96,7 @@ ALL_MODEL_CLASSES: tuple[type, ...] = (
     ResearchSession,                # 2.13 (P7-T05 research session)
     DecisionSession,                # 2.13 (P7-T06 decision session)
     RedTeamRun,                     # 2.12 (P7-T07 red-team run)
+    WeeklyReview,                   # 2.13 (P7-T08 weekly review)
     DocumentTemplate,
     GeneratedDocument,              # 2.14 (2)
     CodeReview,                     # 2.15 (1)
@@ -102,4 +104,4 @@ ALL_MODEL_CLASSES: tuple[type, ...] = (
     TraceLog,                       # 2.17 (1)
 )
 
-__all__ = ["ALL_MODEL_CLASSES", "AgentPlan", "ApprovalBatch", "ApprovalRequest", "AuditLog", "AuthToken", "BuilderJob", "CalendarAccount", "CalendarEvent", "CodeReview", "Conversation", "ConversationMessage", "DecisionSession", "DiagnosticRun", "DocumentTemplate", "GeneratedDocument", "InboxMessage", "InterestKeyword", "JournalEntry", "KbCurationRun", "KnowledgeDomain", "KnowledgeEntity", "KnowledgeItem", "KnowledgeRelationship", "MeetingBrief", "NewsItem", "NotificationRule", "OutboxMessage", "RedTeamRun", "RegisteredTool", "ResearchSession", "ScheduledActivity", "SearchQuery", "SearchResult", "SystemPatch", "Task", "ToolFunction", "TraceLog", "UsageMetric", "User", "UserLocation", "WeatherCache"]
+__all__ = ["ALL_MODEL_CLASSES", "AgentPlan", "ApprovalBatch", "ApprovalRequest", "AuditLog", "AuthToken", "BuilderJob", "CalendarAccount", "CalendarEvent", "CodeReview", "Conversation", "ConversationMessage", "DecisionSession", "DiagnosticRun", "DocumentTemplate", "GeneratedDocument", "InboxMessage", "InterestKeyword", "JournalEntry", "KbCurationRun", "KnowledgeDomain", "KnowledgeEntity", "KnowledgeItem", "KnowledgeRelationship", "MeetingBrief", "NewsItem", "NotificationRule", "OutboxMessage", "RedTeamRun", "RegisteredTool", "ResearchSession", "ScheduledActivity", "SearchQuery", "SearchResult", "SystemPatch", "Task", "ToolFunction", "TraceLog", "UsageMetric", "User", "UserLocation", "WeatherCache", "WeeklyReview"]

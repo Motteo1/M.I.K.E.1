@@ -29,6 +29,7 @@ from .routers.research import research_router
 from .routers.schedule import schedule_router
 from .routers.tasks import reminders_router, tasks_router
 from .routers.triage import triage_router
+from .routers.weekly_review import weekly_review_router
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -98,6 +99,7 @@ def create_app(
     app.include_router(research_router)
     app.include_router(decisions_router)
     app.include_router(red_team_router)
+    app.include_router(weekly_review_router)
     app.include_router(internal_router)
 
     # P6-T01: the internal decide bridge shares the gateway's DB factory; the

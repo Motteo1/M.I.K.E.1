@@ -64,6 +64,7 @@ P7_AGENTS = [
     "kb-curation-trigger.json",
     "reflection-trigger.json",
     "red-team-trigger.json",
+    "weekly-review-trigger.json",
 ]  # grows with P7-T05…T07
 EXPECTED_FILES = sorted(CORE + ENHANCEMENT + P4_T09_BACKUP + P7_AGENTS)
 
@@ -347,6 +348,8 @@ def test_http_paths_are_documented_api_v1_endpoints(workflows: dict[str, Any]) -
         # §3.16 diagnostics (+ §3.25 red team, P7-T07)
         "POST /api/v1/diagnostic/run",
         "POST /api/v1/diagnostic/red-team/run",
+        # §3.26 weekly review (P7-T08)
+        "POST /api/v1/weekly-review/run",
         "GET /api/v1/diagnostic/runs",
         "GET /api/v1/patches",
     }

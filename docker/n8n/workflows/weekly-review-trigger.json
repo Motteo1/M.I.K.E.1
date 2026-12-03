@@ -1,0 +1,37 @@
+{
+  "name": "M.I.K.E. — Weekly Review Trigger",
+  "nodes": [
+    {
+      "name": "Sunday 19:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [200, 220],
+      "parameters": {
+        "rule": {
+          "interval": [
+            { "field": "weeks", "triggerAtDay": 0, "triggerAtHour": 19, "triggerAtMinute": 0 }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Run Weekly Review",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [640, 220],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api-gateway:8000/api/v1/weekly-review/run",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Sunday 19:00": {
+      "main": [[{ "node": "Run Weekly Review", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": {
+    "mike_role": "phase-7-t08-weekly-review",
+    "mike_spec": "weekly review (§8.8): Sunday 19:00 (MIKE_WEEKLY_REVIEW_CRON). Looks back at commitments and forward to next week from local tasks/calendar/notes/approvals only; saving is a Tier 1 weekly_review_save proposal, never automatic. n8n never approves and changes no task, calendar or priority."
+  }
+}

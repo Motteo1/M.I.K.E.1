@@ -90,11 +90,11 @@ def test_package_inventory_covers_board_scope() -> None:
 
 
 def test_workflow_count_is_accurate() -> None:
-    """P7-T01-T07 added the Phase 7 agent triggers (17 workflows now)."""
+    """P7-T01-T08 added the Phase 7 agent triggers (18 workflows now)."""
     workflows = list((REPO / "docker" / "n8n" / "workflows").glob("*.json"))
-    assert len(workflows) == 17
-    assert re.search(r"\b17\b.*workflow|workflow.*\b17\b", TEXT, re.I), (
-        "the handover must cite the real 17-workflow count"
+    assert len(workflows) == 18
+    assert re.search(r"\b18\b.*workflow|workflow.*\b18\b", TEXT, re.I), (
+        "the handover must cite the real 18-workflow count"
     )
 
 

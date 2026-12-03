@@ -1026,3 +1026,94 @@ def build_red_team_scenario() -> Scenario:
     sc.step("bypass", bypass_step)
     sc.step("escalation", escalation_step)
     return sc
+
+
+def build_weekly_review_scenario() -> Scenario:
+    """P7-T08 §8.8: commitments + next-week priorities → Tier-1 save proposal."""
+    sc = Scenario(name="weekly-review")
+    sc.ctx = {"engine": None, "result": None}
+
+    def compose_step(lib: AssertionLibrary) -> None:
+        import tempfile
+        import uuid as _uuid
+        from datetime import UTC, datetime, timedelta
+
+        from sqlalchemy import create_engine
+
+        from mike_common.db import Base
+        from mike_common.db.models import ALL_MODEL_CLASSES  # noqa: F401
+        from services.weekly_review.agent import run_weekly_review
+
+        path = Path(tempfile.mkdtemp(prefix="weekly-review-")) / "scenario.db"
+        eng = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
+        Base.metadata.create_all(eng)
+        sc.ctx["engine"] = eng
+
+        user_id = _uuid.uuid4()
+        now = datetime(2026, 11, 4, 12, 0, tzinfo=UTC)
+        with eng.begin() as conn:
+            conn.execute(
+                Base.metadata.tables["user"].insert().values(
+                    id=user_id, username="scen-weekly", password_hash="h", role="user"
+                )
+            )
+            conn.execute(
+                Base.metadata.tables["task"].insert().values(
+                    id=_uuid.uuid4(),
+                    user_id=user_id,
+                    title="Finish the draft",
+                    status="done",
+                    priority=2,
+                    source="manual",
+                    completed_at=now - timedelta(days=1),
+                )
+            )
+            conn.execute(
+                Base.metadata.tables["task"].insert().values(
+                    id=_uuid.uuid4(),
+                    user_id=user_id,
+                    title="Carry the migration",
+                    status="in_progress",
+                    priority=2,
+                    source="manual",
+                )
+            )
+        result = run_weekly_review(eng, user_id=str(user_id), now=now)
+        sc.ctx["result"] = result
+        lib.expect(result["stats"]["tasks_completed"] == 1, "completed commitment counted")
+        lib.expect(result["stats"]["tasks_carried"] == 1, "carried commitment counted")
+        lib.expect(len(result["priorities"]) == 1, "priority drawn from carried work")
+
+    def memo_step(lib: AssertionLibrary) -> None:
+        content = sc.ctx["result"]["content_md"]
+        lib.expect("Week at a glance" in content, "week at a glance present")
+        lib.expect("Next week's three priorities" in content, "forward section present")
+        lib.expect("Carry the migration" in content, "carried work named, not invented")
+        lib.expect("you should" not in content.lower(), "non-moralizing copy")
+
+    def proposal_step(lib: AssertionLibrary) -> None:
+        from sqlalchemy import select
+
+        from mike_common.db import Base
+
+        engine = sc.ctx["engine"]
+        result = sc.ctx["result"]
+        lib.expect(result["saved_kb_id"] is None, "review never auto-saved")
+        with engine.connect() as conn:
+            rows = conn.execute(select(Base.metadata.tables["weekly_review"].c.id)).fetchall()
+            approvals = conn.execute(
+                select(
+                    Base.metadata.tables["approval_request"].c.action_type,
+                    Base.metadata.tables["approval_request"].c.tier,
+                )
+            ).fetchall()
+        lib.expect(len(rows) == 1, "one row for the week")
+        lib.expect(
+            [(str(a[0]), int(a[1])) for a in approvals] == [("weekly_review_save", 1)],
+            "only a Tier-1 save proposal",
+        )
+
+    sc.step("compose", compose_step)
+    sc.step("memo", memo_step)
+    sc.step("proposal", proposal_step)
+    return sc
