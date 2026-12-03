@@ -58,6 +58,7 @@ EXPECTED_TABLES: set[str] = {
     "usage_metric",
     # 2.14
     "meeting_brief",
+    "kb_curation_run",
     "document_template",
     "generated_document",
     # 2.15
@@ -69,9 +70,9 @@ EXPECTED_TABLES: set[str] = {
 }
 
 
-def test_all_36_tables_registered() -> None:
+def test_all_37_tables_registered() -> None:
     """34 spec tables + scheduled_activity (schedule manager, P6-T08)."""
-    assert len(ALL_MODEL_CLASSES) == 36
+    assert len(ALL_MODEL_CLASSES) == 37
     assert set(Base.metadata.tables) == EXPECTED_TABLES
 
 

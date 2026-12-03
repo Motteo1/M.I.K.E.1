@@ -132,7 +132,40 @@ class KnowledgeEntity(UUIDPkMixin, Base):
     )
 
 
+class KbCurationRun(UUIDPkMixin, Base):
+    """``kb_curation_run`` — one Knowledge Curator run report (P7-T03).
+
+    Kept for every run, including clean ones (the spec forbids empty batches
+    but requires a clean-run audit trail). ``report_json`` holds the four
+    detector lists; ``batches_json`` the created approval batch ids.
+    """
+
+    __tablename__ = "kb_curation_run"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(GUID(), nullable=False, index=True)
+    run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    duplicates_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    stale_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    orphans_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    gaps_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    report_json: Mapped[str] = mapped_column(Text, nullable=False)
+    batches_json: Mapped[str] = mapped_column(
+        Text, nullable=False, default="[]", server_default="[]"
+    )
+    summary_md: Mapped[str] = mapped_column(Text, nullable=False)
+
+
 __all__ = [
+    "KbCurationRun",
     "KnowledgeDomain",
     "KnowledgeEntity",
     "KnowledgeItem",

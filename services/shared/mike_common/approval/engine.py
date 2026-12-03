@@ -156,6 +156,10 @@ DEFAULT_FLOOR_RULES: dict[str, FloorRule] = {
     "inbox_triage_destructive": FloorRule(
         "inbox_triage_destructive", 2, "Spam/delete labels escalate"
     ),
+    # Phase 7 (§8.3): knowledge curation — merge/archive/gap-note proposals.
+    "kb_duplicate_merge": FloorRule("kb_duplicate_merge", 1, "Merge duplicates"),
+    "kb_archive": FloorRule("kb_archive", 1, "Archive, never delete"),
+    "kb_gap_note": FloorRule("kb_gap_note", 1, "Propose a missing note"),
     # Phase 7 (§8.2): optional pre-meeting briefing e-mail — a proposal only.
     "meeting_brief_email": FloorRule("meeting_brief_email", 1, "Briefing e-mail proposal"),
     # Tier 1 rules

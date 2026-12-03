@@ -52,8 +52,9 @@ def test_migration_chains_from_triage_revision() -> None:
     chain = _revision_chain()
     assert "meeting_prep_01" in chain
     assert chain["meeting_prep_01"] == "triage_inbox_01"
-    children = [rev for rev, down in chain.items() if down == "meeting_prep_01"]
-    assert children == [], f"meeting_prep_01 must stay the single head, children={children}"
+    # Later Phase 7 agents may chain on top; head invariants live in
+    # tests/models/test_migrations.py (single linear head).
+    assert chain, "migration chain must be readable"
 
 
 @pytest.fixture()

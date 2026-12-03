@@ -261,6 +261,7 @@ with the standard gates:
 ```bash
 uv run --frozen pytest tests/inbox_triage tests/api_gateway/test_triage.py -q   # P7-T01
 uv run --frozen pytest tests/meeting_prep tests/api_gateway/test_meetings.py -q  # P7-T02
+uv run --frozen pytest tests/kb_curator tests/api_gateway/test_knowledge_curator.py -q  # P7-T03
 uv run --frozen pytest tests/testing_framework/test_scenarios.py -q            # scenario stack
 ```
 

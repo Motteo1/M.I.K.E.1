@@ -37,6 +37,7 @@ from mike_common.db.models.conversation import Conversation, ConversationMessage
 from mike_common.db.models.diagnostics import DiagnosticRun, SystemPatch
 from mike_common.db.models.docgen import DocumentTemplate, GeneratedDocument
 from mike_common.db.models.knowledge import (
+    KbCurationRun,
     KnowledgeDomain,
     KnowledgeEntity,
     KnowledgeItem,
@@ -73,6 +74,7 @@ ALL_MODEL_CLASSES: tuple[type, ...] = (
     KnowledgeItem,
     KnowledgeRelationship,
     KnowledgeEntity,                # 2.7 (4)
+    KbCurationRun,                  # 2.7 (P7-T03 curator run)
     RegisteredTool,
     BuilderJob,
     ToolFunction,                   # 2.8 (3)
@@ -93,4 +95,4 @@ ALL_MODEL_CLASSES: tuple[type, ...] = (
     TraceLog,                       # 2.17 (1)
 )
 
-__all__ = ["ALL_MODEL_CLASSES", "AgentPlan", "ApprovalBatch", "ApprovalRequest", "AuditLog", "AuthToken", "BuilderJob", "CalendarAccount", "CalendarEvent", "CodeReview", "Conversation", "ConversationMessage", "DiagnosticRun", "DocumentTemplate", "GeneratedDocument", "InboxMessage", "InterestKeyword", "KnowledgeDomain", "KnowledgeEntity", "KnowledgeItem", "KnowledgeRelationship", "MeetingBrief", "NewsItem", "NotificationRule", "OutboxMessage", "RegisteredTool", "ScheduledActivity", "SearchQuery", "SearchResult", "SystemPatch", "Task", "ToolFunction", "TraceLog", "UsageMetric", "User", "UserLocation", "WeatherCache"]
+__all__ = ["ALL_MODEL_CLASSES", "AgentPlan", "ApprovalBatch", "ApprovalRequest", "AuditLog", "AuthToken", "BuilderJob", "CalendarAccount", "CalendarEvent", "CodeReview", "Conversation", "ConversationMessage", "DiagnosticRun", "DocumentTemplate", "GeneratedDocument", "InboxMessage", "InterestKeyword", "KbCurationRun", "KnowledgeDomain", "KnowledgeEntity", "KnowledgeItem", "KnowledgeRelationship", "MeetingBrief", "NewsItem", "NotificationRule", "OutboxMessage", "RegisteredTool", "ScheduledActivity", "SearchQuery", "SearchResult", "SystemPatch", "Task", "ToolFunction", "TraceLog", "UsageMetric", "User", "UserLocation", "WeatherCache"]

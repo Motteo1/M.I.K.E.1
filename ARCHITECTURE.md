@@ -1889,6 +1889,50 @@ persistence, reminder push, Tier-1 e-mail proposal, audit),
 (chain head + count), `tests/docker/test_n8n_workflows.py`, one
 `services/testing_framework` scenario.
 
+### 8.3 Knowledge Curator Agent (P7-T03, `mike.kb_curator`)
+
+**Purpose.** Keep the Knowledge Bank healthy with four conservative, evidence-
+first detectors and a weekly report; every finding is an approval proposal, never
+a file operation.
+
+**Detectors.** DUPLICATES (similarity > 0.92 → merge into the **newer** item,
+union of tags, surviving path + both hashes cited; never across `type`s) ·
+STALE (`last_accessed_at` older than `MIKE_KB_STALE_MONTHS`, default 6 →
+archive, never delete; Principal-created `source="manual"` items newer than 90
+days protected) · ORPHANS (`file_hash` with no file on disk — **alert only**,
+never a file op) · GAPS (repeated low-relevance questions: score < 0.5, ≥ 3 in
+30 days → "note we should have" stub).
+
+**Data model (migration chained from `meeting_prep_01`).** `kb_curation_run`:
+`user_id`, `run_at`, `status` (completed/clean/skipped), per-detector counts,
+`report_json` (the weekly report), `batches_json`, `summary_md`.
+
+**Tier map.** All proposals floor at Tier 1: `kb_duplicate_merge`, `kb_archive`,
+`kb_gap_note`. One `approval_batch` per detector category, only when that
+detector found issues (never an empty batch). A clean run writes
+`kb_curator.run` to `audit_log` and stops.
+
+**Triggers.** n8n `kb-curation-trigger.json` — Sunday 02:00, POSTing
+`/api/v1/knowledge/curate` with `auto=true` (`MIKE_KB_CURATOR_CRON` hint);
+`auto` skips with `insufficient_new_items` under 50 items created since the
+last run (backlog guard). Manual: `POST /api/v1/knowledge/curate` (JWT-scoped).
+
+**Filesystem seam.** Similarity and file existence are injected seams
+(`similarity_fn`, `file_exists_fn`); without a similarity seam duplicates are
+reported as unavailable rather than guessed, and the default probe resolves
+paths under `MIKE_KB_ROOT` read-only. Nothing in the agent touches the §4.6
+volumes — moves happen later through the KB service API with an approval token.
+
+**API contract.** body `{auto?: bool, file_exists?: bool}` →
+`{run_id, run_at, skipped, reason, detectors: {duplicates[], stale[],
+orphans[], gaps[]}, batches_created[], counts, summary_md}`.
+
+**Test coverage plan.** `tests/kb_curator/` (all four detectors, thresholds,
+type-safety, 90-day protection, alert-only orphans, gap frequency, batching,
+clean-run audit, run row, auto skip, scoping), `tests/api_gateway/test_knowledge_curator.py`,
+`tests/api_schemas/test_schemas.py` §3.21, `tests/models/`, n8n inventory, one
+`services/testing_framework` scenario.
+
 ---
 
 **END OF ARCHITECTURE DOCUMENT — PHASE 1. Awaiting Principal sign-off to proceed to Phase 2 (Engineer: TDD + Implementation).**

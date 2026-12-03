@@ -1,0 +1,43 @@
+{
+  "name": "M.I.K.E. — Knowledge Curation Trigger",
+  "nodes": [
+    {
+      "name": "Weekly Sunday 02:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [200, 300],
+      "parameters": {
+        "rule": {
+          "interval": [
+            { "field": "weeks", "triggerAtDay": 0, "triggerAtHour": 2, "triggerAtMinute": 0 }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Run KB Curation",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [640, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api-gateway:8000/api/v1/knowledge/curate",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "auto", "value": true }
+          ]
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Weekly Sunday 02:00": {
+      "main": [[{ "node": "Run KB Curation", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": {
+    "mike_role": "phase-7-t03-kb-curator",
+    "mike_spec": "kb-curation (§8.3): weekly Sunday 02:00 run of mike.kb_curator with auto=true (backlog guard: skips under 50 new items). Proposals are approval batches (merge/archive/gap note, Tier 1); n8n never approves, never moves KB files, and has no reachable human-decision endpoint."
+  }
+}

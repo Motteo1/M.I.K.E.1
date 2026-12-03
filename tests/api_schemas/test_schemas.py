@@ -719,3 +719,20 @@ class TestInboxTriageSchemas:
         )
         assert brief.attendees[0]["role"] is None
         assert brief.briefing_md.startswith("###")
+
+    # ── §3.21 Knowledge curation (P7-T03) ────────────────────────────────
+
+    def test_curation_report_shape(self) -> None:
+        from services.api_gateway.routers.knowledge_curator import CurateRunResponse
+
+        report = CurateRunResponse(
+            run_id=str(uuid.uuid4()),
+            run_at="2026-10-29T02:00:00+00:00",
+            skipped=False,
+            detectors={"duplicates": [], "stale": [], "orphans": [], "gaps": []},
+            batches_created=[],
+            counts={"duplicates": 0, "stale": 0, "orphans": 0, "gaps": 0},
+            summary_md="No issues found",
+        )
+        assert report.skipped is False
+        assert set(report.detectors) == {"duplicates", "stale", "orphans", "gaps"}

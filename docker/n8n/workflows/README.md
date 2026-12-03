@@ -19,6 +19,7 @@ coordinator workflows**, baked into the n8n image at build time by
 | `code-review-trigger.json` | Watches builder jobs, fires `/api/v1/code-review/run` after deploys (§3.13) | webhook + poll | | `agent-planner-trigger.json` | Daily 07:00 kickoff POSTing `/api/v1/agent/plan` with `allow_online_tools=false`, stops before execution (§3.14) | schedule 07:00 |
  | `inbox-triage-trigger.json` | Phase 7 §8.1 triage kickoff POSTing `/api/v1/triage/run` — proposals only, enqueue-only (never approves/sends) | schedule 15m + 07:00 |
 | `meeting-prep-trigger.json` | Phase 7 §8.2 meeting-prep sweep POSTing `/api/v1/meetings/prep/run` — read-only briefings; the optional briefing e-mail is a Tier 1 proposal, never a send | schedule 15m |
+| `kb-curation-trigger.json` | Phase 7 §8.3 weekly curation POSTing `/api/v1/knowledge/curate` with `auto=true` — merge/archive/gap-note proposals only (Tier 1), never a KB file move | schedule Sun 02:00 |
 
 P6-T08 note: `services/task_service/digest.py` gained a deterministic
 schedule-conflict renderer (`conflict_digest()` — hard/soft counts + tier-2

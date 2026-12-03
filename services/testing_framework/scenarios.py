@@ -552,3 +552,112 @@ def build_meeting_prep_scenario() -> Scenario:
     sc.step("window selection", window_step)
     sc.step("persist + push", persist_step)
     return sc
+
+
+def build_kb_curator_scenario() -> Scenario:
+    """P7-T03 §8.3: duplicate + stale detectors → per-category approval batches."""
+    sc = Scenario(name="kb-curation-weekly")
+    sc.ctx = {"engine": None, "result": None, "user": None}
+
+    def run_step(lib: AssertionLibrary) -> None:
+        import tempfile
+        import uuid as _uuid
+        from datetime import UTC, datetime, timedelta
+
+        from sqlalchemy import create_engine
+
+        from mike_common.db import Base
+        from mike_common.db.models import ALL_MODEL_CLASSES  # noqa: F401
+        from services.knowledge_bank.curator import run_curation
+
+        path = tempfile.mktemp(suffix="-kb-curator.db")
+        eng = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
+        Base.metadata.create_all(eng)
+        sc.ctx["engine"] = eng
+
+        user_id = _uuid.uuid4()
+        now = datetime.now(UTC)
+        ids: list[_uuid.UUID] = []
+        with eng.begin() as conn:
+            conn.execute(
+                Base.metadata.tables["user"].insert().values(
+                    id=user_id, username="scen-curator", password_hash="h", role="user"
+                )
+            )
+            domain_id = _uuid.uuid4()
+            conn.execute(
+                Base.metadata.tables["knowledge_domain"].insert().values(
+                    id=domain_id,
+                    user_id=user_id,
+                    path="/kb/scen",
+                    name="kb",
+                )
+            )
+            for index, (title, days) in enumerate(
+                [("Pricing old", 60), ("Pricing new", 5), ("Ancient note", 400)]
+            ):
+                item_id = _uuid.uuid4()
+                ids.append(item_id)
+                conn.execute(
+                    Base.metadata.tables["knowledge_item"].insert().values(
+                        id=item_id,
+                        user_id=user_id,
+                        domain_id=domain_id,
+                        path=f"/kb/scen/{index}.md",
+                        file_hash=str(index) * 64,
+                        title=title,
+                        type="reference",
+                        tags=["pricing"] if index < 2 else [],
+                        format="md",
+                        source="upload",
+                        status="active",
+                        created_at=now - timedelta(days=days),
+                        last_accessed_at=(
+                            now - timedelta(days=days) if index == 2 else now
+                        ),
+                    )
+                )
+        sc.ctx["user"] = str(user_id)
+
+        result = run_curation(
+            eng,
+            user_id=str(user_id),
+            similarity_fn=lambda items: [(str(ids[0]), str(ids[1]), 0.97)],
+            file_exists_fn=lambda _p: True,
+        )
+        sc.ctx["result"] = result
+        lib.expect(len(result["detectors"]["duplicates"]) == 1, "duplicate pair detected")
+        lib.expect(len(result["detectors"]["stale"]) == 1, "stale item detected")
+
+    def batches_step(lib: AssertionLibrary) -> None:
+        from services.knowledge_bank.curator import DETECTORS
+
+        result = sc.ctx["result"]
+        lib.expect(
+            {b["detector"] for b in result["batches_created"]} == {"duplicates", "stale"},
+            "one batch per detector category",
+        )
+        lib.expect(set(result["counts"]) == set(DETECTORS), "all four detectors reported")
+
+    def report_step(lib: AssertionLibrary) -> None:
+        from sqlalchemy import select
+
+        from mike_common.db import Base
+
+        engine = sc.ctx["engine"]
+        result = sc.ctx["result"]
+        with engine.connect() as conn:
+            row = conn.execute(
+                select(
+                    Base.metadata.tables["kb_curation_run"].c.status,
+                    Base.metadata.tables["kb_curation_run"].c.report_json,
+                )
+            ).fetchone()
+        lib.expect(row is not None, "weekly report persisted")
+        lib.expect(row.status == "completed", "run recorded with its batches")
+        lib.expect("curation" in result["summary_md"].lower(), "summary written")
+
+    sc.step("detect", run_step)
+    sc.step("batch", batches_step)
+    sc.step("report", report_step)
+    return sc

@@ -9,8 +9,8 @@ P6-T01–T07 merged via PRs #54–#58).
   environment (`uv.lock`), containerized with Docker Compose behind Caddy.
 - **Scale:** **20 python service packages** under `services/` (17 runtime
   services + the `shared` library + the `testing_framework` + the
-  `tool_recommender` package), 36 database
-  tables (single linear Alembic chain, head `meeting_prep_01` after P7-T02),
+  `tool_recommender` package), 37 database
+  tables (single linear Alembic chain, head `kb_curation_01` after P7-T03),
   23 compose services (16 python + 7 infrastructure).
 
 ## 1. Repository layout (top level)
@@ -18,9 +18,9 @@ P6-T01–T07 merged via PRs #54–#58).
 ```
 ├── services/                 all Python packages (see §2)
 ├── tests/                    test tree mirroring the services (see §4)
-├── alembic/                  migrations (single linear head meeting_prep_01; 36 tables + triage view)
+├── alembic/                  migrations (single linear head kb_curation_01; 37 tables + triage view)
 ├── docker/                   per-service Dockerfiles, secrets template dir,
-│                             n8n/workflows (14 queue/ops JSON exports incl. the P7-T01/T02 agent triggers)
+│                             n8n/workflows (15 queue/ops JSON exports incl. the P7-T01/T02/T03 agent triggers)
 ├── .github/workflows/        CI pipeline (ci.yml — lint, contracts, docker bands)
 ├── scripts/                  operational shell/python entrypoints (§5)
 ├── setup.sh                  host provisioning (user, dirs, 17 secret files,
@@ -56,7 +56,7 @@ non-runtime packages:
 | `code_review` | Code Review Service (§2.15) | `code-review` |
 | `debug_trace` | Debug/trace domain (§2.17) | `debug-trace` |
 | `document_generator` | Document Generation Service (§2.14) | `document-generator` |
-| `knowledge_bank` | KB retrieval over the knowledge-net; FastAPI surface with HMAC-verified service tokens; Chroma client | `knowledge-bank` |
+| `knowledge_bank` | KB retrieval over the knowledge-net; FastAPI surface with HMAC-verified service tokens; Chroma client; P7-T03 `curator.py` (§8.3 Knowledge Curator + `kb_curation_run`) | `knowledge-bank` |
 | `knowledge_graph` | Knowledge Graph Service (§3.11) | `knowledge-graph` |
 | `outbox_inbox` | Transactional outbox → inbox pipeline; approved email delivery; P7-T01 `triage.py` (§8.1 Inbox Triage Agent: classification, tier-routed proposals, one batch per run) | `outbox-inbox` |
 | `search_notification` | Web/news search + notifications (NewsAPI/Tavily via secret files) | `search-notification` |
