@@ -120,7 +120,7 @@ only failures are the known environment-only Pango tests.
 Conditions before the Principal treats the phase as fully closed:
 
 1. **Confirm the GitHub Actions run at `f3dfe61` is green** — specifically that
-   the three PDF tests pass on a runner with Pango, closing limitation 5.1.
+   the three PDF tests pass on a runner with Pango, closing limitation 4.
 2. **Run `make smoke` and `make offline-drill` on the Docker daemon host** and
    attach the output to the handover package.
 
