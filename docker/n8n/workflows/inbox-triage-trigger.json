@@ -1,0 +1,54 @@
+{
+  "name": "M.I.K.E. — Inbox Triage Trigger",
+  "nodes": [
+    {
+      "name": "Every 15 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [200, 220],
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "minutes", "minutesInterval": 15 }]
+        }
+      }
+    },
+    {
+      "name": "Daily 07:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [200, 420],
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "days", "triggerAtHour": 7, "triggerAtMinute": 0 }]
+        }
+      }
+    },
+    {
+      "name": "Run Triage",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [640, 320],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api-gateway:8000/api/v1/triage/run",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "limit", "value": 25 }
+          ]
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Every 15 Minutes": {
+      "main": [[{ "node": "Run Triage", "type": "main", "index": 0 }]]
+    },
+    "Daily 07:00": {
+      "main": [[{ "node": "Run Triage", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": {
+    "mike_role": "phase-7-t01-inbox-triage",
+    "mike_spec": "inbox-triage (§8.1): crons for the Inbox Triage Agent — proposals only. Runs create a proposal approval_batch; n8n never approves, never sends mail, and has no reachable human-decision endpoint."
+  }
+}

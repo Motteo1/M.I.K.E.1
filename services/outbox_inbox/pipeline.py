@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
     from services.outbox_inbox.flusher import SmtpFlusher
 
-# ── Draft → outbox row ───────────────────────────────────────────────────────
+# ── Draft → outbox row ──────────────────────────────────────────────────────
 
 
 def enqueue_email(
@@ -56,7 +56,7 @@ def enqueue_email(
     return str(message_id)
 
 
-# ── Flush + persist + audit ──────────────────────────────────────────────────
+# ── Flush + persist + audit ────────────────────────────────────────────────
 
 
 def _audit_send(

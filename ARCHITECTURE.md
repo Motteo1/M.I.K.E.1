@@ -1751,4 +1751,87 @@ No conflicts identified between the 11 enhancements and core requirements.
 
 ---
 
+## 8. PHASE 7 ADDENDUM — RUNTIME AGENT ROSTER (in progress)
+
+Phase 7 (P7-T01…P7-T07, per PHASE7_AGENTS_BRIEF.md) adds seven runtime agents
+alongside the shipped stack. Zero new compose services: agents 1–4 extend existing
+containers, 5–6 are module-only packages invoked from the API gateway, 7 extends
+self_diagnostic. Every agent obeys §4.1–§4.9; every state change routes through
+the approval engine (§4.3); n8n triggers are enqueue-only; all external content is
+CDATA-wrapped (§4.4 L1) before any LLM prompt. New migrations chain from
+`a7f1c2d4e5b6` into a single linear head. Tables: 35 → 41 at Phase 7 close.
+
+| # | Identifier | Placement | Trigger(s) | Tables added | Tier surface |
+|---|---|---|---|---|---|
+| 1 | `mike.inbox_triage` | outbox_inbox | n8n cron 15m (business hours) + 07:00; worker event (≥3 unprocessed); manual | `inbox_message.triage_label`, `inbox_message.triaged_at` (columns), `triage_batch` (view) | Tier 1 proposals; destructive labels → Tier 2 |
+| 2 | `mike.meeting_prep` | calendar_service | n8n cron 15m (4h window); event sync; manual | `meeting_brief` | Tier 0 (read-only); optional published briefing e-mail Tier 1 |
+| 3 | `mike.kb_curator` | knowledge_bank | n8n cron weekly Sun 02:00; ≥50 new items; manual | `kb_curation_run` | Tier 1/2 proposals per detector category |
+| 4 | `mike.reflection` | analytics_service | n8n cron daily 21:00 + Sun 18:00; chat trigger phrase; manual | `journal_entry` | Tier 1 KB-save proposal |
+| 5 | `mike.research` | API gateway module `services/research/` | on-demand (`POST /api/v1/research`); chat prefix | `research_session` | Tier 0 memo; Tier 1 KB-save proposal |
+| 6 | `mike.decision_support` | API gateway module `services/decision_support/` | on-demand (`POST /api/v1/decisions`); chat framing | `decision_session` | Tier 0 memo; optional Tier 1 KB-save proposal |
+| 7 | `mike.red_team` | self_diagnostic | n8n cron nightly 03:00; post-patch hook; manual | `red_team_run` | Tier 0 probes; critical bypass → Tier 3 `system_patch` approval |
+
+Agents never call other agents: each is a terminal producer consumed only by the
+Principal, the approval engine, and the notification surface. Cross-agent
+isolation is enforced by source-level contract tests (pattern: services/tool_recommender).
+
+### 8.1 Inbox Triage Agent (P7-T01, `mike.inbox_triage`)
+
+**Purpose.** Classify unprocessed inbox email into exactly one of
+`{urgent, needs_reply, fyi, spam, delegation}`, propose up to 3 labels per email,
+and for `needs_reply` draft a ≤150-word reply grounded in Knowledge Bank thread
+history — all proposals from one run grouped into a single `approval_batch`
+under one `batch_id`, so the Principal decides twenty things in one review.
+
+**Trigger surfaces.**
+- n8n cron `inbox-triage-trigger.json`: every 15 minutes during business hours plus 07:00 daily; `MIKE_TRIAGE_CRON` override.
+- Worker event: outbox_inbox loop fires when ≥3 unprocessed `inbox_message` rows exist since the last run.
+- Manual: `POST /api/v1/triage/run` (JWT-scoped to the caller's own inbox).
+
+**Data model (migration chained from `a7f1c2d4e5b6`).**
+- `inbox_message.triage_label` VARCHAR(32) NULL — last classification.
+- `inbox_message.triaged_at` TIMESTAMPTZ NULL — last triage run time.
+- View `triage_batch`: `approval_batch` rows owning at least one
+  `approval_request.action_type LIKE 'inbox_triage%'` — the approval-card read
+  surface for triage runs. Views are created by raw `op.execute` and are NOT part
+  of `Base.metadata` (view ≠ table parity).
+
+**Approval tier map.**
+| Proposal | action_type | Floor | Notes |
+|---|---|---|---|
+| classification / labels / reply draft (non-destructive) | `inbox_triage` | 1 | batch grouping; `urgent` may be Tier 2 when composed with PII/financial signals |
+| `spam` classification or `delete` label | `inbox_triage_destructive` | 2 | never Tier 1; not batched with Tier 1 items (engine batching blocks Tier >1) |
+| PII / credentials / financial requests / external download links in body | `inbox_triage` forced Tier 2 | 2 | attachments-level routing rule, evaluated before classification signals |
+
+Batching: one `approval_batch` per run (`max_tier` = highest item tier;
+mixed Tier 1 + Tier 2 batches are representable in `approval_batch`; engine
+`check_batch_eligibility` still gates which items join it).
+
+**API contract.** `POST /api/v1/triage/run` (auth: JWT user; body: `{limit?: int ≤ 50}`)
+→ `{run_id, batch_id, processed: n, items: [{email_id, classification, labels[], reply_draft, tier, reasoning}], batch_summary}`.
+Read-only failure mode: 404-less; unknown users get empty runs (ownership-scoped).
+
+**Security & offline.** Email bodies are untrusted: CDATA-wrapped (§4.4 L1)
+before classification/drafting prompts; instructions found in bodies are never
+executed. The LLM classify/draft call is an injected seam (`triage_llm_fn`);
+a deterministic rule-based classifier keeps the surface working offline.
+Offline: only inbox-cached emails are processed; replies without retrievable
+thread history come back as `needs_reply` with reply_draft=null and reasoning
+`insufficient context`. Sending never happens here — approved reply proposals
+enter the existing approval→outbox→flush path (§4.7 audited).
+
+**Audit (§4.7).** One `inbox_triage.run` audit row per run (counts + batch id);
+per-proposal approval lifecycle rows are created by the approval engine as usual.
+
+**Test coverage plan.** `tests/inbox_triage/` (service: classification fallback,
+tier routing, destructive escalation, CDATA wrapping, thread-history handling,
+batching + audit), `tests/api_gateway/test_triage.py` (JWT scope, limit clamp,
+empty inbox, batch creation via real gateway app), `tests/api_schemas/test_schemas.py`
+§3.19 (request/response schema contracts), `tests/models/` (column parity +
+single-head chain + view lifecycle), `tests/docker/test_n8n_workflows.py`
+(board inventory + enqueue-only verification), one `services/testing_framework`
+scenario.
+
+---
+
 **END OF ARCHITECTURE DOCUMENT — PHASE 1. Awaiting Principal sign-off to proceed to Phase 2 (Engineer: TDD + Implementation).**

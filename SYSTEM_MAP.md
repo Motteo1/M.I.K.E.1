@@ -9,18 +9,18 @@ P6-T01–T07 merged via PRs #54–#58).
   environment (`uv.lock`), containerized with Docker Compose behind Caddy.
 - **Scale:** **20 python service packages** under `services/` (17 runtime
   services + the `shared` library + the `testing_framework` + the
-  `tool_recommender` package), 34 database
-  tables (single Alembic head `68fae8433f0f`), 22 compose services
-  (16 python + 6 infrastructure).
+  `tool_recommender` package), 35 database
+  tables (single linear Alembic chain, head `triage_inbox_01` after P7-T01),
+  23 compose services (16 python + 7 infrastructure).
 
 ## 1. Repository layout (top level)
 
 ```
 ├── services/                 all Python packages (see §2)
 ├── tests/                    test tree mirroring the services (see §4)
-├── alembic/                  migrations (single head 68fae8433f0f, 34 tables)
+├── alembic/                  migrations (single linear head triage_inbox_01; 35 tables + triage view)
 ├── docker/                   per-service Dockerfiles, secrets template dir,
-│                             n8n/workflows (12 queue/ops JSON exports)
+│                             n8n/workflows (13 queue/ops JSON exports incl. the P7-T01 triage trigger)
 ├── .github/workflows/        CI pipeline (ci.yml — lint, contracts, docker bands)
 ├── scripts/                  operational shell/python entrypoints (§5)
 ├── setup.sh                  host provisioning (user, dirs, 17 secret files,
@@ -58,7 +58,7 @@ non-runtime packages:
 | `document_generator` | Document Generation Service (§2.14) | `document-generator` |
 | `knowledge_bank` | KB retrieval over the knowledge-net; FastAPI surface with HMAC-verified service tokens; Chroma client | `knowledge-bank` |
 | `knowledge_graph` | Knowledge Graph Service (§3.11) | `knowledge-graph` |
-| `outbox_inbox` | Transactional outbox → inbox pipeline; approved email delivery | `outbox-inbox` |
+| `outbox_inbox` | Transactional outbox → inbox pipeline; approved email delivery; P7-T01 `triage.py` (§8.1 Inbox Triage Agent: classification, tier-routed proposals, one batch per run) | `outbox-inbox` |
 | `search_notification` | Web/news search + notifications (NewsAPI/Tavily via secret files) | `search-notification` |
 | `self_diagnostic` | Self-Diagnostic Agent (§2.12/§3.16) | `self-diagnostic` |
 | `task_service` | Task domain (§2.11): CRUD, views/pagination, SQL repo | `task-service` |

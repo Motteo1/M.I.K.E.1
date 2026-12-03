@@ -151,6 +151,11 @@ DEFAULT_FLOOR_RULES: dict[str, FloorRule] = {
     "search_query_delete": FloorRule("search_query_delete", 2, ""),
     "send_email_non_whitelist": FloorRule("send_email_non_whitelist", 2, ""),
     "settings_change_non_auth": FloorRule("settings_change_non_auth", 2, ""),
+    # Phase 7 (§8.1): inbox triage — Tier 1 proposals; destructive labels 2.
+    "inbox_triage": FloorRule("inbox_triage", 1, "Inbox triage proposals batch"),
+    "inbox_triage_destructive": FloorRule(
+        "inbox_triage_destructive", 2, "Spam/delete labels escalate"
+    ),
     # Tier 1 rules
     "conversation_summary_save": FloorRule("conversation_summary_save", 1, ""),
     "interest_auto_discovered_save": FloorRule("interest_auto_discovered_save", 1, ""),

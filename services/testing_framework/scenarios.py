@@ -356,6 +356,86 @@ def build_self_heal_scenario() -> Scenario:
 # ═══════════════════════════════════════════════════════════════════════════════
 
 
+def build_inbox_triage_scenario() -> Scenario:
+    """P7-T01 §8.1: inbox classify → tier-routed proposals → one approval batch."""
+    sc = Scenario(name="inbox-triage-batch")
+    sc.ctx = {"runner": None, "engine": None, "result": None}
+
+    def classify_step(lib: AssertionLibrary) -> None:
+        from services.outbox_inbox.triage import classify_email
+
+        lib.expect(
+            classify_email(
+                {"subject": "Action required today", "body_plain": "Deadline today."}
+            )["classification"]
+            == "urgent",
+            "deterministic classifier spots urgent",
+        )
+        # The LLM seam would sit here in production; the mock stack stands in.
+        runner: ScenarioRunner = sc.ctx["runner"]
+        seeded = runner.ollama.generate(model="qwen2.5-coder", prompt="classify inbox")
+        lib.expect(bool(seeded), "LLM seam answers via MockOllama")
+
+    def run_step(lib: AssertionLibrary) -> None:
+        import tempfile
+        import uuid as _uuid
+        from datetime import UTC, datetime
+
+        from sqlalchemy import create_engine
+
+        from mike_common.db import Base
+        from mike_common.db.models import ALL_MODEL_CLASSES  # noqa: F401
+        from services.outbox_inbox.triage import run_triage
+
+        path = tempfile.mktemp(suffix="-triage.db")
+        eng = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
+        Base.metadata.create_all(eng)
+        sc.ctx["engine"] = eng
+        user_id = _uuid.uuid4()
+        with eng.begin() as conn:
+            conn.execute(
+                Base.metadata.tables["user"].insert().values(
+                    id=user_id, username="scen-user", password_hash="h", role="user"
+                )
+            )
+            conn.execute(
+                Base.metadata.tables["inbox_message"].insert().values(
+                    id=_uuid.uuid4(),
+                    user_id=user_id,
+                    message_uid="scen-1",
+                    sender="alice@example.com",
+                    recipients=["p@mike.local"],
+                    subject="Demo Tuesday?",
+                    body_plain="Can we move the demo to Tuesday?",
+                    received_at=datetime.now(UTC),
+                    processed=False,
+                )
+            )
+        result = run_triage(
+            eng, user_id=str(user_id), draft_fn=lambda _e, _c: "Tuesday works."
+        )
+        sc.ctx["result"] = result
+        lib.expect(result["processed"] == 1, "one email triaged")
+        lib.expect(result["batch_id"] is not None, "proposals grouped under one batch")
+        lib.expect(result["items"][0]["tier"] == 1, "non-destructive proposal stays Tier 1")
+
+    def audit_step(lib: AssertionLibrary) -> None:
+        from sqlalchemy import text
+
+        eng = sc.ctx["engine"]
+        with eng.connect() as conn:
+            rows = conn.execute(
+                text("SELECT action, result FROM audit_log WHERE action='inbox_triage.run'")
+            ).fetchall()
+        lib.expect(bool(rows), "triage run is §4.7-audited")
+        lib.expect(rows[-1].result == "success", "audit records success")
+
+    sc.step("classify", classify_step)
+    sc.step("run", run_step)
+    sc.step("audit", audit_step)
+    return sc
+
+
 def _bind(runner: ScenarioRunner, scenario: Scenario, **extra: Any) -> None:
     scenario.ctx["runner"] = runner
     for key, value in extra.items():

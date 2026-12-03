@@ -60,6 +60,11 @@ class InboxMessage(Base):
         Boolean, nullable=False, default=False, server_default="false"
     )
     ai_draft_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
+    # P7-T01 (§8.1): last inbox-triage outcome for the one-batch review card.
+    triage_label: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    triaged_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 __all__ = ["InboxMessage", "OutboxMessage"]

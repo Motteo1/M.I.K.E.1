@@ -58,7 +58,8 @@ ENHANCEMENT = [
     "agent-planner-trigger.json",
 ]
 P4_T09_BACKUP = ["backup-nightly.json"]
-EXPECTED_FILES = sorted(CORE + ENHANCEMENT + P4_T09_BACKUP)
+P7_AGENTS = ["inbox-triage-trigger.json"]  # grows with P7-T02…T07
+EXPECTED_FILES = sorted(CORE + ENHANCEMENT + P4_T09_BACKUP + P7_AGENTS)
 
 
 def _load_all() -> dict[str, dict[str, Any]]:
@@ -83,8 +84,8 @@ def test_workflows_directory_exists() -> None:
     assert WORKFLOWS_DIR.is_dir()
 
 
-def test_all_twelve_workflows_present(workflows: dict[str, Any]) -> None:
-    """P4-T07 (11 workflows) + P4-T09 (backup-nightly) — full inventory."""
+def test_board_inventory_complete(workflows: dict[str, Any]) -> None:
+    """P4-T07 (11) + P4-T09 (1) + Phase 7 agent triggers — full inventory."""
     missing = [name for name in EXPECTED_FILES if name not in workflows]
     assert missing == [], f"missing workflow files: {missing}"
 
@@ -332,6 +333,8 @@ def test_http_paths_are_documented_api_v1_endpoints(workflows: dict[str, Any]) -
         "POST /api/v1/agent/plan",
         # §3.15 search & news
         "GET /api/v1/news",
+        # §3.19 inbox triage (Phase 7 P7-T01 — enqueue-only proposals)
+        "POST /api/v1/triage/run",
         # §3.16 diagnostics
         "POST /api/v1/diagnostic/run",
         "GET /api/v1/diagnostic/runs",
@@ -413,6 +416,21 @@ def test_agent_planner_trigger_uses_plan_endpoint(workflows: dict[str, Any]) -> 
     assert "/api/v1/agent/plan" in urls, (
         "agent-planner-trigger must POST /api/v1/agent/plan (§3.14)"
     )
+
+
+def test_inbox_triage_trigger_uses_triage_run_endpoint(
+    workflows: dict[str, Any],
+) -> None:
+    wf = workflows["inbox-triage-trigger.json"]
+    urls = " ".join(url for _, url in _urls(wf))
+    assert "/api/v1/triage/run" in urls, (
+        "inbox-triage-trigger must POST /api/v1/triage/run (§3.19)"
+    )
+    # §8.1: the 15-minute business-hours cadence plus the 07:00 overnight catch-up
+    triggers = [
+        node for node in wf["nodes"] if node["type"].endswith("scheduleTrigger")
+    ]
+    assert len(triggers) == 2
 
 
 # ── §4.3 safety: automation never calls human-only actions ───────────────

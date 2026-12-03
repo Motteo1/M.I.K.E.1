@@ -22,6 +22,7 @@ from .routers.internal import router as internal_router
 from .routers.recommender import recommendations_router
 from .routers.schedule import schedule_router
 from .routers.tasks import reminders_router, tasks_router
+from .routers.triage import triage_router
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -33,6 +34,7 @@ def create_app(
     db_session_factory: Any = None,
     jwt_manager: JWTManager | None = None,
     tool_llm_fn: Callable[[str], str] | None = None,
+    triage_llm_fn: Callable[[str], str] | None = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application."""
     app = FastAPI(
@@ -53,6 +55,10 @@ def create_app(
     # the gateway answers with the offline heuristic engine.
     if tool_llm_fn is not None:
         app.state.tool_llm_fn = tool_llm_fn
+    # P7-T01 (§8.1): optional injected model for inbox triage; without it
+    # the deterministic fallback classifier answers (offline-first).
+    if triage_llm_fn is not None:
+        app.state.triage_llm_fn = triage_llm_fn
 
     # Mount routers
     app.include_router(health_router)
@@ -64,6 +70,7 @@ def create_app(
     app.include_router(reminders_router)
     app.include_router(schedule_router)
     app.include_router(recommendations_router)
+    app.include_router(triage_router)
     app.include_router(internal_router)
 
     # P6-T01: the internal decide bridge shares the gateway's DB factory; the

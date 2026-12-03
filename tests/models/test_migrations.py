@@ -86,8 +86,8 @@ def test_downgrade_base_leaves_no_alembic_version_table(migration_db: Path) -> N
 
 
 def test_upgrade_head_is_stamped_with_single_revision(migration_db: Path) -> None:
-    """P4-T06 + P6-T08: upgrade head stamps the chain tip
-    (schedule-manager revision a7f1c2d4e5b6 on top of v1.0.0)."""
+    """P4-T06 + P6-T08 + P7-T01: upgrade head stamps the linear chain tip
+    (v1.0.0 → a7f1c2d4e5b6 → triage_inbox_01)."""
     cfg = _alembic_cfg(migration_db)
     command.upgrade(cfg, "head")
     engine = create_engine(f"sqlite:///{migration_db}")
@@ -96,18 +96,18 @@ def test_upgrade_head_is_stamped_with_single_revision(migration_db: Path) -> Non
             ver = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
     finally:
         engine.dispose()
-    assert ver == "a7f1c2d4e5b6"
+    assert ver == "triage_inbox_01"
 
 
 def test_migration_head_matches_single_revision(migration_db: Path) -> None:
-    """Exactly one head revision (linear chain: v1.0.0 -> a7f1c2d4e5b6).
+    """Exactly one linear chain (v1.0.0 → a7f1c2d4e5b6 → triage_inbox_01).
 
-    Scripts may add docstring-only/empty revisions later; for now the count
-    is pinned to the two real chain members.
+    Phase 7 (P7-T01+) appends one member per agent table; the linear-single-head
+    property is what stays pinned, not the count.
     """
     script_dir = REPO_ROOT / "alembic" / "versions"
     revisions = list(script_dir.glob("*.py"))
-    assert len(revisions) == 2, f"expected two migration files, got {revisions}"
+    assert len(revisions) == 3, f"expected three migration files, got {revisions}"
 
 
 def test_stamped_version_recorded(migration_db: Path) -> None:
@@ -119,4 +119,6 @@ def test_stamped_version_recorded(migration_db: Path) -> None:
             ver = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
     finally:
         engine.dispose()
-    assert ver is not None and len(ver) == 12  # default alembic revision length
+    # P7-T01+: Phase 7 uses descriptive revision ids (e.g. triage_inbox_01); the
+    # invariant is "a head was stamped", not the id shape.
+    assert ver is not None and len(ver) >= 12

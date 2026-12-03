@@ -657,3 +657,45 @@ class TestDiagnosticSchemas:
 
         req = PatchApproveRequest(totp_code="123456")
         assert req.comment is None
+
+
+# ── §3.19 Inbox Triage (Phase 7, P7-T01) ──
+
+
+class TestInboxTriageSchemas:
+    def test_triage_run_request_defaults_and_bounds(self) -> None:
+        from services.api_gateway.routers.triage import TriageRunRequest
+
+        req = TriageRunRequest()
+        assert req.limit == 25
+
+        clamped = TriageRunRequest(limit=10_000)
+        assert clamped.limit <= 50, "limit must clamp to the approval batch cap"
+
+        with pytest.raises(ValidationError):
+            TriageRunRequest(limit=0)
+
+    def test_triage_run_response_shape(self) -> None:
+        from services.api_gateway.routers.triage import (
+            TriageProposal,
+            TriageRunResponse,
+        )
+
+        item = TriageProposal(
+            email_id=str(uuid.uuid4()),
+            classification="fyi",
+            labels=["vendor"],
+            reply_draft=None,
+            tier=1,
+            action_type="inbox_triage",
+            reasoning="profile=default_generic",
+        )
+        resp = TriageRunResponse(
+            run_id=str(uuid.uuid4()),
+            batch_id=None,
+            processed=1,
+            items=[item],
+            batch_summary=None,
+        )
+        assert resp.items[0].reply_draft is None
+        assert resp.batch_id is None and resp.batch_summary is None

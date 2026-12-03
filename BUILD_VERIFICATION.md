@@ -252,3 +252,19 @@ Security upkeep is part of the runbook, not an afterthought:
 *Source of truth: ARCHITECTURE.md §1.4, §4.1–§4.9; TASK_BOARD.md P4-T01–T08.
 Maintained by DevOps; update alongside any change to Dockerfiles, compose,
 setup.sh, or the gate commands.*
+
+## 10. Phase 7 agent checks (in progress)
+
+Each Phase 7 runtime agent ships with its own contract band; run them together
+with the standard gates:
+
+```bash
+uv run --frozen pytest tests/inbox_triage tests/api_gateway/test_triage.py -q   # P7-T01
+uv run --frozen pytest tests/testing_framework/test_scenarios.py -q            # scenario stack
+```
+
+P7-T01 verification notes: the migration chain now ends at `triage_inbox_01`
+(linear; `scripts/migration_roundtrip.py` upgrades/downgrades cleanly), the
+`triage_batch` view is created by raw SQL (views are not part of
+`Base.metadata`, so table-parity contracts are unaffected), and n8n gained the
+13th workflow (`inbox-triage-trigger.json`, enqueue-only by contract).

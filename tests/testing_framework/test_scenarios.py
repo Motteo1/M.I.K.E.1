@@ -356,3 +356,13 @@ class TestScenarioMatrix:
         assert passed >= 30
         total_steps = sum(r.steps_total for r in results)
         assert total_steps >= 78  # 30 runs x ~2.6 steps avg
+
+
+def test_inbox_triage_scenario_passes() -> None:
+    """P7-T01: the triage scenario runs against the mock stack + real services."""
+    from services.testing_framework.scenarios import build_inbox_triage_scenario
+
+    runner = ScenarioRunner()
+    result = runner.run(build_inbox_triage_scenario())
+    assert result.steps_total == 3
+    assert result.steps_ok == result.steps_total, result.failures

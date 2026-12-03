@@ -16,8 +16,8 @@ coordinator workflows**, baked into the n8n image at build time by
 | `calendar-reminders.json` | Hourly sweep of upcoming events (§3.8) | schedule (hours) |
 | `task-digest.json` | Once-a-day task digest (§3.9) | schedule (days) |
 | `conversation-summarizer.json` | Periodic sweep of stale conversations (§3.4 summarize endpoint) | schedule |
-| `code-review-trigger.json` | Watches builder jobs, fires `/api/v1/code-review/run` after deploys (§3.13) | webhook + poll |
-| `agent-planner-trigger.json` | Daily 07:00 kickoff POSTing `/api/v1/agent/plan` with `allow_online_tools=false`, stops before execution (§3.14) | schedule 07:00 |
+| `code-review-trigger.json` | Watches builder jobs, fires `/api/v1/code-review/run` after deploys (§3.13) | webhook + poll | | `agent-planner-trigger.json` | Daily 07:00 kickoff POSTing `/api/v1/agent/plan` with `allow_online_tools=false`, stops before execution (§3.14) | schedule 07:00 |
+ | `inbox-triage-trigger.json` | Phase 7 §8.1 triage kickoff POSTing `/api/v1/triage/run` — proposals only, enqueue-only (never approves/sends) | schedule 15m + 07:00 |
 
 P6-T08 note: `services/task_service/digest.py` gained a deterministic
 schedule-conflict renderer (`conflict_digest()` — hard/soft counts + tier-2
