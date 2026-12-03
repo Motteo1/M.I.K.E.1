@@ -53,9 +53,9 @@ def test_upgrade_creates_all_metadata_tables() -> None:
     assert not extra, f"tables created by upgrade() but not in metadata: {sorted(extra)}"
 
 
-def test_upgrade_count_is_39() -> None:
+def test_upgrade_count_is_40() -> None:
     """34 v1.0.0 spec tables + scheduled_activity (P6-T08 second head)."""
-    assert len(_upgrade_created_tables()) == 39
+    assert len(_upgrade_created_tables()) == 40
 
 
 def test_downgrade_drops_every_upgrade_table() -> None:

@@ -795,3 +795,40 @@ class TestInboxTriageSchemas:
             pass
         else:
             raise AssertionError("short research questions must be rejected")
+
+
+    # ── §3.24 Decisions (P7-T06) ────────────────────────────────────────
+
+    def test_decision_session_shape(self) -> None:
+        from services.api_gateway.routers.decisions import DecisionSession
+
+        session = DecisionSession(
+            session_id=str(uuid.uuid4()),
+            question="Help me decide between Postgres vs SQLite",
+            options=["Postgres", "SQLite"],
+            evidence={
+                "knowledge": [{"title": "Postgres notes", "path": "/kb/pg.md", "type": "decision"}],
+                "prior_decisions": [],
+                "tasks": [{"title": "Migrate", "status": "in_progress"}],
+                "conversations": [],
+                "audit": [],
+            },
+            gaps=["No prior conversation about this decision was found."],
+            memo_md="# Decision memo\n## What you already know\n...",
+            saved_kb_id=None,
+        )
+        assert session.saved_kb_id is None
+        assert len(session.options) == 2
+        assert session.perspective is None
+
+    def test_decision_request_rejects_short_question(self) -> None:
+        import pydantic
+
+        from services.api_gateway.routers.decisions import DecisionRequest
+
+        try:
+            DecisionRequest(question="why")
+        except pydantic.ValidationError:
+            pass
+        else:
+            raise AssertionError("short decision questions must be rejected")

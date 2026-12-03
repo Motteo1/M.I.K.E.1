@@ -823,3 +823,109 @@ def build_research_scenario() -> Scenario:
     sc.step("offline", offline_step)
     sc.step("proposal", proposal_step)
     return sc
+
+
+def build_decision_scenario() -> Scenario:
+    """P7-T06 §8.6: local evidence → non-directive memo → Tier-1 save proposal."""
+    sc = Scenario(name="decision-support")
+    sc.ctx = {"engine": None, "result": None}
+
+    def evidence_step(lib: AssertionLibrary) -> None:
+        import tempfile
+        import uuid as _uuid
+
+        from sqlalchemy import create_engine
+
+        from mike_common.db import Base
+        from mike_common.db.models import ALL_MODEL_CLASSES  # noqa: F401
+        from services.decision_support.agent import run_decision_support
+
+        path = Path(tempfile.mkdtemp(prefix="decision-")) / "scenario.db"
+        eng = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
+        Base.metadata.create_all(eng)
+        sc.ctx["engine"] = eng
+
+        user_id = _uuid.uuid4()
+        domain_id = _uuid.uuid4()
+        with eng.begin() as conn:
+            conn.execute(
+                Base.metadata.tables["user"].insert().values(
+                    id=user_id, username="scen-decide", password_hash="h", role="user"
+                )
+            )
+            conn.execute(
+                Base.metadata.tables["knowledge_domain"].insert().values(
+                    id=domain_id, user_id=user_id, path="/kb/scen", name="kb"
+                )
+            )
+            conn.execute(
+                Base.metadata.tables["knowledge_item"].insert().values(
+                    id=_uuid.uuid4(),
+                    user_id=user_id,
+                    domain_id=domain_id,
+                    path="/kb/scen/postgres.md",
+                    file_hash="f" * 64,
+                    title="Postgres notes",
+                    tags=[],
+                    type="decision",
+                    format="md",
+                    source="manual",
+                    status="active",
+                )
+            )
+            conn.execute(
+                Base.metadata.tables["task"].insert().values(
+                    id=_uuid.uuid4(),
+                    user_id=user_id,
+                    title="Postgres migration",
+                    status="in_progress",
+                    priority=2,
+                    source="manual",
+                )
+            )
+
+        result = run_decision_support(
+            eng, user_id=str(user_id), question="Help me decide between Postgres vs SQLite"
+        )
+        sc.ctx["result"] = result
+        lib.expect(
+            any(ref["type"] == "decision" for ref in result["evidence"]["knowledge"]),
+            "prior decisions surfaced",
+        )
+        lib.expect(result["evidence"]["tasks"], "related tasks surfaced with state")
+
+    def memo_step(lib: AssertionLibrary) -> None:
+        memo = sc.ctx["result"]["memo_md"]
+        lib.expect("What you already know" in memo, "evidence section present")
+        lib.expect("you should" not in memo.lower(), "non-directive wording")
+        lib.expect(len(sc.ctx["result"]["options"]) == 2, "two options enumerated")
+        lib.expect(sc.ctx["result"]["gaps"], "gaps stated")
+
+    def proposal_step(lib: AssertionLibrary) -> None:
+        from sqlalchemy import select
+
+        from mike_common.db import Base
+
+        engine = sc.ctx["engine"]
+        result = sc.ctx["result"]
+        lib.expect(result["saved_kb_id"] is None, "memo never auto-saved")
+        with engine.connect() as conn:
+            sessions = conn.execute(
+                select(Base.metadata.tables["decision_session"].c.id)
+            ).fetchall()
+            approvals = conn.execute(
+                select(
+                    Base.metadata.tables["approval_request"].c.action_type,
+                    Base.metadata.tables["approval_request"].c.tier,
+                )
+            ).fetchall()
+        lib.expect(len(sessions) == 1, "session persisted")
+        lib.expect(
+            [(str(a[0]), int(a[1])) for a in approvals] == [("decision_memo_save", 1)],
+            "only a Tier-1 memo proposal, no task/calendar/email changes",
+        )
+
+    sc.step("evidence", evidence_step)
+    sc.step("memo", memo_step)
+    sc.step("proposal", proposal_step)
+    return sc

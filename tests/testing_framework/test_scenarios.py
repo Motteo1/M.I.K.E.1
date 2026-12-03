@@ -406,3 +406,13 @@ def test_research_scenario_passes() -> None:
     result = runner.run(build_research_scenario())
     assert result.steps_total == 3
     assert result.steps_ok == result.steps_total, result.failures
+
+
+def test_decision_scenario_passes() -> None:
+    """P7-T06: the decision scenario runs against the mock stack + real services."""
+    from services.testing_framework.scenarios import build_decision_scenario
+
+    runner = ScenarioRunner()
+    result = runner.run(build_decision_scenario())
+    assert result.steps_total == 3
+    assert result.steps_ok == result.steps_total, result.failures

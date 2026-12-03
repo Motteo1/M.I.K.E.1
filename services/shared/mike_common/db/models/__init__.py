@@ -34,6 +34,7 @@ from mike_common.db.models.calendar import (
 from mike_common.db.models.codereview import CodeReview
 from mike_common.db.models.comms import InboxMessage, OutboxMessage
 from mike_common.db.models.conversation import Conversation, ConversationMessage
+from mike_common.db.models.decision import DecisionSession
 from mike_common.db.models.diagnostics import DiagnosticRun, SystemPatch
 from mike_common.db.models.docgen import DocumentTemplate, GeneratedDocument
 from mike_common.db.models.knowledge import (
@@ -91,6 +92,7 @@ ALL_MODEL_CLASSES: tuple[type, ...] = (
     UsageMetric,                    # 2.13 (1)
     JournalEntry,                   # 2.13 (P7-T04 reflection entry)
     ResearchSession,                # 2.13 (P7-T05 research session)
+    DecisionSession,                # 2.13 (P7-T06 decision session)
     DocumentTemplate,
     GeneratedDocument,              # 2.14 (2)
     CodeReview,                     # 2.15 (1)
@@ -98,4 +100,4 @@ ALL_MODEL_CLASSES: tuple[type, ...] = (
     TraceLog,                       # 2.17 (1)
 )
 
-__all__ = ["ALL_MODEL_CLASSES", "AgentPlan", "ApprovalBatch", "ApprovalRequest", "AuditLog", "AuthToken", "BuilderJob", "CalendarAccount", "CalendarEvent", "CodeReview", "Conversation", "ConversationMessage", "DiagnosticRun", "DocumentTemplate", "GeneratedDocument", "InboxMessage", "InterestKeyword", "JournalEntry", "KbCurationRun", "KnowledgeDomain", "KnowledgeEntity", "KnowledgeItem", "KnowledgeRelationship", "MeetingBrief", "NewsItem", "NotificationRule", "OutboxMessage", "RegisteredTool", "ResearchSession", "ScheduledActivity", "SearchQuery", "SearchResult", "SystemPatch", "Task", "ToolFunction", "TraceLog", "UsageMetric", "User", "UserLocation", "WeatherCache"]
+__all__ = ["ALL_MODEL_CLASSES", "AgentPlan", "ApprovalBatch", "ApprovalRequest", "AuditLog", "AuthToken", "BuilderJob", "CalendarAccount", "CalendarEvent", "CodeReview", "Conversation", "ConversationMessage", "DecisionSession", "DiagnosticRun", "DocumentTemplate", "GeneratedDocument", "InboxMessage", "InterestKeyword", "JournalEntry", "KbCurationRun", "KnowledgeDomain", "KnowledgeEntity", "KnowledgeItem", "KnowledgeRelationship", "MeetingBrief", "NewsItem", "NotificationRule", "OutboxMessage", "RegisteredTool", "ResearchSession", "ScheduledActivity", "SearchQuery", "SearchResult", "SystemPatch", "Task", "ToolFunction", "TraceLog", "UsageMetric", "User", "UserLocation", "WeatherCache"]

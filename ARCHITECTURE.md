@@ -2023,6 +2023,49 @@ banner, persistence, Tier 1, no auto-save), `tests/api_gateway/test_research.py`
 (auth, memo shape, 422, chat prefix), §3.23 schema, migration/model parity, one
 `services/testing_framework` scenario.
 
+### 8.6 Decision Support Agent (P7-T06, `mike.decision_support`)
+
+**Purpose.** Structure a decision the Principal is facing from what they
+already know. It never decides for them: no "you should", no recommendation.
+
+**Shape.** Module-only package (`services/decision_support/`, no container),
+on demand only (gateway or chat framing), never scheduled, never called by
+another agent. Fully offline — every evidence source is local; the LLM seam is
+optional and only produces the clearly labelled "fresh perspective".
+
+**Evidence (four local sources).** Knowledge Bank notes matching the question
+(prior `type: decision` notes flagged), related tasks with their current
+status, conversation memory (titles + matching messages), and the caller's own
+audit history. Ownership is enforced on every query.
+
+**Memo contract.** *Decision* (restated), *Options* (numbered), *What you
+already know* (KB paths, task states, conversations, audit actions), *Gaps*
+(including a prominent top note when no KB notes cover the decision), *If you
+want a fresh perspective* (absent unless requested; when requested it is
+labelled "LLM perspective, not a recommendation"). Options come from the
+caller's explicit list, an ``A vs B`` split, or a do / do-not pair for
+"should I" questions.
+
+**Never.** No task, calendar or email proposal is created — the only approval
+is `decision_memo_save` at Tier 1, pending, with `saved_kb_id` NULL until the
+Principal approves. Offline works fully (100% local evidence).
+
+**Data.** `decision_session` (question, options, evidence, gaps, memo,
+`saved_kb_id`, `approval_id`) in migration `decision_session_01` from
+`research_session_01` (40th table, linear head).
+
+**API contract.** `POST /api/v1/decisions` `{question, options?, want_perspective,
+propose_save}` → `{session_id, question, options, evidence, gaps, memo_md,
+perspective, saved_kb_id, approval_id}`; `GET /api/v1/decisions/sessions`.
+Chat framing "should I", "help me decide", "what are my options for" defers to
+the agent.
+
+**Test coverage plan.** `tests/decision_support/` (option extraction, four
+evidence sources + ownership, gaps + no-KB note, memo sections, non-directive
+copy, labelled perspective, only Tier-1 proposal, persistence), gateway tests
+(auth, shape, 422, chat framing), §3.24 schema, migration/model parity, one
+`services/testing_framework` scenario.
+
 ---
 
 **END OF ARCHITECTURE DOCUMENT — PHASE 1. Awaiting Principal sign-off to proceed to Phase 2 (Engineer: TDD + Implementation).**

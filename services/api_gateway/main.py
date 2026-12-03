@@ -16,6 +16,7 @@ from .routers.approvals import batch_router as batches_router
 from .routers.approvals import router as approvals_router
 from .routers.auth import router as auth_router
 from .routers.chat import router as chat_router
+from .routers.decisions import decisions_router
 from .routers.health import router as health_router
 from .routers.internal import configure_internal
 from .routers.internal import router as internal_router
@@ -41,6 +42,7 @@ def create_app(
     triage_llm_fn: Callable[[str], str] | None = None,
     research_search_fn: Callable[[str], list[dict[str, Any]]] | None = None,
     research_llm_fn: Callable[[str], str] | None = None,
+    decision_llm_fn: Callable[[str], str] | None = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application."""
     app = FastAPI(
@@ -73,6 +75,11 @@ def create_app(
     if research_llm_fn is not None:
         app.state.research_llm_fn = research_llm_fn
 
+    # P7-T06 (§8.6): optional model for the labelled "fresh perspective" only;
+    # without it the memo stays a pure local-evidence synthesis.
+    if decision_llm_fn is not None:
+        app.state.decision_llm_fn = decision_llm_fn
+
     # Mount routers
     app.include_router(health_router)
     app.include_router(auth_router)
@@ -88,6 +95,7 @@ def create_app(
     app.include_router(curation_router)
     app.include_router(reflection_router)
     app.include_router(research_router)
+    app.include_router(decisions_router)
     app.include_router(internal_router)
 
     # P6-T01: the internal decide bridge shares the gateway's DB factory; the

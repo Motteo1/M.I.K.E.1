@@ -264,6 +264,7 @@ uv run --frozen pytest tests/meeting_prep tests/api_gateway/test_meetings.py -q 
 uv run --frozen pytest tests/kb_curator tests/api_gateway/test_knowledge_curator.py -q  # P7-T03
 uv run --frozen pytest tests/reflection tests/api_gateway/test_reflection.py -q  # P7-T04
 uv run --frozen pytest tests/research tests/api_gateway/test_research.py -q  # P7-T05
+uv run --frozen pytest tests/decision_support tests/api_gateway/test_decisions.py -q  # P7-T06
 uv run --frozen pytest tests/testing_framework/test_scenarios.py -q            # scenario stack
 ```
 

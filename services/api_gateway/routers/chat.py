@@ -126,10 +126,19 @@ def send_chat(
     from services.research.agent import detect_research_trigger
 
     research_question = detect_research_trigger(body.message)
+    # P7-T06 (§8.6): decision-framing language ("should I", "help me decide",
+    # "what are my options for") defers to decision support. Heuristic only.
+    from services.decision_support.agent import detect_decision_trigger
+
+    decision_question = detect_decision_trigger(body.message)
     if research_question:
         memo = _try_research(request, current_user.get("sub", ""), research_question)
         if memo:
             reply = memo
+    elif decision_question:
+        decision = _try_decision(request, current_user.get("sub", ""), decision_question)
+        if decision:
+            reply = decision
     else:
         # P7-T04 (§8.4): a deterministic trigger phrase defers to the reflection
         # agent. Best-effort: a reflection failure never breaks the chat turn.
@@ -172,6 +181,26 @@ def _try_research(request: Request, user_sub: str, question: str) -> str | None:
             question=question,
             search_fn=getattr(request.app.state, "research_search_fn", None),
             llm_fn=getattr(request.app.state, "research_llm_fn", None),
+        )
+        memo = str(result.get("memo_md") or "")
+        return memo or None
+    except Exception:
+        return None
+
+
+def _try_decision(request: Request, user_sub: str, question: str) -> str | None:
+    """Run decision support for a chat trigger; None if it cannot run."""
+    from services.decision_support.agent import run_decision_support
+
+    try:
+        factory = getattr(request.app.state, "db_session_factory", None)
+        if factory is None or not user_sub:
+            return None
+        result = run_decision_support(
+            factory().get_bind(),
+            user_id=user_sub,
+            question=question,
+            llm_fn=getattr(request.app.state, "decision_llm_fn", None),
         )
         memo = str(result.get("memo_md") or "")
         return memo or None
