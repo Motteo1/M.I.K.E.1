@@ -386,3 +386,13 @@ def test_kb_curator_scenario_passes() -> None:
     result = runner.run(build_kb_curator_scenario())
     assert result.steps_total == 3
     assert result.steps_ok == result.steps_total, result.failures
+
+
+def test_reflection_scenario_passes() -> None:
+    """P7-T04: the reflection scenario runs against the mock stack + real services."""
+    from services.testing_framework.scenarios import build_reflection_scenario
+
+    runner = ScenarioRunner()
+    result = runner.run(build_reflection_scenario())
+    assert result.steps_total == 3
+    assert result.steps_ok == result.steps_total, result.failures

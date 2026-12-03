@@ -21,7 +21,7 @@ Grouping mirrors ARCHITECTURE.md section 2 subsections:
 """
 
 from mike_common.db.models.agent import AgentPlan
-from mike_common.db.models.analytics import UsageMetric
+from mike_common.db.models.analytics import JournalEntry, UsageMetric
 from mike_common.db.models.approval import ApprovalBatch, ApprovalRequest
 from mike_common.db.models.audit import AuditLog
 from mike_common.db.models.auth import AuthToken, User
@@ -88,6 +88,7 @@ ALL_MODEL_CLASSES: tuple[type, ...] = (
     SystemPatch,
     DiagnosticRun,                  # 2.12 (2)
     UsageMetric,                    # 2.13 (1)
+    JournalEntry,                   # 2.13 (P7-T04 reflection entry)
     DocumentTemplate,
     GeneratedDocument,              # 2.14 (2)
     CodeReview,                     # 2.15 (1)
@@ -95,4 +96,4 @@ ALL_MODEL_CLASSES: tuple[type, ...] = (
     TraceLog,                       # 2.17 (1)
 )
 
-__all__ = ["ALL_MODEL_CLASSES", "AgentPlan", "ApprovalBatch", "ApprovalRequest", "AuditLog", "AuthToken", "BuilderJob", "CalendarAccount", "CalendarEvent", "CodeReview", "Conversation", "ConversationMessage", "DiagnosticRun", "DocumentTemplate", "GeneratedDocument", "InboxMessage", "InterestKeyword", "KbCurationRun", "KnowledgeDomain", "KnowledgeEntity", "KnowledgeItem", "KnowledgeRelationship", "MeetingBrief", "NewsItem", "NotificationRule", "OutboxMessage", "RegisteredTool", "ScheduledActivity", "SearchQuery", "SearchResult", "SystemPatch", "Task", "ToolFunction", "TraceLog", "UsageMetric", "User", "UserLocation", "WeatherCache"]
+__all__ = ["ALL_MODEL_CLASSES", "AgentPlan", "ApprovalBatch", "ApprovalRequest", "AuditLog", "AuthToken", "BuilderJob", "CalendarAccount", "CalendarEvent", "CodeReview", "Conversation", "ConversationMessage", "DiagnosticRun", "DocumentTemplate", "GeneratedDocument", "InboxMessage", "InterestKeyword", "JournalEntry", "KbCurationRun", "KnowledgeDomain", "KnowledgeEntity", "KnowledgeItem", "KnowledgeRelationship", "MeetingBrief", "NewsItem", "NotificationRule", "OutboxMessage", "RegisteredTool", "ScheduledActivity", "SearchQuery", "SearchResult", "SystemPatch", "Task", "ToolFunction", "TraceLog", "UsageMetric", "User", "UserLocation", "WeatherCache"]

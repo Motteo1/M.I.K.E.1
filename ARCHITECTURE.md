@@ -1933,6 +1933,51 @@ clean-run audit, run row, auto skip, scoping), `tests/api_gateway/test_knowledge
 `tests/api_schemas/test_schemas.py` §3.21, `tests/models/`, n8n inventory, one
 `services/testing_framework` scenario.
 
+### 8.4 Reflection Agent (P7-T04, `mike.reflection`)
+
+**Purpose.** Turn the day's and week's observable activity into a short,
+honest reflection the Principal reads for themselves — a thinking partner, not
+a productivity scoreboard.
+
+**Data sources (local only).** `task` (completed in window, in-progress),
+`calendar_event` (confirmed meetings in window), `outbox_message` (sent),
+`knowledge_item` (added), `conversation` (active), `approval_batch`
+(resolved decisions), `conversation_message` (typed words, sentiment only).
+
+**Data model (migration chained from `kb_curation_01`).** `journal_entry`:
+`period` (`day`/`week`), `period_start`/`period_end`, `content_md`,
+`sentiment`, `cited_metrics` (exact counts), `approval_id` (Tier-1 save link),
+UNIQUE (`user_id`, `period`, `period_start`) so re-runs update in place.
+
+**Content contract.** Day entry: "Today you" / "Patterns" / "Tomorrow's focus"
+(≈200–300 words). Week entry: the week in numbers / patterns / **two**
+reflection questions (≈300–400 words). Every figure cites its source table;
+no moralizing language, no inferred emotion beyond the Principal's typed words
+(keyword heuristic, `positive`/`neutral`/`negative`).
+
+**Tier map.** Entry = Tier 0 (viewable, creates no approval by itself). Saving
+to the Knowledge Bank = `journal_save` floor 1 — a pending proposal only.
+Nothing ever modifies tasks, calendar or priorities.
+
+**Triggers.** n8n `reflection-trigger.json` (daily 21:00 `period=day`, Sunday
+18:00 `period=week`); chat phrase heuristic (`detect_reflection_trigger`:
+"let's wrap up", "how did today go") defers to the agent with no extra LLM
+classifier in the chat path; manual `POST /api/v1/reflection/run?period=day|week`.
+
+**API contract.** `POST /api/v1/reflection/run?period=…&propose_save=…` →
+`{entry_id, period, period_start, period_end, content_md, sentiment,
+cited_metrics, approval_id, word_count}`; `GET /api/v1/reflection/entries` →
+the caller's entries, newest first.
+
+**Offline.** Fully deterministic: no external calls, no model needed.
+
+**Test coverage plan.** `tests/reflection/` (aggregation windows, citations,
+section structure + length, sentiment from explicit words only, no moralizing
+copy, idempotent rows, Tier-1 proposal, scoping), `tests/api_gateway/test_reflection.py`
+(auth, day/week, invalid period 422, owner-scoped listing, chat trigger),
+`tests/api_schemas/test_schemas.py` §3.22, `tests/models/`, n8n inventory, one
+`services/testing_framework` scenario.
+
 ---
 
 **END OF ARCHITECTURE DOCUMENT — PHASE 1. Awaiting Principal sign-off to proceed to Phase 2 (Engineer: TDD + Implementation).**

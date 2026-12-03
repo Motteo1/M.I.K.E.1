@@ -87,7 +87,7 @@ def test_downgrade_base_leaves_no_alembic_version_table(migration_db: Path) -> N
 
 def test_upgrade_head_is_stamped_with_single_revision(migration_db: Path) -> None:
     """P4-T06 + P6-T08 + P7-T01/T02: upgrade head stamps the linear chain tip
-    (v1.0.0 → a7f1c2d4e5b6 → triage_inbox_01 → meeting_prep_01 → kb_curation_01)."""
+    (v1.0.0 → a7f1c2d4e5b6 → triage_inbox_01 → meeting_prep_01 → kb_curation_01 → journal_entry_01)."""
     cfg = _alembic_cfg(migration_db)
     command.upgrade(cfg, "head")
     engine = create_engine(f"sqlite:///{migration_db}")
@@ -96,18 +96,18 @@ def test_upgrade_head_is_stamped_with_single_revision(migration_db: Path) -> Non
             ver = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
     finally:
         engine.dispose()
-    assert ver == "kb_curation_01"
+    assert ver == "journal_entry_01"
 
 
 def test_migration_head_matches_single_revision(migration_db: Path) -> None:
-    """Exactly one linear chain (v1.0.0 → a7f1c2d4e5b6 → triage_inbox_01 → meeting_prep_01 → kb_curation_01).
+    """Exactly one linear chain (v1.0.0 → a7f1c2d4e5b6 → triage_inbox_01 → meeting_prep_01 → kb_curation_01 → journal_entry_01).
 
     Phase 7 (P7-T01+) appends one member per agent table; the linear-single-head
     property is what stays pinned, not the count.
     """
     script_dir = REPO_ROOT / "alembic" / "versions"
     revisions = list(script_dir.glob("*.py"))
-    assert len(revisions) == 5, f"expected four migration files, got {revisions}"
+    assert len(revisions) == 6, f"expected four migration files, got {revisions}"
 
 
 def test_stamped_version_recorded(migration_db: Path) -> None:

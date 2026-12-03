@@ -6,10 +6,19 @@ import uuid
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import DateTime, Double, ForeignKey, Index, String, UniqueConstraint, func
+from sqlalchemy import (
+    DateTime,
+    Double,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
-from mike_common.db.base import Base
+from mike_common.db.base import Base, TimestampMixin, UUIDPkMixin
 from mike_common.db.types import GUID, BigSerialPk, JSONText
 
 
@@ -44,4 +53,30 @@ class UsageMetric(Base):
     )
 
 
-__all__ = ["UsageMetric"]
+class JournalEntry(UUIDPkMixin, TimestampMixin, Base):
+    """``journal_entry`` — one reflection entry per user/period/period-start (P7-T04).
+
+    ``cited_metrics`` keeps the exact counts the markdown cites; ``approval_id``
+    links the optional Tier-1 Knowledge Bank save proposal.
+    """
+
+    __tablename__ = "journal_entry"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id", "period", "period_start", name="uq_journal_user_period_start"
+        ),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(GUID(), nullable=False, index=True)
+    period: Mapped[str] = mapped_column(String(8), nullable=False)
+    period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    content_md: Mapped[str] = mapped_column(Text, nullable=False)
+    sentiment: Mapped[str] = mapped_column(String(16), nullable=False)
+    cited_metrics: Mapped[str] = mapped_column(Text, nullable=False)
+    approval_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("approval_request.id"), nullable=True
+    )
+
+
+__all__ = ["JournalEntry", "UsageMetric"]

@@ -661,3 +661,75 @@ def build_kb_curator_scenario() -> Scenario:
     sc.step("batch", batches_step)
     sc.step("report", report_step)
     return sc
+
+
+def build_reflection_scenario() -> Scenario:
+    """P7-T04 §8.4: day + week reflections with cited metrics and a Tier-1 save."""
+    sc = Scenario(name="reflection-day-week")
+    sc.ctx = {"engine": None, "day": None, "week": None}
+
+    def run_step(lib: AssertionLibrary) -> None:
+        import tempfile
+        import uuid as _uuid
+        from datetime import UTC, datetime, timedelta
+
+        from sqlalchemy import create_engine
+
+        from mike_common.db import Base
+        from mike_common.db.models import ALL_MODEL_CLASSES  # noqa: F401
+        from services.analytics_service.reflection import run_reflection
+
+        path = Path(tempfile.mkdtemp(prefix="reflection-")) / "scenario.db"
+        eng = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
+        Base.metadata.create_all(eng)
+        sc.ctx["engine"] = eng
+
+        user_id = _uuid.uuid4()
+        now = datetime.now(UTC)
+        with eng.begin() as conn:
+            conn.execute(
+                Base.metadata.tables["user"].insert().values(
+                    id=user_id, username="scen-reflect", password_hash="h", role="user"
+                )
+            )
+            conn.execute(
+                Base.metadata.tables["task"].insert().values(
+                    id=_uuid.uuid4(),
+                    user_id=user_id,
+                    title="Ship the notes",
+                    status="done",
+                    priority=2,
+                    source="manual",
+                    completed_at=now - timedelta(hours=2),
+                )
+            )
+
+        day = run_reflection(eng, user_id=str(user_id), period="day", now=now)
+        week = run_reflection(eng, user_id=str(user_id), period="week", now=now)
+        sc.ctx["day"] = day
+        sc.ctx["week"] = week
+        lib.expect(day["cited_metrics"]["tasks_completed"] == 1, "day cites one completed task")
+        lib.expect("Today you" in day["content_md"], "day entry has the journal structure")
+        lib.expect(day["approval_id"] is not None, "KB save proposed at Tier 1")
+
+    def week_step(lib: AssertionLibrary) -> None:
+        week = sc.ctx["week"]
+        lib.expect(week["content_md"].count("?") >= 2, "week summary asks two questions")
+        lib.expect(week["period"] == "week", "weekly period label")
+        lib.expect(week["sentiment"] in ("positive", "neutral", "negative"), "sentiment recorded")
+
+    def persist_step(lib: AssertionLibrary) -> None:
+        from sqlalchemy import select
+
+        from mike_common.db import Base
+
+        engine = sc.ctx["engine"]
+        with engine.connect() as conn:
+            rows = conn.execute(select(Base.metadata.tables["journal_entry"].c.period)).fetchall()
+        lib.expect(sorted(str(r[0]) for r in rows) == ["day", "week"], "one row per period")
+        lib.expect(sc.ctx["day"]["entry_id"] != sc.ctx["week"]["entry_id"], "distinct entries")
+
+    sc.step("compose", run_step)
+    sc.step("week", week_step)
+    sc.step("persist", persist_step)
+    return sc

@@ -1,0 +1,60 @@
+{
+  "name": "M.I.K.E. — Reflection Trigger",
+  "nodes": [
+    {
+      "name": "Daily 21:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [200, 220],
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "days", "triggerAtHour": 21, "triggerAtMinute": 0 }]
+        }
+      }
+    },
+    {
+      "name": "Weekly Sunday 18:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [200, 460],
+      "parameters": {
+        "rule": {
+          "interval": [
+            { "field": "weeks", "triggerAtDay": 0, "triggerAtHour": 18, "triggerAtMinute": 0 }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Daily Reflection",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [640, 220],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api-gateway:8000/api/v1/reflection/run?period=day",
+        "options": {}
+      }
+    },
+    {
+      "name": "Weekly Reflection",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [640, 460],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api-gateway:8000/api/v1/reflection/run?period=week",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Daily 21:00": {
+      "main": [[{ "node": "Daily Reflection", "type": "main", "index": 0 }]]
+    },
+    "Weekly Sunday 18:00": {
+      "main": [[{ "node": "Weekly Reflection", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": {
+    "mike_role": "phase-7-t04-reflection",
+    "mike_spec": "reflection (§8.4): daily 21:00 day entry + weekly Sunday 18:00 week summary. The entry is read-only Tier 0; saving it to the KB is a Tier 1 journal_save proposal. n8n never approves and changes no task, calendar or priority."
+  }
+}

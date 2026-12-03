@@ -156,6 +156,8 @@ DEFAULT_FLOOR_RULES: dict[str, FloorRule] = {
     "inbox_triage_destructive": FloorRule(
         "inbox_triage_destructive", 2, "Spam/delete labels escalate"
     ),
+    # Phase 7 (§8.4): reflection — save the journal entry to the KB.
+    "journal_save": FloorRule("journal_save", 1, "Reflection KB save proposal"),
     # Phase 7 (§8.3): knowledge curation — merge/archive/gap-note proposals.
     "kb_duplicate_merge": FloorRule("kb_duplicate_merge", 1, "Merge duplicates"),
     "kb_archive": FloorRule("kb_archive", 1, "Archive, never delete"),

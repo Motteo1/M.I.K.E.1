@@ -736,3 +736,22 @@ class TestInboxTriageSchemas:
         )
         assert report.skipped is False
         assert set(report.detectors) == {"duplicates", "stale", "orphans", "gaps"}
+
+    # ── §3.22 Reflection (P7-T04) ────────────────────────────────────────
+
+    def test_reflection_entry_shape(self) -> None:
+        from services.api_gateway.routers.reflection import ReflectionEntry
+
+        entry = ReflectionEntry(
+            entry_id=str(uuid.uuid4()),
+            period="day",
+            period_start="2026-10-30T00:00:00+00:00",
+            period_end="2026-10-31T00:00:00+00:00",
+            content_md="# Journal\n## Today you\n...",
+            sentiment="neutral",
+            cited_metrics={"tasks_completed": 2},
+            approval_id=None,
+            word_count=120,
+        )
+        assert entry.sentiment == "neutral"
+        assert entry.approval_id is None

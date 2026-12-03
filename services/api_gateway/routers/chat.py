@@ -119,23 +119,48 @@ def send_chat(
     """
     conversation_id = body.conversation_id or str(uuid.uuid4())
     offline_mode = bool(body.force_offline)
+    reply = f"[Stubbed response to: {body.message}]"
+    # P7-T04 (§8.4): a deterministic trigger phrase defers to the reflection
+    # agent (no extra LLM classifier in the chat path). Best-effort: a
+    # reflection failure never breaks the chat turn.
+    from services.analytics_service.reflection import detect_reflection_trigger
+
+    if detect_reflection_trigger(body.message):
+        reflection = _try_reflection(request, current_user.get("sub", ""))
+        if reflection:
+            reply = reflection
     # In production, this forwards to n8n webhook and returns the LLM response.
-    # For now, return a stubbed response.
+    # For now, return a stubbed response (or the reflection entry).
     _persist_chat_turn(
         request,
         user_sub=current_user.get("sub", ""),
         conversation_id=conversation_id,
         user_message=body.message,
-        assistant_reply=f"[Stubbed response to: {body.message}]",
+        assistant_reply=reply,
         channel=body.channel,
         offline_mode=offline_mode,
     )
     return ChatResponse(
-        reply=f"[Stubbed response to: {body.message}]",
+        reply=reply,
         conversation_id=conversation_id,
         tokens_used=0,
         offline_mode=offline_mode,
     )
+
+
+def _try_reflection(request: Request, user_sub: str) -> str | None:
+    """Run the day reflection for a chat trigger; None if it cannot run."""
+    from services.analytics_service.reflection import run_reflection
+
+    try:
+        factory = getattr(request.app.state, "db_session_factory", None)
+        if factory is None or not user_sub:
+            return None
+        result = run_reflection(factory().get_bind(), user_id=user_sub, period="day")
+        content = str(result.get("content_md") or "")
+        return content or None
+    except Exception:
+        return None
 
 
 def _persist_chat_turn(

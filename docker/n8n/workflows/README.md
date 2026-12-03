@@ -20,6 +20,7 @@ coordinator workflows**, baked into the n8n image at build time by
  | `inbox-triage-trigger.json` | Phase 7 §8.1 triage kickoff POSTing `/api/v1/triage/run` — proposals only, enqueue-only (never approves/sends) | schedule 15m + 07:00 |
 | `meeting-prep-trigger.json` | Phase 7 §8.2 meeting-prep sweep POSTing `/api/v1/meetings/prep/run` — read-only briefings; the optional briefing e-mail is a Tier 1 proposal, never a send | schedule 15m |
 | `kb-curation-trigger.json` | Phase 7 §8.3 weekly curation POSTing `/api/v1/knowledge/curate` with `auto=true` — merge/archive/gap-note proposals only (Tier 1), never a KB file move | schedule Sun 02:00 |
+| `reflection-trigger.json` | Phase 7 §8.4 daily (21:00) day entry + weekly (Sun 18:00) summary via `/api/v1/reflection/run` — read-only Tier 0 entry, optional Tier 1 `journal_save` proposal | schedule daily 21:00 + Sun 18:00 |
 
 P6-T08 note: `services/task_service/digest.py` gained a deterministic
 schedule-conflict renderer (`conflict_digest()` — hard/soft counts + tier-2
