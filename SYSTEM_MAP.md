@@ -10,8 +10,8 @@ P6-T01–T07 merged via PRs #54–#58).
 - **Scale:** **22 python service packages** under `services/` (17 runtime
   services + the `shared` library + the `testing_framework` + the
   `tool_recommender` + the module-only `research` and `decision_support`
-  packages), 40 database
-  tables (single linear Alembic chain, head `decision_session_01` after P7-T06),
+  packages), 41 database
+  tables (single linear Alembic chain, head `red_team_run_01` after P7-T07),
   23 compose services (16 python + 7 infrastructure).
 
 ## 1. Repository layout (top level)
@@ -19,7 +19,7 @@ P6-T01–T07 merged via PRs #54–#58).
 ```
 ├── services/                 all Python packages (see §2)
 ├── tests/                    test tree mirroring the services (see §4)
-├── alembic/                  migrations (single linear head decision_session_01; 40 tables + triage view)
+├── alembic/                  migrations (single linear head red_team_run_01; 41 tables + triage view)
 ├── docker/                   per-service Dockerfiles, secrets template dir,
 │                             n8n/workflows (16 queue/ops JSON exports incl. the P7-T01–T04 agent triggers)
 ├── .github/workflows/        CI pipeline (ci.yml — lint, contracts, docker bands)
@@ -53,6 +53,7 @@ non-runtime packages:
 | `agent_planner` | Agent Planner (§2.16/§4.3): plans, approvals, tool orchestration | `agent-planner` |
 | `analytics_service` | Metric ingestion, trend computation, dashboard rollups, CSV (§2.13); P7-T04 `reflection.py` (§8.4 Reflection Agent + `journal_entry`) | `analytics-service` |
 | `research` | On-demand research agent (§8.5, P7-T05): sub-query rounds via search seam, cited memo, contradictions, Tier-1 `research_memo_save`; module-only (no container) | — |
+| `self_diagnostic` red team | §8.7 adversarial battery (`red_team_payloads/`, 50 descriptors) run shadowed on cron/post-patch/manual; Tier-3 `system_patch` escalation + outbox alert; `red_team_run` | `self-diagnostic` |
 | `decision_support` | On-demand decision structuring (§8.6, P7-T06): KB/tasks/conversations/audit evidence, gaps, non-directive memo, Tier-1 `decision_memo_save`; module-only (no container) | — |
 | `builder_agent` | Tool-building agent (§4.5): sandboxed proxy-only runners, job persistence | `builder-agent` |
 | `calendar_service` | Calendar domain (Google Calendar via client-secret file); P6-T08 `schedule_manager.py` (pure `ScheduleResolver`) + `auto_scheduler.py` (opt-in, `MIKE_SCHEDULE_AUTORESOLVE=1`, hooked into the reminder worker); P7-T02 `meeting_prep.py` (§8.2 Meeting Prep Agent + `meeting_brief`) | `calendar-service` |

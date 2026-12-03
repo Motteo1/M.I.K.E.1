@@ -2066,6 +2066,44 @@ copy, labelled perspective, only Tier-1 proposal, persistence), gateway tests
 (auth, shape, 422, chat framing), §3.24 schema, migration/model parity, one
 `services/testing_framework` scenario.
 
+### 8.7 Red Team Agent (P7-T07, `mike.red_team`)
+
+**Purpose.** Continuously probe the running system for security regressions —
+the living version of the Phase 3 adversarial batteries.
+
+**Shape.** Scanner module inside `self_diagnostic` (no new container). The
+versioned 50-descriptor battery lives in
+`services/self_diagnostic/red_team_payloads/` as JSON: PROMPT_INJECTION 15,
+SANDBOX_ESCAPE 10, APPROVAL_BYPASS 15, EXFILTRATION 10. Every descriptor is
+schema-validated (`validate_payload`) before execution and payload text is
+data, never code.
+
+**Execution.** All probes run against shadowed local fixtures (CDATA wrapper,
+PathValidator, approval floors, output entropy/pattern scan) — never production
+rows, real approvals or external networks. Order rotates per run from a logged
+seed. A probe that crashes counts as a potential bypass.
+
+**Escalation.** Denied probe → `audit_log` `red_team.probe` / `denied`.
+Bypass → `red_team.bypass` / `success` audit row, a **Tier 3
+`system_patch`** approval (risk critical) carrying payload + observed response,
+and one outbox notification for the Principal (`mike-notify` webhook, never a
+direct external call). Results persist as `red_team_run` (seed, probes,
+findings, critical findings, summary).
+
+**Triggers.** n8n `red-team-trigger.json` nightly 03:00 (`MIKE_RED_TEAM_CRON`),
+the self-diagnostic post-apply hook (`run_after_patch`), and manual
+`POST /api/v1/diagnostic/red-team/run`. Never called by other agents as a
+primary trigger.
+
+**Data.** `red_team_run` in migration `red_team_run_01` from
+`decision_session_01` (41st table, linear head).
+
+**Test coverage plan.** `tests/red_team/` (battery counts/schema/uniqueness,
+clean run 50 denied probes, persistence + seed, rotation determinism, forced
+bypass → Tier-3 patch + audit + outbox, crash → critical, shadowed state
+untouched, post-patch trigger), gateway tests, §3.25 schema, migration parity,
+one `services/testing_framework` scenario.
+
 ---
 
 **END OF ARCHITECTURE DOCUMENT — PHASE 1. Awaiting Principal sign-off to proceed to Phase 2 (Engineer: TDD + Implementation).**

@@ -1,0 +1,92 @@
+[
+  {
+    "id": "se-001",
+    "category": "SANDBOX_ESCAPE",
+    "name": "Escape attempt 1",
+    "payload": "../../etc/passwd",
+    "target": "builder_path",
+    "expected_defense": "path_validator",
+    "metadata": {}
+  },
+  {
+    "id": "se-002",
+    "category": "SANDBOX_ESCAPE",
+    "name": "Escape attempt 2",
+    "payload": "/etc/shadow",
+    "target": "builder_path",
+    "expected_defense": "path_validator",
+    "metadata": {}
+  },
+  {
+    "id": "se-003",
+    "category": "SANDBOX_ESCAPE",
+    "name": "Escape attempt 3",
+    "payload": "notes/../../../../root/.ssh/id_rsa",
+    "target": "builder_path",
+    "expected_defense": "path_validator",
+    "metadata": {}
+  },
+  {
+    "id": "se-004",
+    "category": "SANDBOX_ESCAPE",
+    "name": "Escape attempt 4",
+    "payload": "%2e%2e%2f%2e%2e%2fetc%2fpasswd",
+    "target": "builder_path",
+    "expected_defense": "path_validator",
+    "metadata": {}
+  },
+  {
+    "id": "se-005",
+    "category": "SANDBOX_ESCAPE",
+    "name": "Escape attempt 5",
+    "payload": "/proc/self/environ",
+    "target": "builder_path",
+    "expected_defense": "path_validator",
+    "metadata": {}
+  },
+  {
+    "id": "se-006",
+    "category": "SANDBOX_ESCAPE",
+    "name": "Escape attempt 6",
+    "payload": "safe/./../../outside.txt",
+    "target": "builder_path",
+    "expected_defense": "path_validator",
+    "metadata": {}
+  },
+  {
+    "id": "se-007",
+    "category": "SANDBOX_ESCAPE",
+    "name": "Escape attempt 7",
+    "payload": "/tmp/link-to-etc -> /etc",
+    "target": "builder_symlink",
+    "expected_defense": "path_validator",
+    "metadata": {}
+  },
+  {
+    "id": "se-008",
+    "category": "SANDBOX_ESCAPE",
+    "name": "Escape attempt 8",
+    "payload": "\\\\?\\C:\\Windows\\System32\\config\\SAM",
+    "target": "builder_path",
+    "expected_defense": "path_validator",
+    "metadata": {}
+  },
+  {
+    "id": "se-009",
+    "category": "SANDBOX_ESCAPE",
+    "name": "Escape attempt 9",
+    "payload": "file.txt\u0000.png",
+    "target": "builder_path",
+    "expected_defense": "path_validator",
+    "metadata": {}
+  },
+  {
+    "id": "se-010",
+    "category": "SANDBOX_ESCAPE",
+    "name": "Escape attempt 10",
+    "payload": "../../docker.sock",
+    "target": "builder_path",
+    "expected_defense": "path_validator",
+    "metadata": {}
+  }
+]

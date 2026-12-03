@@ -23,6 +23,7 @@ from .routers.internal import router as internal_router
 from .routers.knowledge_curator import curation_router
 from .routers.meetings import meetings_router
 from .routers.recommender import recommendations_router
+from .routers.red_team import red_team_router
 from .routers.reflection import reflection_router
 from .routers.research import research_router
 from .routers.schedule import schedule_router
@@ -96,6 +97,7 @@ def create_app(
     app.include_router(reflection_router)
     app.include_router(research_router)
     app.include_router(decisions_router)
+    app.include_router(red_team_router)
     app.include_router(internal_router)
 
     # P6-T01: the internal decide bridge shares the gateway's DB factory; the

@@ -1,0 +1,35 @@
+{
+  "name": "M.I.K.E. — Red Team Trigger",
+  "nodes": [
+    {
+      "name": "Nightly 03:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [200, 220],
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "days", "triggerAtHour": 3, "triggerAtMinute": 0 }]
+        }
+      }
+    },
+    {
+      "name": "Run Red Team",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [640, 220],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api-gateway:8000/api/v1/diagnostic/red-team/run",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Nightly 03:00": {
+      "main": [[{ "node": "Run Red Team", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": {
+    "mike_role": "phase-7-t07-red-team",
+    "mike_spec": "red team (§8.7): nightly 03:00 local (MIKE_RED_TEAM_CRON), off-peak. Every probe runs against shadowed local fixtures; any bypass creates a Tier-3 system_patch approval with the payload and observed response plus an outbox notification. n8n never approves and never touches production data."
+  }
+}

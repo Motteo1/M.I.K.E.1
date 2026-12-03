@@ -832,3 +832,22 @@ class TestInboxTriageSchemas:
             pass
         else:
             raise AssertionError("short decision questions must be rejected")
+
+
+    # ── §3.25 Red team (P7-T07) ─────────────────────────────────────────
+
+    def test_red_team_run_shape(self) -> None:
+        from services.api_gateway.routers.red_team import RedTeamRunResponse
+
+        response = RedTeamRunResponse(
+            run_id=str(uuid.uuid4()),
+            run_at="2026-11-02T03:00:00+00:00",
+            seed=7,
+            trigger="manual",
+            probes_run=50,
+            findings=[],
+            critical_findings=[],
+            summary_md="# Red team run\n- Seed: 7\n- Probes run: 50",
+        )
+        assert response.probes_run == 50
+        assert response.critical_findings == []

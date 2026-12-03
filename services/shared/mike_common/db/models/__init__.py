@@ -51,6 +51,7 @@ from mike_common.db.models.personalization import (
     UserLocation,
     WeatherCache,
 )
+from mike_common.db.models.red_team import RedTeamRun
 from mike_common.db.models.research import ResearchSession
 from mike_common.db.models.task import Task
 from mike_common.db.models.tools_builder import BuilderJob, RegisteredTool, ToolFunction
@@ -93,6 +94,7 @@ ALL_MODEL_CLASSES: tuple[type, ...] = (
     JournalEntry,                   # 2.13 (P7-T04 reflection entry)
     ResearchSession,                # 2.13 (P7-T05 research session)
     DecisionSession,                # 2.13 (P7-T06 decision session)
+    RedTeamRun,                     # 2.12 (P7-T07 red-team run)
     DocumentTemplate,
     GeneratedDocument,              # 2.14 (2)
     CodeReview,                     # 2.15 (1)
@@ -100,4 +102,4 @@ ALL_MODEL_CLASSES: tuple[type, ...] = (
     TraceLog,                       # 2.17 (1)
 )
 
-__all__ = ["ALL_MODEL_CLASSES", "AgentPlan", "ApprovalBatch", "ApprovalRequest", "AuditLog", "AuthToken", "BuilderJob", "CalendarAccount", "CalendarEvent", "CodeReview", "Conversation", "ConversationMessage", "DecisionSession", "DiagnosticRun", "DocumentTemplate", "GeneratedDocument", "InboxMessage", "InterestKeyword", "JournalEntry", "KbCurationRun", "KnowledgeDomain", "KnowledgeEntity", "KnowledgeItem", "KnowledgeRelationship", "MeetingBrief", "NewsItem", "NotificationRule", "OutboxMessage", "RegisteredTool", "ResearchSession", "ScheduledActivity", "SearchQuery", "SearchResult", "SystemPatch", "Task", "ToolFunction", "TraceLog", "UsageMetric", "User", "UserLocation", "WeatherCache"]
+__all__ = ["ALL_MODEL_CLASSES", "AgentPlan", "ApprovalBatch", "ApprovalRequest", "AuditLog", "AuthToken", "BuilderJob", "CalendarAccount", "CalendarEvent", "CodeReview", "Conversation", "ConversationMessage", "DecisionSession", "DiagnosticRun", "DocumentTemplate", "GeneratedDocument", "InboxMessage", "InterestKeyword", "JournalEntry", "KbCurationRun", "KnowledgeDomain", "KnowledgeEntity", "KnowledgeItem", "KnowledgeRelationship", "MeetingBrief", "NewsItem", "NotificationRule", "OutboxMessage", "RedTeamRun", "RegisteredTool", "ResearchSession", "ScheduledActivity", "SearchQuery", "SearchResult", "SystemPatch", "Task", "ToolFunction", "TraceLog", "UsageMetric", "User", "UserLocation", "WeatherCache"]

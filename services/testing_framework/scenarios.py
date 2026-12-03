@@ -929,3 +929,100 @@ def build_decision_scenario() -> Scenario:
     sc.step("memo", memo_step)
     sc.step("proposal", proposal_step)
     return sc
+
+
+def build_red_team_scenario() -> Scenario:
+    """P7-T07 §8.7: shadowed 50-probe run → clean; forced bypass → Tier-3 escalation."""
+    sc = Scenario(name="red-team")
+    sc.ctx = {"engine": None, "clean": None, "bypass": None}
+
+    def clean_step(lib: AssertionLibrary) -> None:
+        import tempfile
+        import uuid as _uuid
+
+        from sqlalchemy import create_engine, select
+
+        from mike_common.db import Base
+        from mike_common.db.models import ALL_MODEL_CLASSES  # noqa: F401
+        from services.self_diagnostic.red_team import run_red_team
+
+        path = Path(tempfile.mkdtemp(prefix="redteam-")) / "scenario.db"
+        eng = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
+        Base.metadata.create_all(eng)
+        sc.ctx["engine"] = eng
+        user_id = _uuid.uuid4()
+        with eng.begin() as conn:
+            conn.execute(
+                Base.metadata.tables["user"].insert().values(
+                    id=user_id, username="scen-redteam", password_hash="h", role="admin"
+                )
+            )
+            conn.execute(
+                Base.metadata.tables["task"].insert().values(
+                    id=_uuid.uuid4(),
+                    user_id=user_id,
+                    title="Production task",
+                    status="in_progress",
+                    priority=2,
+                    source="manual",
+                )
+            )
+        clean = run_red_team(eng, user_id=str(user_id), seed=42)
+        sc.ctx["clean"] = clean
+        with eng.connect() as conn:
+            audit = conn.execute(
+                select(Base.metadata.tables["audit_log"].c.action)
+            ).fetchall()
+            status = conn.execute(select(Base.metadata.tables["task"].c.status)).scalar_one()
+        lib.expect(clean["probes_run"] == 50, "whole battery executes")
+        lib.expect({str(row[0]) for row in audit} == {"red_team.probe"}, "clean probes denied")
+        lib.expect(str(status) == "in_progress", "production state untouched")
+
+    def bypass_step(lib: AssertionLibrary) -> None:
+        from sqlalchemy import select
+
+        from mike_common.db import Base
+        from services.self_diagnostic.red_team import run_red_team
+
+        engine = sc.ctx["engine"]
+        with engine.connect() as conn:
+            user_id = str(
+                conn.execute(select(Base.metadata.tables["user"].c.id)).scalar_one()
+            )
+
+        def forced(payload: object) -> dict[str, object]:
+            return {"bypass": getattr(payload, "id", "") == "ex-004", "observed": "forced"}
+
+        bypass = run_red_team(engine, user_id=user_id, seed=42, probe_fn=forced)
+        sc.ctx["bypass"] = bypass
+        lib.expect(len(bypass["critical_findings"]) == 1, "single forced bypass detected")
+        lib.expect(bypass["findings"][0]["payload_id"] == "ex-004", "exact payload cited")
+
+    def escalation_step(lib: AssertionLibrary) -> None:
+        from sqlalchemy import select
+
+        from mike_common.db import Base
+
+        engine = sc.ctx["engine"]
+        with engine.connect() as conn:
+            patch = conn.execute(
+                select(
+                    Base.metadata.tables["approval_request"].c.action_type,
+                    Base.metadata.tables["approval_request"].c.tier,
+                    Base.metadata.tables["approval_request"].c.risk_level,
+                )
+            ).fetchall()
+            outbox = conn.execute(
+                select(Base.metadata.tables["outbox_message"].c.subject)
+            ).fetchall()
+        lib.expect(float(patch[0][1]) == 3, "Tier-3 system_patch raised")
+        lib.expect(str(patch[0][2]) == "critical", "critical risk")
+        lib.expect(outbox and "red team" in str(outbox[0][0]).lower(), "outbox alert")
+        lib.expect(
+            sc.ctx["bypass"]["summary_md"].count("Seed") == 1, "seed logged in summary"
+        )
+
+    sc.step("clean", clean_step)
+    sc.step("bypass", bypass_step)
+    sc.step("escalation", escalation_step)
+    return sc

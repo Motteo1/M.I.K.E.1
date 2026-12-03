@@ -63,6 +63,7 @@ P7_AGENTS = [
     "meeting-prep-trigger.json",
     "kb-curation-trigger.json",
     "reflection-trigger.json",
+    "red-team-trigger.json",
 ]  # grows with P7-T05…T07
 EXPECTED_FILES = sorted(CORE + ENHANCEMENT + P4_T09_BACKUP + P7_AGENTS)
 
@@ -343,8 +344,9 @@ def test_http_paths_are_documented_api_v1_endpoints(workflows: dict[str, Any]) -
         "POST /api/v1/meetings/prep/run",
         "POST /api/v1/knowledge/curate",
         "POST /api/v1/reflection/run",
-        # §3.16 diagnostics
+        # §3.16 diagnostics (+ §3.25 red team, P7-T07)
         "POST /api/v1/diagnostic/run",
+        "POST /api/v1/diagnostic/red-team/run",
         "GET /api/v1/diagnostic/runs",
         "GET /api/v1/patches",
     }
