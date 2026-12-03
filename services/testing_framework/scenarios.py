@@ -387,7 +387,7 @@ def build_inbox_triage_scenario() -> Scenario:
         from mike_common.db.models import ALL_MODEL_CLASSES  # noqa: F401
         from services.outbox_inbox.triage import run_triage
 
-        path = tempfile.mktemp(suffix="-triage.db")
+        path = Path(tempfile.mkdtemp(prefix="triage-")) / "scenario.db"
         eng = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
         Base.metadata.create_all(eng)
         sc.ctx["engine"] = eng
@@ -486,7 +486,7 @@ def build_meeting_prep_scenario() -> Scenario:
         from mike_common.db.models import ALL_MODEL_CLASSES  # noqa: F401
         from services.calendar_service.meeting_prep import run_meeting_prep
 
-        path = tempfile.mktemp(suffix="-meeting-prep.db")
+        path = Path(tempfile.mkdtemp(prefix="meeting-prep-")) / "scenario.db"
         eng = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
         Base.metadata.create_all(eng)
         sc.ctx["engine"] = eng
@@ -570,7 +570,7 @@ def build_kb_curator_scenario() -> Scenario:
         from mike_common.db.models import ALL_MODEL_CLASSES  # noqa: F401
         from services.knowledge_bank.curator import run_curation
 
-        path = tempfile.mktemp(suffix="-kb-curator.db")
+        path = Path(tempfile.mkdtemp(prefix="kb-curator-")) / "scenario.db"
         eng = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
         Base.metadata.create_all(eng)
         sc.ctx["engine"] = eng
