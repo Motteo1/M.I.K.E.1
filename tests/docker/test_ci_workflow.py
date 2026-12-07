@@ -84,6 +84,13 @@ def test_n8n_image_job_builds_and_exercises_the_entrypoint() -> None:
     assert "su-exec" in TEXT or "entrypoint" in TEXT.lower()
 
 
+def test_roster_job_runs_the_cross_check() -> None:
+    """The agent roster gate must run in CI now that it exits 0."""
+    assert "scripts/agent_roster_check.py" in TEXT, "the roster gate is missing"
+    assert "agent roster" in TEXT
+    assert "roster:" in TEXT, "a dedicated roster job must exist"
+
+
 def test_secrets_scan_and_bandit_jobs() -> None:
     assert "scripts/secrets_scan.py" in TEXT, "the secrets gate"
     assert "bandit" in TEXT, "the bandit gate"

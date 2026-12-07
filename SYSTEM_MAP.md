@@ -226,7 +226,10 @@ GREEN_LIGHT_CHECKLIST.md.
 Twelve runtime agents share this stack: four that shipped before Phase 7
 (agent planner, builder, code review, self-diagnostic) and the eight Phase 7
 agents (§8.1–§8.8 of ARCHITECTURE.md: inbox triage, meeting prep, KB curator,
-reflection, research, decision support, red team, weekly review).
+reflection, research, decision support, red team, weekly review). All twelve
+carry a `mike.*` identifier — the earlier four are `mike.agent_planner`,
+`mike.builder`, `mike.code_review` and `mike.self_diagnostic`, exported as
+`AGENT_IDENTIFIER` from each package and listed in the §8 roster table.
 
 `python scripts/agent_roster_check.py` cross-checks them against the code:
 identifier present in its package, tables modelled or migrated, a test package,
@@ -236,10 +239,10 @@ floor. It also looks for clashes (two agents claiming one table or one route)
 and for scheduler gaps (n8n calls that hit nothing, or hit a JWT-protected
 route with no credential). It exits non-zero when anything is out of sync.
 
-**Status at HEAD (2026-12-07):** all eight Phase 7 agents are in sync —
-identifiers, tables, tests, gateway routes, n8n triggers and floors all
-resolve. No clashes exist: no two agents claim the same table or route, and no
-router declares the same method + path twice.
+**Status at HEAD (2026-12-07):** all twelve agents are in sync — identifiers,
+tables, tests, gateway routes, n8n triggers and floors all resolve. No clashes
+exist: no two agents claim the same table or route, and no router declares the
+same method + path twice. The check runs in CI (job `roster`) and must exit 0.
 
 **Earlier agents' HTTP surfaces are mounted at this head.**
 `POST /api/v1/agent/plan` (plus `GET /api/v1/agent/plans/{id}`),

@@ -1785,6 +1785,16 @@ Agents never call other agents: each is a terminal producer consumed only by the
 Principal, the approval engine, and the notification surface. Cross-agent
 isolation is enforced by source-level contract tests (pattern: services/tool_recommender).
 
+The four agents that shipped before Phase 7 now carry the same `mike.*`
+identifier convention and appear in the roster check with their own rows:
+
+| # | Identifier | Placement | Trigger(s) | Tables owned | Tier surface |
+|---|---|---|---|---|---|
+| 9 | `mike.agent_planner` | `services/agent_planner/` | n8n cron daily 07:00; manual `POST /api/v1/agent/plan` | `agent_plan` | Tier 0 drafting; step execution ≥ Tier 2 |
+| 10 | `mike.builder` | `services/builder_agent/` (worker claims queued jobs) | n8n builder-integration; `POST /api/v1/builder/request` | `builder_job`, `registered_tool`, `tool_function` | sandbox test/lint Tier 1; deploy Tier 3 |
+| 11 | `mike.code_review` | `services/code_review/` | n8n cron 15m (post-deploy); `POST /api/v1/code-review/run` | `code_review` | Tier 0 review; suggestion apply Tier 3 `system_patch` |
+| 12 | `mike.self_diagnostic` | `services/self_diagnostic/` | n8n nightly; manual `POST /api/v1/diagnostic/run` | `diagnostic_run`, `system_patch` | Tier 0 scan; patch apply Tier 3 |
+
 **Historical note:** §8.1–§8.7 describe each agent as delivered, so their
 "Nth table / linear head" figures are delivery-time records (T04 = 38th, T05 =
 39th, T06 = 40th, T07 = 41st table). The final Phase 7 state is the status

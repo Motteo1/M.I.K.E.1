@@ -158,7 +158,7 @@ PHASE7: tuple[Agent, ...] = (
 EARLIER: tuple[Agent, ...] = (
     Agent(
         name="agent planner",
-        identifier="",  # pre-Phase-7 agents never adopted the mike.* convention
+        identifier="mike.agent_planner",
         package="agent_planner",
         tables=("agent_plan",),
         test_dir="agent_planner",
@@ -168,7 +168,7 @@ EARLIER: tuple[Agent, ...] = (
     ),
     Agent(
         name="builder",
-        identifier="",
+        identifier="mike.builder",
         package="builder_agent",
         tables=("builder_job",),
         test_dir="builder_agent",
@@ -181,7 +181,7 @@ EARLIER: tuple[Agent, ...] = (
     ),
     Agent(
         name="code review",
-        identifier="",
+        identifier="mike.code_review",
         package="code_review",
         tables=("code_review",),
         test_dir="code_review",
@@ -191,7 +191,7 @@ EARLIER: tuple[Agent, ...] = (
     ),
     Agent(
         name="self diagnostic",
-        identifier="",
+        identifier="mike.self_diagnostic",
         package="self_diagnostic",
         tables=("diagnostic_run",),
         test_dir="self_diagnostic",
@@ -384,7 +384,7 @@ def check_agent(agent: Agent, routes: dict[tuple[str, str], str], tables: set[st
     if unknown:
         issues.append(f"action_type(s) without a floor rule: {', '.join(sorted(unknown))}")
 
-    label = agent.identifier or "no mike.* identifier (pre-§8 convention)"
+    label = agent.identifier
     head = f"[{agent.phase}] {agent.name} ({label})"
     if issues:
         report.gaps.extend(f"{head}: {issue}" for issue in issues)
