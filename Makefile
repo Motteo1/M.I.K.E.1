@@ -1,4 +1,4 @@
-.PHONY: help install lint format typecheck test test-docker test-coverage clean migrate migrate-down backup restore rotate-secrets
+.PHONY: help install lint format typecheck test test-docker test-coverage clean migrate migrate-down backup restore rotate-secrets docs-merge docs-merge-check
 
 SHELL := /bin/bash
 
@@ -79,6 +79,13 @@ migrate-down: ## Run Alembic downgrade one step
 
 migrate-new: ## Create a new migration (usage: make migrate-new MSG="add foo")
 	alembic revision --autogenerate -m "$(MSG)"
+
+# ── Documentation ─────────────────────────────────────────────────────────────
+docs-merge: ## Regenerate the PROJECT_DOCS_*.md bundles from their sources
+	python scripts/merge_docs.py
+
+docs-merge-check: ## Fail if any PROJECT_DOCS_*.md bundle has drifted from its sources
+	python scripts/merge_docs.py --check
 
 # ── Cleanup ───────────────────────────────────────────────────────────────────
 clean: ## Remove build artifacts, caches, coverage

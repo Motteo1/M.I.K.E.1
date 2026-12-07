@@ -16,7 +16,21 @@ dependency audit) — the two source-of-truth documents:
 | [ARCHITECTURE.md](ARCHITECTURE.md) | The specification: 42-table data model, §3 API contracts, §4 security (approval engine, 5-layer prompt-injection defense, sandboxing, secrets, backup) |
 | [TASK_BOARD.md](TASK_BOARD.md) | The pipeline tracker: Phases 1–5 done (spec → TDD → validation → deployment readiness → handover, Principal GO recorded 2026-09-27), Phase 6 post-GO enhancements P6-T01–T08 (P6-T01–T07 merged via PRs #54–#58; P6-T08 schedule manager landed 2026-10-11) |
 
-Docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [TASK_BOARD.md](TASK_BOARD.md) · [BUILD_VERIFICATION.md](BUILD_VERIFICATION.md)
+Docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [TASK_BOARD.md](TASK_BOARD.md) · [BUILD_VERIFICATION.md](BUILD_VERIFICATION.md) · [PROJECT_DOCS_PHASE7.md](PROJECT_DOCS_PHASE7.md) · [PROJECT_DOCS_DELIVERY.md](PROJECT_DOCS_DELIVERY.md) · [PROJECT_DOCS_OPERATIONS.md](PROJECT_DOCS_OPERATIONS.md)
+
+Reading straight through? The small-aspect documents are also bundled into
+three **generated** files, grouped by aspect:
+
+| Bundle | Covers |
+|---|---|
+| [PROJECT_DOCS_PHASE7.md](PROJECT_DOCS_PHASE7.md) | Phase 7 brief + completion report (acceptance evidence, GO/NO-GO) |
+| [PROJECT_DOCS_DELIVERY.md](PROJECT_DOCS_DELIVERY.md) | Handover package, sign-off request, go/no-go checklist, fresh-clone runbook |
+| [PROJECT_DOCS_OPERATIONS.md](PROJECT_DOCS_OPERATIONS.md) | Rollback procedures, n8n workflow inventory, agent skill |
+
+Refresh them with `make docs-merge`; `make docs-merge-check` — and
+`tests/docker/test_project_docs.py` — fail when they drift from their sources.
+They are a convenience view only: the originals stay authoritative, and
+`ARCHITECTURE.md`, `TASK_BOARD.md` and `SYSTEM_MAP.md` are never merged.
 
 ---
 
@@ -270,6 +284,9 @@ mike/
 ├── HANDOVER.md              # Handover release package: P5-T01–T05 summary + inventory (P5-T05)
 ├── SIGNOFF_REQUEST.md       # Phase 5 sign-off request + recorded Principal GO (P5-T06)
 ├── SYSTEM_MAP.md            # Whole-system map: services, shared lib, tests, dep edges
+├── PROJECT_DOCS_PHASE7.md    # GENERATED: Phase 7 brief + completion report (make docs-merge)
+├── PROJECT_DOCS_DELIVERY.md  # GENERATED: handover, sign-off, go/no-go, build runbook
+├── PROJECT_DOCS_OPERATIONS.md # GENERATED: rollback, n8n automation, agent skill
 ├── README.md                # This file
 │
 ├── Makefile                 # lint / typecheck / test / test-coverage / build-images /
