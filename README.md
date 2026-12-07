@@ -77,7 +77,7 @@ They are a convenience view only: the originals stay authoritative, and
 - **Audit everything**: an INSERT-only `audit_log` records every auth, approval,
   send, deploy, patch, and denial.
 
-## Status (2026-10-13)
+## Status (2026-12-07)
 
 Per-phase snapshots (the test/service/table counts below are those recorded at
 each phase's close, not the current head; current counts: 42 tables, 18 n8n
@@ -92,6 +92,37 @@ workflows, 23 packages — see SYSTEM_MAP.md and PHASE7_COMPLETION_REPORT.md).
 | 5 — Final verification & handover | Clean-VM build, offline sim, rollback docs, GREEN_LIGHT checklist, handover package, sign-off request | ✅ **GO recorded 2026-09-27** — daemon-host items 7–11 remain before production bring-up |
 | 7 — Runtime agents | Eight agents: inbox triage, meeting prep, KB curator, reflection, research, decision support, red team, weekly review (T08 extension); 42 tables, 10 revisions, 18 workflows | ✅ P7-T00–P7-T08 (P7-T01–T07 per brief; T08 extension) |
 | 6 — Post-GO enhancements | Approval provenance (ui/telegram channel stamping + HMAC bridge), reminder delivery (UI pop-ups + Telegram push), tasks gateway surface (create/list/due/**complete**), security quick wins (CI quality gates, login brute-force lockout, maintenance cadence), tool recommendations (evidence-backed, offline heuristic), schedule manager (timeline/conflicts + flexible-activity auto-placement, tier-gated reschedule) | ✅ P6-T01–T08 (P6-T01–T07 merged via PRs #54–#58; P6-T08 landed 2026-10-11) |
+
+**Security hardening (2026-12-07).** Registration is closed by default: an
+empty database bootstraps its first account as `admin`, after which only an
+admin token can create users (`MIKE_ALLOW_REGISTRATION=true` re-opens public
+sign-up for development). Refresh re-reads the role from the database, deleted
+accounts get 401, and `expires_in` is returned. Service tokens verify their
+signature before their claims are trusted. Approvals enforce expiry
+server-side — an expired request returns 410, the row flips to `expired`, the
+refusal is audited, and decisions are a compare-and-set (409 on a second
+decision). Conversations are scoped to the JWT subject (foreign IDs 404), and
+the UI has a real login screen with 401-triggered refresh instead of a dev
+bypass. The UI now calls the gateway's actual paths (`/api` base, `/auth/*`,
+`/v1/*`), with the Vite dev server proxying them. At this head the suite is
+**2,170 passed / 5 docker-deselected**, with only the three sandbox-only Pango
+PDF tests failing (`libgobject-2.0-0` is not installable here); ruff and strict
+mypy are clean and the secrets scan reports 0 findings.
+
+**Docs bundles (2026-12-07).** The small-aspect documents are also generated
+into three aspect bundles — Phase 7, delivery & verification, operations — by
+`scripts/merge_docs.py` (`make docs-merge`), drift-locked by
+`tests/docker/test_project_docs.py`. The originals remain authoritative.
+
+**Agent roster check (2026-12-07).** `python scripts/agent_roster_check.py`
+cross-checks all twelve runtime agents (four pre-Phase-7, eight Phase 7)
+against identifiers, tables, tests, gateway routes, n8n triggers and approval
+floors. All eight Phase 7 agents are in sync and there are no clashes. It
+reports two pre-existing gaps: the earlier agents' documented gateway
+endpoints (`/api/v1/agent/plan`, `/api/v1/builder/*`, `/api/v1/code-review/run`,
+`/api/v1/diagnostic/run`, plus `/api/v1/news`, `/api/v1/interests`,
+`/api/v1/calendar/events`) are mounted nowhere, and every n8n HTTP node calls a
+JWT-protected route without sending a credential. Details: SYSTEM_MAP.md §8.
 
 Phase 5 so far: **P5-T01** sandbox portion re-verified green on a fresh clone
 (1,694 tests / 5 docker-deselected / 0 failed, all static gates — this caught
@@ -313,7 +344,7 @@ mike/
 │   ├── health_endpoint.py   # Loopback /startup+/healthz HTTP server for worker roles
 │   ├── shared/mike_common/  # THE shared library:
 │   │   ├── approval/        #   Tiered approval engine (9 profiles, floors, batching, expiry)
-│   │   ├── db/              #   34 SQLAlchemy models, portable PG/SQLite dialect types,
+│   │   ├── db/              #   42 SQLAlchemy tables, portable PG/SQLite dialect types,
 │   │                        #     hardened engine factory (create_hardened_engine, P4-RH1)
 │   │   └── security/        #   Argon2id, TOTP, JWT RS256, HMAC service tokens,
 │   │                        #     PathValidator, 5-layer prompt-injection primitives
@@ -367,7 +398,7 @@ mike/
 │   │                        #     non-root 10001, tini, curl; every service image builds FROM this
 │   ├── services/<name>/     #   18 per-service images (16 python + ui-caddy + n8n) with
 │   │                        #     tini entrypoints wired to services/runtime.py allowlists
-│   ├── n8n/workflows/       #   12 n8n workflow JSONs baked into the image (P4-T07 + P4-T09 backup)
+│   ├── n8n/workflows/       #   18 n8n workflow JSONs baked into the image (P4-T07/P4-T09 + Phase 7 agent triggers)
 │   ├── security/            #   builder-sandbox-profile.json — deny-by-default seccomp
 │   └── secrets/             #   RUNTIME-ONLY, gitignored, 0600 (created by setup.sh — never commit)
 │
@@ -393,6 +424,10 @@ mike/
 │   │                        #   age-encrypted (pyage), Ed25519-signed manifest, 30d/1y rotation
 │   ├── restore.sh           # §4.9 restore: verify-then-mutate, dry-run mode, Tier-3 gate
 │   ├── migration_roundtrip.py  # Re-runnable evidence: 42 tables up→down→up
+│   ├── merge_docs.py        # Generates the three PROJECT_DOCS_*.md aspect bundles
+│   │                        #   (`make docs-merge`; `--check` is the drift lock)
+│   ├── agent_roster_check.py   # Cross-checks the 12 runtime agents against the code:
+│   │                        #   routes, tables, tests, n8n triggers, tier floors
 │   └── secrets_scan.py      # TruffleHog-equivalent scan (9 formats + entropy) — CI gate
 │
 ├── coverage_phase3.json     # Tracked P3-T12 coverage evidence (phase gate artifact)

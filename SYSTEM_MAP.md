@@ -3,7 +3,8 @@
 Whole-system map: every service, the shared library, the test tree, and the
 real dependency edges between files and directories, grounded in the
 repository as it exists at HEAD (Phases 1–5 complete with GO; Phase 6
-P6-T01–T07 merged via PRs #54–#58).
+P6-T01–T08 delivered; Phase 7 complete with all eight agents; a December 2026
+security-hardening pass on auth, registration, approvals and the UI).
 
 - **Stack:** Python 3.12, FastAPI, SQLAlchemy 2.0, PostgreSQL 16, uv-locked
   environment (`uv.lock`), containerized with Docker Compose behind Caddy.
@@ -33,9 +34,13 @@ P6-T01–T07 merged via PRs #54–#58).
 ├── ROLLBACK.md               reversal procedures (P5-T03)
 ├── GREEN_LIGHT_CHECKLIST.md  release go/no-go (P5-T04)
 ├── HANDOVER.md               handover release package (P5-T05)
+├── PHASE7_AGENTS_BRIEF.md    Phase 7 implementation input (seven agent prompts)
 ├── PHASE7_COMPLETION_REPORT.md  Phase 7 gates, acceptance evidence and GO/NO-GO
 ├── SIGNOFF_REQUEST.md        Principal sign-off record (P5-T06)
 ├── SYSTEM_MAP.md             this document
+├── PROJECT_DOCS_PHASE7.md     GENERATED: Phase 7 brief + completion report
+├── PROJECT_DOCS_DELIVERY.md   GENERATED: handover, sign-off, go/no-go, runbook
+├── PROJECT_DOCS_OPERATIONS.md GENERATED: rollback, n8n automation, agent skill
 ├── TASK_BOARD.md             per-task acceptance records (source of truth)
 ├── README.md                 project overview + status
 ├── env.example               environment template (secret names only)
@@ -84,11 +89,12 @@ mike_common/
 │   ├── engine.py        create_hardened_engine: pool_pre_ping, pool_recycle
 │   │                    1800, pool 5/0, psycopg connect_timeout=10, sqlite
 │   │                    busy_timeout 30s + FK pragma, transient retry
-│   ├── models/          34 SQLAlchemy tables across 17 model modules
+│   ├── models/          42 SQLAlchemy tables across 21 model modules
 │   │                    (agent, analytics, approval, audit, auth, calendar,
-│   │                    codereview, comms, conversation, diagnostics,
+│   │                    codereview, comms, conversation, decision, diagnostics,
 │   │                    docgen, knowledge, news_search, personalization,
-│   │                    task, tools_builder, trace)
+│   │                    red_team, research, task, tools_builder, trace,
+│   │                    weekly_review)
 │   ├── db_repo.py       SqlAlchemyTaskRepository (ownership-scoped mutations)
 │   ├── base.py          declarative base + mixins
 │   └── __init__.py      re-exports (db, models, create_hardened_engine)
@@ -108,7 +114,7 @@ mike_common/
 tests/
 ├── tests/db/                  engine-factory contract suite (Item 5 / P4-RH1)
 ├── tests/e2e/                 core-4 offline drill E2E + evidence (P5-T02)
-├── tests/docker/              deployment-artifact + doc contract suites (481)
+├── tests/docker/              deployment-artifact + doc contract suites (515)
 ├── tests/integration/         cross-service API integration tests
 ├── tests/models/              model/migration parity + PG16 testcontainers suite
 ├── tests/task_service/        service-level + repo-level task suites
@@ -134,6 +140,8 @@ one-to-one with `services/`, so a new package gets a new band by convention.
 | `backup.sh` / `restore.sh` | nightly backup + generation restore (exit codes 0–6) |
 | `secrets_scan.py` | repo secret scanner (0-findings gate) |
 | `migration_roundtrip.py` | 42-table up → downgrade → re-upgrade proof |
+| `merge_docs.py` | generates the three `PROJECT_DOCS_*.md` aspect bundles from their sources (`make docs-merge`, `--check` drift lock) |
+| `agent_roster_check.py` | cross-checks all twelve runtime agents against identifiers, tables, tests, gateway routes, n8n triggers and approval floors (see §8) |
 
 ## 6. Dependency edges (real import/runtime relationships)
 
@@ -212,3 +220,41 @@ make smoke              # full-stack verification (GREEN_LIGHT item 7)
 
 Runbook: BUILD_VERIFICATION.md; reversal: ROLLBACK.md; go/no-go:
 GREEN_LIGHT_CHECKLIST.md.
+
+## 8. Agent roster sync
+
+Twelve runtime agents share this stack: four that shipped before Phase 7
+(agent planner, builder, code review, self-diagnostic) and the eight Phase 7
+agents (§8.1–§8.8 of ARCHITECTURE.md: inbox triage, meeting prep, KB curator,
+reflection, research, decision support, red team, weekly review).
+
+`python scripts/agent_roster_check.py` cross-checks them against the code:
+identifier present in its package, tables modelled or migrated, a test package,
+every documented gateway route mounted with the right method, the n8n trigger
+calling the agent's own endpoint, and every `action_type` covered by a tier
+floor. It also looks for clashes (two agents claiming one table or one route)
+and for scheduler gaps (n8n calls that hit nothing, or hit a JWT-protected
+route with no credential). It exits non-zero when anything is out of sync.
+
+**Status at HEAD (2026-12-07):** all eight Phase 7 agents are in sync —
+identifiers, tables, tests, gateway routes, n8n triggers and floors all
+resolve. No clashes exist: no two agents claim the same table or route, and no
+router declares the same method + path twice.
+
+Two gap classes are open and pre-date Phase 7:
+
+1. **Earlier agents have no HTTP surface.** `/api/v1/agent/plan`,
+   `/api/v1/builder/request`, `/api/v1/builder/jobs/{id}`,
+   `/api/v1/code-review/run` and `/api/v1/diagnostic/run` are documented
+   (ARCHITECTURE.md §3) but mounted nowhere — the four packages ship as
+   libraries, not routers — so their n8n triggers 404. The same holds for
+   `/api/v1/news`, `/api/v1/interests`, `/api/v1/calendar/events` and
+   `/api/v1/conversations/{id}/summarize`.
+2. **n8n sends no credential.** Every mounted surface requires a JWT (or an
+   internal HMAC token), while every n8n HTTP node carries no header and no
+   credential — so all 20 authenticated calls, including all six Phase 7
+   scheduled triggers (triage, meeting prep, curation, reflection, red team,
+   weekly review), can only return 401 until a service-credential path exists.
+
+The check, not this paragraph, is the source of truth: run it at HEAD for the
+current list.
