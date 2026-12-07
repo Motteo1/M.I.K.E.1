@@ -18,12 +18,13 @@ vi.mock("../api", () => {
 });
 
 const loginMock = vi.mocked(login);
+const FAKE_PASSWORD = "correct-horse-battery"; // # secrets-scan: ok fake test fixture
 
 beforeEach(() => {
   loginMock.mockReset();
 });
 
-async function signIn(username = "mike", password = "correct-horse-battery") {
+async function signIn(username = "mike", password = FAKE_PASSWORD) {
   await userEvent.type(screen.getByLabelText(/username/i), username);
   await userEvent.type(screen.getByLabelText(/^password$/i), password);
   await userEvent.click(screen.getByRole("button", { name: /sign in/i }));

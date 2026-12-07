@@ -45,7 +45,15 @@ def _seed_user(engine: Engine, user_id: str) -> None:
         )
 
 
-def _seed_task(engine: Engine, user_id: str, *, title: str, status: str, completed_hours_ago: float | None = None) -> str:
+def _seed_task(
+    engine: Engine,
+    user_id: str,
+    *,
+    title: str,
+    status: str,
+    completed_hours_ago: float | None = None,
+    completed_at: datetime | None = None,
+) -> str:
     _seed_user(engine, user_id)
     task_id = uuid.uuid4()
     values: dict[str, Any] = {
@@ -56,7 +64,9 @@ def _seed_task(engine: Engine, user_id: str, *, title: str, status: str, complet
         "priority": 2,
         "source": "manual",
     }
-    if completed_hours_ago is not None:
+    if completed_at is not None:
+        values["completed_at"] = completed_at
+    elif completed_hours_ago is not None:
         values["completed_at"] = datetime.now(UTC) - timedelta(hours=completed_hours_ago)
     with engine.begin() as conn:
         conn.execute(Base.metadata.tables["task"].insert().values(**values))
@@ -254,11 +264,17 @@ def test_day_entry_has_required_sections_and_length(engine: Engine) -> None:
 
 
 def test_week_entry_has_two_reflection_questions(engine: Engine) -> None:
+    from services.analytics_service.reflection import period_bounds
+
     user = str(uuid.uuid4())
+    # Anchor to the real ISO-week window instead of "N hours ago": three days
+    # back only lands inside this week from Wednesday onward, which made the
+    # test fail every Monday and Tuesday.
+    week_start, _week_end = period_bounds("week", datetime.now(UTC))
     for day in range(3):
         _seed_task(
             engine, user, title=f"Task {day}", status="done",
-            completed_hours_ago=10 + day * 24,
+            completed_at=week_start + timedelta(hours=1 + day),
         )
     result = _run(engine, user, period="week")
     md = result["content_md"]

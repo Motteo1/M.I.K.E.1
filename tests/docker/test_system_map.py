@@ -81,4 +81,15 @@ def test_counts_match_disk() -> None:
         ]
     )
     assert int(match.group(1)) == real, f"claimed {match.group(1)}, disk has {real}"
-    assert re.search(r"\b34\b", TEXT), "34-table schema must be mentioned"
+
+    # The table count is disk truth too: count the models' __tablename__s rather
+    # than pinning a historical literal.
+    models_root = REPO / "services" / "shared" / "mike_common" / "db" / "models"
+    tables = {
+        name
+        for path in models_root.glob("*.py")
+        for name in re.findall(r'__tablename__\s*=\s*"([^"]+)"', path.read_text(encoding="utf-8"))
+    }
+    assert re.search(rf"\b{len(tables)}\b\s+SQLAlchemy tables", TEXT), (
+        f"the map must state the real {len(tables)}-table schema"
+    )
