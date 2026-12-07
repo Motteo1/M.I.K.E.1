@@ -128,13 +128,13 @@ consumer: the builder container claims them (`FOR UPDATE SKIP LOCKED`), runs
 the orchestrator and records the outcome (a crashed job is requeued at
 startup; each sandboxed test/lint run gets its own one-time Tier-1 approval
 token, and staging is written through the builder's writable volume mount).
-What
-remains unmounted is the read-only digest set: `/api/v1/news`,
-`/api/v1/interests`, `/api/v1/calendar/events` and
-`/api/v1/conversations/{id}/summarize`. The automation credential gap is
-closed: every n8n gateway call sends `X-Mike-Automation`, resolved from the
-`mike_automation_token` Docker secret and accepted only on the gateway's
-allowlisted routes. Details: SYSTEM_MAP.md §8.
+The read-only digest endpoints are mounted as well — `/api/v1/news`,
+`/api/v1/interests`, `/api/v1/calendar/events`,
+`/api/v1/conversations/{id}/summarize` — so the roster check is now fully
+in sync: 12/12 agents, no clashes, no scheduler gaps. The automation
+credential gap is closed: every n8n gateway call sends `X-Mike-Automation`,
+resolved from the `mike_automation_token` Docker secret and accepted only on
+the gateway's allowlisted routes. Details: SYSTEM_MAP.md §8.
 
 Phase 5 so far: **P5-T01** sandbox portion re-verified green on a fresh clone
 (1,694 tests / 5 docker-deselected / 0 failed, all static gates — this caught

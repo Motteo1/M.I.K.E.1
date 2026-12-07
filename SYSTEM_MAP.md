@@ -273,10 +273,14 @@ when it is not a git checkout; reviews are idempotent per tool+commit so the
 scanner instead of failing the run: with no scanner available the run
 finalises `warn` (empty `scanners_run`), never `fail`.
 
-The remaining unmounted documented endpoints are the read-only set the digests
-need: `/api/v1/news`, `/api/v1/interests`, `/api/v1/calendar/events` and
-`/api/v1/conversations/{id}/summarize`. They account for the roster's
-remaining scheduler gaps.
+The read-only digest endpoints are mounted too: `GET /api/v1/news` (window +
+`min_score`, returns `items` plus the union of matched keywords),
+`GET /api/v1/interests`, `GET /api/v1/calendar/events` (relative `from`/`to`
+windows) and `POST /api/v1/conversations/{id}/summarize` (deterministic
+offline digest; knowledge saving still needs `conversation_summary_save`).
+All four are on the automation allowlist and user-scoped. With them the roster
+check reports **12/12 agents in sync, no clashes, no scheduler gaps** (52
+gateway routes, 33 n8n HTTP calls).
 
 1. **n8n automation credential — closed at this head.** The gateway accepts
    `X-Mike-Automation` on `dependencies.AUTOMATION_ALLOWLIST` (the nine

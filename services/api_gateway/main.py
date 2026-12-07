@@ -16,15 +16,19 @@ from .routers.approvals import batch_router as batches_router
 from .routers.approvals import router as approvals_router
 from .routers.auth import router as auth_router
 from .routers.builder import router as builder_router
+from .routers.calendar import router as calendar_router
 from .routers.chat import router as chat_router
 from .routers.code_review import router as code_review_router
+from .routers.conversations import router as conversations_router
 from .routers.decisions import decisions_router
 from .routers.diagnostics import router as diagnostics_router
 from .routers.health import router as health_router
+from .routers.interests import router as interests_router
 from .routers.internal import configure_internal
 from .routers.internal import router as internal_router
 from .routers.knowledge_curator import curation_router
 from .routers.meetings import meetings_router
+from .routers.news import router as news_router
 from .routers.planner import router as planner_router
 from .routers.recommender import recommendations_router
 from .routers.red_team import red_team_router
@@ -113,6 +117,10 @@ def create_app(
     app.include_router(builder_router)
     app.include_router(code_review_router)
     app.include_router(diagnostics_router)
+    app.include_router(news_router)
+    app.include_router(interests_router)
+    app.include_router(calendar_router)
+    app.include_router(conversations_router)
     app.include_router(tasks_router)
     app.include_router(reminders_router)
     app.include_router(schedule_router)
