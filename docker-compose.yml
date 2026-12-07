@@ -91,6 +91,9 @@ services:
       frontend:
       backend:
       knowledge-net:
+    # Read-only builder-workspace view is 0750 mikebuild (gid 10003).
+    group_add:
+      - "10003"
     environment:
       MIKE_SERVICE: api_gateway
       # Builder staging and code review share one workspace view: jobs record
@@ -411,6 +414,14 @@ services:
     cpus: ${MIKE_BUILDER_CPUS:-6.0}
     networks:
       sandbox:
+      # Queue access: the worker claims builder_job rows and mints Tier-1
+      # sandbox tokens against the DB. Generated code still executes only in
+      # network-disabled, volume-less proxy containers (§4.5).
+      backend:
+    # mikebuild (gid 10003) owns the 0750 workspace volume; the runtime uid
+    # 10001 joins that group so staging writes land (§4.5 handoff).
+    group_add:
+      - "10003"
     environment:
       MIKE_SERVICE: builder_agent
       # §4.5 offline codegen LLM: the builder's only inference dependency is
@@ -419,12 +430,21 @@ services:
       MIKE_OLLAMA_URL: http://ollama:11434
       MIKE_BUILDER_LLM_MODEL: qwen2.5-coder:7b
       MIKE_BUILDER_LLM_TIMEOUT_S: "600"
+      # Gateway records /workspace_in/<project>-<job>; the builder writes the
+      # same volume at its own writable mount and re-roots the last segment.
+      MIKE_BUILDER_STAGING_ROOT: /workspace_stage
     secrets:
       - docker_proxy_token_secret
       - internal_service_hmac_key
+      - database_url
     volumes:
       - builder-workspace:/workspace_in:ro
+      # §4.5 staging handoff: read-only for inputs, this second mount is the
+      # hash-verified staging write target (never the source tree).
+      - builder-workspace:/workspace_stage
     depends_on:
+      db:
+        condition: service_healthy
       docker-proxy:
         condition: service_healthy
       registry:

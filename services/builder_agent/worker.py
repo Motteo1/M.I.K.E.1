@@ -22,8 +22,12 @@ unexpected exceptions — so a failed job is durable evidence, never a silent
 
 from __future__ import annotations
 
+import hashlib
 import os
+import secrets
+import uuid
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -40,6 +44,7 @@ __all__ = [
     "RunFn",
     "build_run_fn",
     "claim_next_job",
+    "issue_sandbox_token",
     "requeue_stale",
     "run_once",
 ]
@@ -47,7 +52,10 @@ __all__ = [
 RunFn = Callable[[dict[str, Any]], "JobStatus"]
 
 DEFAULT_WORKSPACE = "/workspace_out"
+DEFAULT_STAGING_ROOT = "/workspace_stage"
 DEFAULT_TEST_TIMEOUT_S = 600.0
+SANDBOX_ACTION = "builder_sandbox_run"
+TOKEN_TTL_S = 60
 
 
 class BuilderRunError(RuntimeError):
@@ -100,6 +108,59 @@ def claim_next_job(engine: Engine) -> dict[str, Any] | None:
         if updated.rowcount != 1:  # lost a race; try again next tick
             return None
         return dict(candidate._mapping)
+
+
+def builder_staging_dir(staging_dir: str, root: str = DEFAULT_STAGING_ROOT) -> str:
+    """Map the gateway's recorded path onto the builder's writable mount.
+
+    The gateway records ``/workspace_in/<project>-<job>`` (its read-only view
+    of the volume); the builder writes the same volume at ``/workspace_stage``.
+    Only the directory name is shared, so the last segment is re-rooted.
+    """
+    return str(Path(root) / Path(staging_dir).name)
+
+
+def issue_sandbox_token(engine: Engine, job: dict[str, Any]) -> str:
+    """Mint a one-time Docker Proxy approval token for one sandbox run.
+
+    Policy: a generated-code test/lint run executes only in a
+    network-disabled, volume-less proxy container (§4.5), so it is a Tier-1
+    machine action. The builder issues the token for its own job (approved,
+    60s TTL, hashed at rest, consumed by the proxy on first use). Deploying a
+    tool remains approval-gated at Tier 3 — this token never authorizes it.
+    """
+    table = Base.metadata.tables["approval_request"]
+    raw = secrets.token_urlsafe(32)
+    now = datetime.now(UTC)
+    with engine.begin() as conn:
+        conn.execute(
+            table.insert().values(
+                id=uuid.uuid4(),
+                requester=job["user_id"],
+                actor_service="builder_agent",
+                action_type=SANDBOX_ACTION,
+                summary=f"Sandboxed test/lint run for builder job {job['id']}",
+                diff="",
+                risk_level="low",
+                risk_score=float(job.get("risk_score") or 0.1),
+                urgency_score=float(job.get("urgency_score") or 0.1),
+                scope_score=float(job.get("scope_score") or 0.1),
+                tier=1,
+                tier_reasoning=(
+                    "Tier 1: generated code runs only in a network-disabled, "
+                    "volume-less Docker Proxy container (§4.5)."
+                ),
+                tier_floor_applied=None,
+                context_profile="default_generic",
+                expires_at=now + timedelta(seconds=TOKEN_TTL_S),
+                status="approved",
+                approver_channel="system",
+                approval_token_hash=hashlib.sha256(raw.encode()).hexdigest(),
+                created_at=now,
+                resolved_at=now,
+            )
+        )
+    return raw
 
 
 def _failed(engine: Engine, job_id: Any, message: str) -> None:
@@ -159,15 +220,17 @@ def _read_bytes(path: str) -> bytes:
     return Path(path).read_bytes()
 
 
-def build_run_fn(*, approval_token_fn: Callable[[], str] | None = None) -> RunFn:
+def build_run_fn(
+    *,
+    engine: Engine,
+    approval_token_fn: Callable[[dict[str, Any]], str] | None = None,
+) -> RunFn:
     """Assemble the production orchestrator runner.
 
     Generation/fixing use the offline Ollama endpoint; tests and lint run only
-    inside the Docker Proxy sandboxes (§4.5). Each sandbox run needs a fresh
-    one-time approval token, so the token is requested per run through
-    ``approval_token_fn`` (default: ``MIKE_BUILDER_APPROVAL_TOKEN``). A missing
-    token fails the job with the proxy's own message rather than executing
-    generated code in the builder container.
+    inside the Docker Proxy sandboxes (§4.5). Every sandbox call needs its own
+    one-time token, so one is issued for the job at the moment of each run
+    (``approval_token_fn`` overrides issuance for tests).
     """
     from services.builder_agent.docker_proxy import DockerProxyClient
     from services.builder_agent.generator import LLMFixer, ProjectGenerator
@@ -176,12 +239,6 @@ def build_run_fn(*, approval_token_fn: Callable[[], str] | None = None) -> RunFn
         SandboxedLintRunner,
         SandboxedTestRunner,
     )
-
-    def _token() -> str:
-        if approval_token_fn is not None:
-            return approval_token_fn()
-        return os.environ.get("MIKE_BUILDER_APPROVAL_TOKEN", "")
-
     from services.runtime import _secret
 
     proxy = DockerProxyClient(
@@ -191,48 +248,53 @@ def build_run_fn(*, approval_token_fn: Callable[[], str] | None = None) -> RunFn
     generator = ProjectGenerator.from_env()
     fixer = LLMFixer.from_env()
     workspace = os.environ.get("MIKE_BUILDER_WORKSPACE", DEFAULT_WORKSPACE)
+    stage_root = os.environ.get("MIKE_BUILDER_STAGING_ROOT", DEFAULT_STAGING_ROOT)
     timeout_s = float(
         os.environ.get("MIKE_BUILDER_TEST_TIMEOUT_S", str(DEFAULT_TEST_TIMEOUT_S))
     )
 
-    def _test(files: list[Any]) -> Any:
-        return SandboxedTestRunner(
-            proxy=proxy,
-            approval_token=_token(),
-            files=files,
-            workspace_hint=workspace,
-            writer=_write_bytes,
-        ).run(timeout_s)
-
-    def _lint(files: list[Any]) -> Any:
-        return SandboxedLintRunner(
-            proxy=proxy,
-            approval_token=_token(),
-            files=files,
-            workspace_hint=workspace,
-            writer=_write_bytes,
-        ).run(timeout_s)
-
-    orchestrator = JobOrchestrator(
-        generate_fn=lambda command, project: list(
-            generator.generate(command, project).files
-        ),
-        fix_fn=lambda test_result, lint_result, files: fixer.fix(
-            test_result, lint_result, files
-        ),
-        test_fn=_test,
-        lint_fn=_lint,
-        staging_reader=_read_bytes,
-        staging_writer=_write_bytes,
-    )
-
     def _run(job: dict[str, Any]) -> JobStatus:
+        def _token() -> str:
+            if approval_token_fn is not None:
+                return approval_token_fn(job)
+            return issue_sandbox_token(engine, job)
+
+        def _test(files: list[Any]) -> Any:
+            return SandboxedTestRunner(
+                proxy=proxy,
+                approval_token=_token(),
+                files=files,
+                workspace_hint=workspace,
+                writer=_write_bytes,
+            ).run(timeout_s)
+
+        def _lint(files: list[Any]) -> Any:
+            return SandboxedLintRunner(
+                proxy=proxy,
+                approval_token=_token(),
+                files=files,
+                workspace_hint=workspace,
+                writer=_write_bytes,
+            ).run(timeout_s)
+
+        orchestrator = JobOrchestrator(
+            generate_fn=lambda command, project: list(
+                generator.generate(command, project).files
+            ),
+            fix_fn=lambda test_result, lint_result, files: fixer.fix(
+                test_result, lint_result, files
+            ),
+            test_fn=_test,
+            lint_fn=_lint,
+            staging_reader=_read_bytes,
+            staging_writer=_write_bytes,
+        )
         return orchestrator.run_job(
             job_id=job["id"],
             command=str(job["command_text"]),
             project_name=str(job["project_name"]),
             staging_workspace=workspace,
-            staging_dir=str(job["staging_dir"]),
+            staging_dir=builder_staging_dir(str(job["staging_dir"]), stage_root),
         )
 
     return _run

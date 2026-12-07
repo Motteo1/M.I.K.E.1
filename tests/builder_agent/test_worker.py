@@ -13,7 +13,9 @@ from mike_common.db import Base
 from services.builder_agent.job_repo import create_builder_job, get_builder_job
 from services.builder_agent.orchestrator import JobStatus
 from services.builder_agent.worker import (
+    builder_staging_dir,
     claim_next_job,
+    issue_sandbox_token,
     requeue_stale,
     run_once,
 )
@@ -137,6 +139,32 @@ class TestRunOnce:
         row = _row(engine, job_id)
         assert row["status"] == "failed"
         assert "sandbox unavailable" in row["error_message"]
+
+    def test_issues_one_time_tier1_sandbox_token(self, engine: Any) -> None:
+        import hashlib
+
+        _create(engine)
+        job = claim_next_job(engine)
+        assert job is not None
+        token = issue_sandbox_token(engine, job)
+        assert token
+
+        with engine.connect() as conn:
+            row = conn.execute(
+                Base.metadata.tables["approval_request"].select()
+            ).fetchone()
+        assert row is not None
+        assert row.status == "approved" and row.tier == 1
+        assert row.action_type == "builder_sandbox_run"
+        assert row.requester == job["user_id"]
+        assert row.approval_token_hash == hashlib.sha256(token.encode()).hexdigest()
+        assert row.expires_at is not None
+
+    def test_builder_staging_re_roots_the_job_directory(self) -> None:
+        assert (
+            builder_staging_dir("/workspace_in/demo-abc12345", "/workspace_stage")
+            == "/workspace_stage/demo-abc12345"
+        )
 
     def test_runtime_registers_builder_as_a_worker(self) -> None:
         from services.runtime import KEEPALIVE_SERVICES, WORKER_SERVICES

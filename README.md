@@ -126,7 +126,9 @@ no git checkout exists, and missing diagnostic scanners downgrade the run to
 `warn` rather than failing the nightly. Queued builder jobs now have a
 consumer: the builder container claims them (`FOR UPDATE SKIP LOCKED`), runs
 the orchestrator and records the outcome (a crashed job is requeued at
-startup; sandboxed test/lint still needs a per-run approval token). What
+startup; each sandboxed test/lint run gets its own one-time Tier-1 approval
+token, and staging is written through the builder's writable volume mount).
+What
 remains unmounted is the read-only digest set: `/api/v1/news`,
 `/api/v1/interests`, `/api/v1/calendar/events` and
 `/api/v1/conversations/{id}/summarize`. The automation credential gap is

@@ -255,10 +255,15 @@ worker --service builder_agent`, which claims the oldest `queued` row with one
 atomic `FOR UPDATE SKIP LOCKED` statement, runs the orchestrator, and records
 `completed`/`failed` (tests, lint, `build_log`, `diff_manifest`) through
 `record_builder_outcome`. Crashed `running` rows are requeued at startup; a
-job that raises is recorded as failed rather than left `running`. Sandboxed
-test/lint runs still need a one-time Docker Proxy approval token per run (the
-§4.3/§4.6 flow), so a job without one fails with the proxy's message instead
-of executing generated code in the builder container.
+job that raises is recorded as failed rather than left `running`.
+
+Sandboxed test/lint runs get their §4.6 token from the worker: for each run it
+inserts an approved Tier-1 `builder_sandbox_run` approval (network-disabled,
+volume-less proxy container, 60s TTL, hashed at rest, single use) and hands
+the raw token to the proxy, which consumes it. Deploy stays Tier 3. Staging
+writes use the builder's writable mount of the shared volume
+(`/workspace_stage`); the gateway's read-only view of the same volume is
+`/workspace_in`, and the worker re-roots the job directory name between them.
 
 Code review now has a reachable source in the deployed topology: the gateway
 mounts the builder workspace read-only at `/workspace_in`, and a job's

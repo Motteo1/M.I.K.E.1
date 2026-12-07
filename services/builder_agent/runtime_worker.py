@@ -20,10 +20,10 @@ from typing import Any
 DEFAULT_INTERVAL_S = 5
 
 
-def _run_fn() -> Any:
+def _run_fn(engine: Any) -> Any:
     from services.builder_agent.worker import build_run_fn
 
-    return build_run_fn()
+    return build_run_fn(engine=engine)
 
 
 async def main(stop: asyncio.Event, *, interval_s: int = DEFAULT_INTERVAL_S) -> None:
@@ -36,7 +36,7 @@ async def main(stop: asyncio.Event, *, interval_s: int = DEFAULT_INTERVAL_S) -> 
     requeued = requeue_stale(engine)
     if requeued:
         print(f"[builder_worker] requeued {requeued} interrupted job(s)", flush=True)
-    run = _run_fn()
+    run = _run_fn(engine)
     while not stop.is_set():
         try:
             worked = run_once(engine, run)
