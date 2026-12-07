@@ -79,6 +79,31 @@ jobs:
       - run: uv sync --frozen --extra dev --extra docker
       - run: uvx bandit -c pyproject.toml -r services/ tests/ --quiet -ll
 
+  n8n-image:
+    name: n8n image (build + entrypoint smoke)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The image bakes the workflow inventory and the entrypoint that stages
+      # the two §4.8 file secrets. Building it catches Dockerfile/COPY drift
+      # (e.g. a new workflow file or a missing su-exec stage).
+      - name: Build mike/n8n
+        run: docker build -f docker/services/n8n/Dockerfile -t mike/n8n .
+      # Exercise the entrypoint for real: both secrets are mounted, the init
+      # reads them, su-execs to node, drops a base-image `n8n` CMD marker and
+      # lets the official entrypoint run `n8n --version`.
+      - name: Exercise entrypoint (secret staging, su-exec, CMD handling)
+        run: |
+          mkdir -p .ci-secrets
+          printf 'ci-encryption-key' > .ci-secrets/n8n_encryption_key
+          printf 'ci-automation-token' > .ci-secrets/mike_automation_token
+          plain="$(docker run --rm -v "$PWD/.ci-secrets:/run/secrets:ro" mike/n8n --version)"
+          echo "plain CMD: n8n ${plain}"
+          marked="$(docker run --rm -v "$PWD/.ci-secrets:/run/secrets:ro" mike/n8n n8n --version)"
+          echo "base CMD marker: n8n ${marked}"
+          echo "${plain}" | grep -Eq '[0-9]+\.[0-9]+\.[0-9]+'
+          echo "${marked}" | grep -Eq '[0-9]+\.[0-9]+\.[0-9]+'
+
   dependency-audit:
     name: dependency audit (advisories)
     runs-on: ubuntu-latest

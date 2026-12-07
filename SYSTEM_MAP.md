@@ -241,16 +241,21 @@ identifiers, tables, tests, gateway routes, n8n triggers and floors all
 resolve. No clashes exist: no two agents claim the same table or route, and no
 router declares the same method + path twice.
 
-One gap class is open and pre-dates Phase 7:
+**Earlier agents' HTTP surfaces are mounted at this head.**
+`POST /api/v1/agent/plan` (plus `GET /api/v1/agent/plans/{id}`),
+`POST /api/v1/builder/request` with `GET /api/v1/builder/jobs/{id}`,
+`POST /api/v1/code-review/run` and `POST /api/v1/diagnostic/run` (plus the
+run reads) resolve for their n8n triggers, and the builder poll forwards the
+created job id. Execution stays with each service — plan execution is Tier 2+,
+deploys and patch applies are approval-gated — so these routes admit, record
+and report rather than execute.
 
-1. **Earlier agents have no HTTP surface.** `/api/v1/agent/plan`,
-   `/api/v1/builder/request`, `/api/v1/builder/jobs/{id}`,
-   `/api/v1/code-review/run` and `/api/v1/diagnostic/run` are documented
-   (ARCHITECTURE.md §3) but mounted nowhere — the four packages ship as
-   libraries, not routers — so their n8n triggers 404. The same holds for
-   `/api/v1/news`, `/api/v1/interests`, `/api/v1/calendar/events` and
-   `/api/v1/conversations/{id}/summarize`.
-2. **n8n automation credential — closed at this head.** The gateway accepts
+The remaining unmounted documented endpoints are the read-only set the digests
+need: `/api/v1/news`, `/api/v1/interests`, `/api/v1/calendar/events` and
+`/api/v1/conversations/{id}/summarize`. They account for the roster's
+remaining scheduler gaps.
+
+1. **n8n automation credential — closed at this head.** The gateway accepts
    `X-Mike-Automation` on `dependencies.AUTOMATION_ALLOWLIST` (the nine
    gateway calls the baked workflows make) and authenticates it as the admin
    Principal. The value is the `mike_automation_token` Docker secret;

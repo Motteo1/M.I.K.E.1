@@ -213,6 +213,11 @@ def _read(path: Path) -> str:
     return path.read_text(encoding="utf-8") if path.is_file() else ""
 
 
+def _canonical(path: str) -> str:
+    """Normalise path parameters so ``{job_id}`` and ``{id}`` compare equal."""
+    return re.sub(r"\{[^/}]+\}", "{id}", path)
+
+
 def gateway_routes() -> dict[tuple[str, str], tuple[str, bool]]:
     """(METHOD, full path) -> (declaring router module, requires a credential)."""
     main_source = _read(GATEWAY / "main.py")
@@ -234,7 +239,7 @@ def gateway_routes() -> dict[tuple[str, str], tuple[str, bool]]:
             if var not in mounted_vars:
                 continue
             full = (prefixes.get(var, "") + sub).replace("//", "/") or "/"
-            routes[(_method.upper(), full)] = (path.stem, guarded)
+            routes[(_method.upper(), _canonical(full))] = (path.stem, guarded)
     return routes
 
 
@@ -351,8 +356,8 @@ def check_agent(agent: Agent, routes: dict[tuple[str, str], str], tables: set[st
         issues.append(f"tests/{agent.test_dir}/ is missing")
 
     for method, path in agent.routes:
-        if (method, path) not in routes:
-            near = [key for key in routes if key[1] == path]
+        if (method, _canonical(path)) not in routes:
+            near = [key for key in routes if key[1] == _canonical(path)]
             hint = f" (path exists as {near})" if near else ""
             issues.append(f"{method} {path} is not mounted on the gateway{hint}")
 

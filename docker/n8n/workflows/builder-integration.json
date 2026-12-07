@@ -44,7 +44,7 @@
       "position": [860, 300],
       "parameters": {
         "method": "GET",
-        "url": "http://api-gateway:8000/api/v1/builder/jobs/{id}",
+        "url": "=http://api-gateway:8000/api/v1/builder/jobs/{{ $json.job_id }}",
         "sendHeaders": true,
         "headerParameters": {"parameters": [{ "name": "X-Mike-Automation", "value": "={{$env.MIKE_AUTOMATION_TOKEN}}" }]},
         "options": {}

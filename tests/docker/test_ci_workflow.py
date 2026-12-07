@@ -75,6 +75,15 @@ def test_test_job_runs_nondocker_suite() -> None:
     assert 'pytest' in TEXT and 'not docker' in TEXT
 
 
+def test_n8n_image_job_builds_and_exercises_the_entrypoint() -> None:
+    """The new entrypoint is only proven by building and running the image."""
+    assert "docker/services/n8n/Dockerfile" in TEXT, "n8n image build step missing"
+    assert "docker build" in TEXT and "mike/n8n" in TEXT
+    assert "mike_automation_token" in TEXT, "entrypoint smoke must mount the token secret"
+    assert "n8n_encryption_key" in TEXT
+    assert "su-exec" in TEXT or "entrypoint" in TEXT.lower()
+
+
 def test_secrets_scan_and_bandit_jobs() -> None:
     assert "scripts/secrets_scan.py" in TEXT, "the secrets gate"
     assert "bandit" in TEXT, "the bandit gate"

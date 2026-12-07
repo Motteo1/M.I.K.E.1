@@ -15,13 +15,17 @@ from .dependencies import set_automation_token, set_dependencies
 from .routers.approvals import batch_router as batches_router
 from .routers.approvals import router as approvals_router
 from .routers.auth import router as auth_router
+from .routers.builder import router as builder_router
 from .routers.chat import router as chat_router
+from .routers.code_review import router as code_review_router
 from .routers.decisions import decisions_router
+from .routers.diagnostics import router as diagnostics_router
 from .routers.health import router as health_router
 from .routers.internal import configure_internal
 from .routers.internal import router as internal_router
 from .routers.knowledge_curator import curation_router
 from .routers.meetings import meetings_router
+from .routers.planner import router as planner_router
 from .routers.recommender import recommendations_router
 from .routers.red_team import red_team_router
 from .routers.reflection import reflection_router
@@ -47,6 +51,8 @@ def create_app(
     research_search_fn: Callable[[str], list[dict[str, Any]]] | None = None,
     research_llm_fn: Callable[[str], str] | None = None,
     decision_llm_fn: Callable[[str], str] | None = None,
+    code_review_findings_fn: Callable[..., Any] | None = None,
+    diagnostic_scan_fn: Callable[..., Any] | None = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application."""
     app = FastAPI(
@@ -88,12 +94,25 @@ def create_app(
     if decision_llm_fn is not None:
         app.state.decision_llm_fn = decision_llm_fn
 
+    # §3.13: optional findings seam for the code reviewer. Without it the
+    # gateway runs the deterministic offline structural reviewer.
+    if code_review_findings_fn is not None:
+        app.state.code_review_findings_fn = code_review_findings_fn
+    # §3.16: optional scanner seam. Without it the diagnostic run uses the
+    # subprocess harness (pylint/bandit) and reports a failed run if absent.
+    if diagnostic_scan_fn is not None:
+        app.state.diagnostic_scan_fn = diagnostic_scan_fn
+
     # Mount routers
     app.include_router(health_router)
     app.include_router(auth_router)
     app.include_router(approvals_router)
     app.include_router(batches_router)
     app.include_router(chat_router)
+    app.include_router(planner_router)
+    app.include_router(builder_router)
+    app.include_router(code_review_router)
+    app.include_router(diagnostics_router)
     app.include_router(tasks_router)
     app.include_router(reminders_router)
     app.include_router(schedule_router)
