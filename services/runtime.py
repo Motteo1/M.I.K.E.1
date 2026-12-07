@@ -20,9 +20,10 @@ Container status (P4-T02):
   - API services:  api_gateway, docker_proxy, debug_trace, knowledge_bank,
     document_generator (real create_app factories)
   - Workers:       outbox_inbox, search_notification, telegram_bot,
-    self_diagnostic, calendar_service, knowledge_graph, agent_planner
-  - Keepalive:     builder_agent, task_service, analytics_service,
-    code_review, personalization (idle loop; library invoked via API GW/n8n)
+    self_diagnostic, calendar_service, builder_agent (claims queued jobs)
+  - Keepalive:     task_service, analytics_service, code_review,
+    personalization, knowledge_graph, agent_planner (library invoked via
+    API GW/n8n)
 
 Usage (via the ``mike`` console script defined in pyproject.toml):
 
@@ -65,6 +66,7 @@ API_SERVICES: dict[str, tuple[str, str]] = {
 }
 
 WORKER_SERVICES: dict[str, str] = {
+    "builder_agent": "services.builder_agent.runtime_worker",
     "outbox_inbox": "services.outbox_inbox.runtime_worker",
     # P4-T02 long-running loop services.
     "search_notification": "services.search_notification.runtime_worker",
@@ -78,7 +80,6 @@ WORKER_SERVICES: dict[str, str] = {
 # (process wiring tracked until P4-T07 wires n8n callbacks).
 KEEPALIVE_SERVICES: frozenset[str] = frozenset(
     {
-        "builder_agent",
         "task_service",
         "analytics_service",
         "code_review",

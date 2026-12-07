@@ -250,6 +250,16 @@ created job id. Execution stays with each service — plan execution is Tier 2+,
 deploys and patch applies are approval-gated — so these routes admit, record
 and report rather than execute.
 
+Queued builder jobs now have a consumer: the builder container runs `mike
+worker --service builder_agent`, which claims the oldest `queued` row with one
+atomic `FOR UPDATE SKIP LOCKED` statement, runs the orchestrator, and records
+`completed`/`failed` (tests, lint, `build_log`, `diff_manifest`) through
+`record_builder_outcome`. Crashed `running` rows are requeued at startup; a
+job that raises is recorded as failed rather than left `running`. Sandboxed
+test/lint runs still need a one-time Docker Proxy approval token per run (the
+§4.3/§4.6 flow), so a job without one fails with the proxy's message instead
+of executing generated code in the builder container.
+
 Code review now has a reachable source in the deployed topology: the gateway
 mounts the builder workspace read-only at `/workspace_in`, and a job's
 `staging_dir` is reviewed as added files (`commit_hash` `staging-<digest>`)

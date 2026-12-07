@@ -374,7 +374,7 @@ services:
       context: .
       dockerfile: docker/services/builder-agent/Dockerfile
     container_name: mike-builder-agent
-    command: ["mike", "keepalive", "--service", "builder_agent", "--interval", "60"]
+    command: ["mike", "worker", "--service", "builder_agent", "--interval", "5"]
     # §4.5 deviation (P5-T01 daemon-host rehearsal): root here is only the
     # init stage — the entrypoint copies §4.8 secrets into a runtime-owned
     # dir and drops to uid 10001 via setpriv before exec'ing the workload

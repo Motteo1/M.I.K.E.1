@@ -150,6 +150,7 @@ def _staged_diff(directory: Path) -> RepositoryDiff:
     from services.code_review.service import DiffFile, RepositoryDiff
 
     files: list[DiffFile] = []
+    digests: list[str] = []
     total_bytes = 0
     for path in sorted(p for p in directory.rglob("*") if p.is_file()):
         rel = path.relative_to(directory).as_posix()
@@ -163,6 +164,7 @@ def _staged_diff(directory: Path) -> RepositoryDiff:
         except (OSError, UnicodeDecodeError):
             continue
         total_bytes += len(raw)
+        digests.append(f"{rel}:{hashlib.sha256(raw).hexdigest()}")
         lines = text.splitlines()
         patch = (
             f"--- /dev/null\n+++ b/{rel}\n@@ -0,0 +1,{len(lines)} @@\n"
@@ -177,9 +179,9 @@ def _staged_diff(directory: Path) -> RepositoryDiff:
                 patch=patch,
             )
         )
-    digest = hashlib.sha256(
-        "\n".join(f"{f.path}:{f.additions}" for f in files).encode()
-    ).hexdigest()
+    # Content-addressed, not path/count: editing a staged file must mint a
+    # new commit_hash so the previous review cannot be reused.
+    digest = hashlib.sha256("\n".join(digests).encode()).hexdigest()
     return RepositoryDiff(
         commit_hash=f"staging-{digest[:40]}", diff_against=None, files=files
     )

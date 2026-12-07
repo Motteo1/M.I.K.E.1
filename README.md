@@ -123,7 +123,10 @@ now resolves the earlier agents' surfaces too: `/api/v1/agent/plan` (plus
 `/api/v1/code-review/run` and `/api/v1/diagnostic/run` (plus run reads). Code
 review reads a job's staged files from the read-only builder-volume mount when
 no git checkout exists, and missing diagnostic scanners downgrade the run to
-`warn` rather than failing the nightly. What
+`warn` rather than failing the nightly. Queued builder jobs now have a
+consumer: the builder container claims them (`FOR UPDATE SKIP LOCKED`), runs
+the orchestrator and records the outcome (a crashed job is requeued at
+startup; sandboxed test/lint still needs a per-run approval token). What
 remains unmounted is the read-only digest set: `/api/v1/news`,
 `/api/v1/interests`, `/api/v1/calendar/events` and
 `/api/v1/conversations/{id}/summarize`. The automation credential gap is

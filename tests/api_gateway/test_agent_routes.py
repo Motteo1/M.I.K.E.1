@@ -283,6 +283,45 @@ def test_code_review_reviews_staged_builder_output(
     assert len(rows) == 1
 
 
+def test_staged_review_digest_tracks_file_contents(
+    api_client: TestClient, db_session: Session, tmp_path: Path
+) -> None:
+    """Editing a staged file must mint a new commit hash, not reuse a review."""
+    user_id = _seed_admin(db_session)
+    tool_id = _seed_tool(db_session, user_id, "http://localhost:5000/registry/tool")
+    staging = tmp_path / "staged"
+    staging.mkdir()
+    source = staging / "main.py"
+    source.write_text("print('one')\n", encoding="utf-8")
+    job_id = uuid.uuid4()
+    db_session.execute(
+        Base.metadata.tables["builder_job"].insert().values(
+            id=job_id,
+            user_id=user_id,
+            tool_id=tool_id,
+            command_text="build it",
+            project_name="demo",
+            staging_dir=str(staging),
+            risk_score=0.1,
+            urgency_score=0.1,
+            scope_score=0.1,
+            scope_breakdown={},
+            status="deployed",
+        )
+    )
+    db_session.commit()
+    payload = {"tool_id": str(tool_id), "job_id": str(job_id)}
+
+    first = api_client.post("/api/v1/code-review/run", headers=HEADER, json=payload)
+    assert first.status_code == 200, first.text
+
+    source.write_text("print('two')\nprint('edited')\n", encoding="utf-8")
+    second = api_client.post("/api/v1/code-review/run", headers=HEADER, json=payload)
+    assert second.status_code == 200, second.text
+    assert second.json()["commit_hash"] != first.json()["commit_hash"]
+    assert second.json()["review_id"] != first.json()["review_id"]
+
+
 def test_code_review_without_a_checkout_is_409(
     api_client: TestClient, db_session: Session
 ) -> None:
