@@ -18,6 +18,8 @@
       "parameters": {
         "method": "GET",
         "url": "http://api-gateway:8000/api/v1/conversations",
+        "sendHeaders": true,
+        "headerParameters": {"parameters": [{ "name": "X-Mike-Automation", "value": "={{$env.MIKE_AUTOMATION_TOKEN}}" }]},
         "options": {}
       }
     },
@@ -35,6 +37,8 @@
       "parameters": {
         "method": "POST",
         "url": "http://api-gateway:8000/api/v1/conversations/{id}/summarize",
+        "sendHeaders": true,
+        "headerParameters": {"parameters": [{ "name": "X-Mike-Automation", "value": "={{$env.MIKE_AUTOMATION_TOKEN}}" }]},
         "sendBody": true,
         "bodyParameters": {
           "parameters": [

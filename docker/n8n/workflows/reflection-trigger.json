@@ -30,6 +30,8 @@
       "parameters": {
         "method": "POST",
         "url": "http://api-gateway:8000/api/v1/reflection/run?period=day",
+        "sendHeaders": true,
+        "headerParameters": {"parameters": [{ "name": "X-Mike-Automation", "value": "={{$env.MIKE_AUTOMATION_TOKEN}}" }]},
         "options": {}
       }
     },
@@ -40,6 +42,8 @@
       "parameters": {
         "method": "POST",
         "url": "http://api-gateway:8000/api/v1/reflection/run?period=week",
+        "sendHeaders": true,
+        "headerParameters": {"parameters": [{ "name": "X-Mike-Automation", "value": "={{$env.MIKE_AUTOMATION_TOKEN}}" }]},
         "options": {}
       }
     }

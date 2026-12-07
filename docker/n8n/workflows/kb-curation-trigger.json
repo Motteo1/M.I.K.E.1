@@ -20,6 +20,8 @@
       "parameters": {
         "method": "POST",
         "url": "http://api-gateway:8000/api/v1/knowledge/curate",
+        "sendHeaders": true,
+        "headerParameters": {"parameters": [{ "name": "X-Mike-Automation", "value": "={{$env.MIKE_AUTOMATION_TOKEN}}" }]},
         "sendBody": true,
         "bodyParameters": {
           "parameters": [

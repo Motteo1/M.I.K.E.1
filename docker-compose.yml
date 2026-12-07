@@ -100,6 +100,7 @@ services:
       - internal_service_hmac_key
       - database_url
       - builder_api_shared_secret
+      - mike_automation_token
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/startup"]
       interval: 15s
@@ -119,6 +120,9 @@ services:
     container_name: mike-n8n
     networks:
       backend:
+    # §4.8: the init stages the 0600 secret mounts as root, exports them, then
+    # su-execs to node — n8n itself runs unprivileged.
+    user: "0:0"
     environment:
       N8N_USER_FOLDER: /home/node/.n8n
       N8N_DIAGNOSTICS_ENABLED: "false"
@@ -126,8 +130,12 @@ services:
       N8N_PERSONALIZATION_ENABLED: "false"
       N8N_SECURE_COOKIE: "true"
       N8N_LISTEN_ADDRESS: 0.0.0.0
+      # n8n expressions read MIKE_AUTOMATION_TOKEN via `$env` (the value is
+      # injected by the entrypoint from the Docker secret, never set here).
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
     secrets:
       - n8n_encryption_key
+      - mike_automation_token
     volumes:
       - n8n-data:/home/node/.n8n
     depends_on:
@@ -777,3 +785,5 @@ secrets:
     file: ./docker/secrets/smtp_port
   n8n_encryption_key:
     file: ./docker/secrets/n8n_encryption_key
+  mike_automation_token:
+    file: ./docker/secrets/mike_automation_token

@@ -261,6 +261,7 @@ SECTION_4_8_SECRETS = {
     "telegram_bot_token",
     "google_calendar_client_secret",
     "n8n_encryption_key",
+    "mike_automation_token",
 }
 
 
@@ -287,6 +288,7 @@ SECRET_GRANTS: dict[str, set[str]] = {
         "postgres_app_user_password",
         "internal_service_hmac_key",
         "builder_api_shared_secret",
+        "mike_automation_token",
     },
     "docker-proxy": {"docker_proxy_token_secret", "database_url"},
     "knowledge-bank": {"database_url", "internal_service_hmac_key"},
@@ -307,7 +309,7 @@ SECRET_GRANTS: dict[str, set[str]] = {
     "knowledge-graph": {"database_url"},
     "code-review": {"database_url"},
     "agent-planner": {"database_url"},
-    "n8n": {"n8n_encryption_key"},
+    "n8n": {"n8n_encryption_key", "mike_automation_token"},
 }
 
 

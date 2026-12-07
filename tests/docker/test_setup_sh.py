@@ -134,6 +134,19 @@ def test_rotate_secrets_subcommand(script: str) -> None:
     ), "rotate-secrets branch must call the rotation implementation"
 
 
+def test_rotate_secrets_covers_every_generated_credential(script: str) -> None:
+    """Rotating must include the §4.3 automation token, not only older secrets."""
+    block = script.split("rotate_secrets()", 1)[1].split("\n}", 1)[0]
+    for generated in (
+        "internal_service_hmac_key",
+        "builder_api_shared_secret",
+        "docker_proxy_token_secret",
+        "n8n_encryption_key",
+        "mike_automation_token",
+    ):
+        assert generated in block, f"rotate-secrets leaves '{generated}' unchanged"
+
+
 def test_secrets_are_idempotent(script: str) -> None:
     """Provisioning must check for existing files before generating."""
     assert re.search(r"\[\[\s*-s?\s+\$?\{?[A-Z_]*SECRET", script) or (

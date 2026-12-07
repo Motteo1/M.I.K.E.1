@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI
 
-from .dependencies import set_dependencies
+from .dependencies import set_automation_token, set_dependencies
 from .routers.approvals import batch_router as batches_router
 from .routers.approvals import router as approvals_router
 from .routers.auth import router as auth_router
@@ -41,6 +41,7 @@ def create_app(
     db_session_factory: Any = None,
     jwt_manager: JWTManager | None = None,
     service_minter: Any = None,
+    automation_token: str | None = None,
     tool_llm_fn: Callable[[str], str] | None = None,
     triage_llm_fn: Callable[[str], str] | None = None,
     research_search_fn: Callable[[str], list[dict[str, Any]]] | None = None,
@@ -62,6 +63,10 @@ def create_app(
     if jwt_manager is not None:
         app.state.jwt_manager = jwt_manager
         set_dependencies(jwt_manager, db_session_factory)
+    # §4.3 automation channel: n8n presents X-Mike-Automation on the allowlisted
+    # routes (see dependencies.AUTOMATION_ALLOWLIST); without a token the
+    # channel stays disabled and only human JWTs authenticate.
+    set_automation_token(automation_token)
     # P6-T07: optional injected model for tool recommendations; without it
     # the gateway answers with the offline heuristic engine.
     if tool_llm_fn is not None:

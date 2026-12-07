@@ -273,6 +273,7 @@ COMPOSE_SECRETS = (
     "telegram_bot_token",
     "google_calendar_client_secret",
     "n8n_encryption_key",
+    "mike_automation_token",
     "smtp_host",
     "smtp_port",
 )

@@ -162,6 +162,11 @@ provision_secrets() {
 	secret_exists internal_service_hmac_key \
 		|| gen_secret 48 | write_secret internal_service_hmac_key
 
+	# §4.3 automation channel: the only credential n8n sends to the gateway
+	# (X-Mike-Automation on the allowlisted routes).
+	secret_exists mike_automation_token \
+		|| gen_secret 48 | write_secret mike_automation_token
+
 	# API GW ↔ builder staging handoff (§4.5).
 	secret_exists builder_api_shared_secret \
 		|| gen_secret 48 | write_secret builder_api_shared_secret
@@ -352,7 +357,7 @@ rotate_secrets() {
 	# the operator are preserved (rotation is their owner's responsibility).
 	for generated in postgres_password postgres_app_user_password database_url \
 		internal_service_hmac_key builder_api_shared_secret \
-		docker_proxy_token_secret n8n_encryption_key; do
+		docker_proxy_token_secret n8n_encryption_key mike_automation_token; do
 		rm -f "${SECRETS_DIR}/${generated}"
 	done
 	rm -f "${SECRETS_DIR}/jwt_private_key" "${SECRETS_DIR}/jwt_public_key"

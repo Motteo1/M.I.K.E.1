@@ -200,6 +200,9 @@ def _run_api(service: str, host: str, port: int) -> None:
             service_minter=ServiceTokenMinter(
                 secret=_secret("internal_service_hmac_key")
             ),
+            # §4.3: n8n authenticates its allowlisted automation calls with
+            # this token (Docker secret mike_automation_token).
+            automation_token=_secret("mike_automation_token"),
         )
     elif service == "knowledge_bank":
         from services.knowledge_bank.api import KBApiDeps
