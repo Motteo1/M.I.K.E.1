@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from tests.api_gateway.conftest import create_user, get_auth_header
 
 if TYPE_CHECKING:
+    import pytest
     from fastapi.testclient import TestClient
 
 
@@ -22,7 +23,12 @@ class TestRegister:
         resp = client.post("/auth/register", json={"username": "user", "password": "short"})
         assert resp.status_code == 422
 
-    def test_register_duplicate_username_rejected(self, client: TestClient, db_session: object) -> None:
+    def test_register_duplicate_username_rejected(
+        self, client: TestClient, db_session: object, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Closed registration answers 403 before the duplicate check, so this
+        # test opens sign-up to exercise the 409 path itself.
+        monkeypatch.setenv("MIKE_ALLOW_REGISTRATION", "true")
         create_user(db_session)  # type: ignore[arg-type]
         resp = client.post("/auth/register", json={"username": "testuser", "password": "x" * 16})
         assert resp.status_code in (400, 409)

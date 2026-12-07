@@ -102,6 +102,14 @@ def _get_session_factory(request: Request) -> Any:
     return factory
 
 
+def _user_uuid(current_user: dict[str, str]) -> uuid.UUID | None:
+    """Conversation tables are user-owned; an unparsable sub owns nothing."""
+    try:
+        return uuid.UUID(current_user.get("sub", ""))
+    except ValueError:
+        return None
+
+
 # ── Endpoints ───────────────────────────────────────────────────────────────
 
 
@@ -335,15 +343,23 @@ def _persist_chat_turn(
 
 
 @router.get("/conversations", response_model=list[ConversationSummary])
-def list_conversations(request: Request) -> list[ConversationSummary]:
-    """List conversations for the current user."""
+def list_conversations(
+    request: Request,
+    current_user: CurrentUser,
+) -> list[ConversationSummary]:
+    """List conversations for the current user (never another user's)."""
     session_factory = _get_session_factory(request)
     session = session_factory()
     try:
         table = Base.metadata.tables.get("conversation")
         if table is None:
             return []
-        rows = session.execute(table.select().limit(50)).fetchall()
+        owner = _user_uuid(current_user)
+        if owner is None:
+            return []
+        rows = session.execute(
+            table.select().where(table.c.user_id == owner).limit(50)
+        ).fetchall()
         return [
             ConversationSummary(
                 id=str(r.id),
@@ -359,8 +375,12 @@ def list_conversations(request: Request) -> list[ConversationSummary]:
 
 
 @router.get("/conversations/{conversation_id}", response_model=ConversationDetail)
-def get_conversation(conversation_id: str, request: Request) -> ConversationDetail:
-    """Get a conversation with its messages."""
+def get_conversation(
+    conversation_id: str,
+    request: Request,
+    current_user: CurrentUser,
+) -> ConversationDetail:
+    """Get one of the current user's conversations with its messages."""
     session_factory = _get_session_factory(request)
     session = session_factory()
     try:
@@ -369,17 +389,25 @@ def get_conversation(conversation_id: str, request: Request) -> ConversationDeta
         if convo_table is None:
             raise HTTPException(status_code=404, detail="Not found")
 
+        owner = _user_uuid(current_user)
+        try:
+            convo_uuid = uuid.UUID(conversation_id)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found"
+            ) from exc
         row = session.execute(
-            convo_table.select().where(convo_table.c.id == uuid.UUID(conversation_id))
+            convo_table.select().where(convo_table.c.id == convo_uuid)
         ).fetchone()
-        if not row:
+        if not row or owner is None or row.user_id != owner:
+            # 404 (not 403) so another user's conversation never leaks.
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found")
 
         messages: list[MessageResponse] = []
         if msg_table is not None:
             msg_rows = session.execute(
                 msg_table.select()
-                .where(msg_table.c.conversation_id == uuid.UUID(conversation_id))
+                .where(msg_table.c.conversation_id == convo_uuid)
                 .order_by(msg_table.c.created_at)
             ).fetchall()
             messages = [

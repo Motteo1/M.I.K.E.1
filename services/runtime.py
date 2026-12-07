@@ -189,9 +189,17 @@ def _run_api(service: str, host: str, port: int) -> None:
             executor=RealDockerExecutor(),
         )
     elif service == "api_gateway":
+        from mike_common.security.service_tokens import ServiceTokenMinter
+
+        # The Telegram decision bridge (POST /internal/approvals/decide)
+        # verifies HMAC tokens minted with the shared internal key; without
+        # this minter the endpoint could only ever answer 401.
         app = factory(
             db_session_factory=_build_session_factory(),
             jwt_manager=_build_jwt_manager(),
+            service_minter=ServiceTokenMinter(
+                secret=_secret("internal_service_hmac_key")
+            ),
         )
     elif service == "knowledge_bank":
         from services.knowledge_bank.api import KBApiDeps

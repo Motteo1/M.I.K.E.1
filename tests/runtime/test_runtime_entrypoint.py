@@ -261,6 +261,12 @@ def _run_api_with_fakes(
         )
         monkeypatch.setattr(runtime, "_build_session_factory", lambda: fake_factory)
     elif service == "api_gateway":
+        # The gateway mints/receives internal HMAC tokens; give the runtime's
+        # secret reader a valid 32-byte base64 key.
+        captured["secret"] = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="  # secrets-scan: ok fake test fixture
+        monkeypatch.setattr(
+            runtime, "_secret", lambda name: str(captured["secret"])
+        )
         monkeypatch.setattr(runtime, "_build_session_factory", lambda: fake_factory)
         monkeypatch.setattr(runtime, "_build_jwt_manager", lambda: fake_factory)
     else:  # debug_trace

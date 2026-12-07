@@ -40,6 +40,7 @@ if TYPE_CHECKING:
 def create_app(
     db_session_factory: Any = None,
     jwt_manager: JWTManager | None = None,
+    service_minter: Any = None,
     tool_llm_fn: Callable[[str], str] | None = None,
     triage_llm_fn: Callable[[str], str] | None = None,
     research_search_fn: Callable[[str], list[dict[str, Any]]] | None = None,
@@ -102,8 +103,10 @@ def create_app(
     app.include_router(weekly_review_router)
     app.include_router(internal_router)
 
-    # P6-T01: the internal decide bridge shares the gateway's DB factory; the
-    # HMAC minter is loaded lazily from the runtime secret in production.
-    configure_internal(session_factory=db_session_factory)
+    # P6-T01: the internal decide bridge shares the gateway's DB factory and
+    # verifies HMAC service tokens minted for sender=telegram-bot /
+    # audience=api-gateway. Without a minter every internal call is refused,
+    # so the runtime must inject one (see services/runtime.py).
+    configure_internal(minter=service_minter, session_factory=db_session_factory)
 
     return app

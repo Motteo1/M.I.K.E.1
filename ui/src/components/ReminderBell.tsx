@@ -61,7 +61,7 @@ export function ReminderBell({ pollMs = 60_000, fetchDue }: Props) {
   const seenRef = useRef<Set<string>>(new Set());
   const doFetch = fetchDue ?? (async () =>
     (
-      await apiFetch<{ items: ReminderItem[] }>("/api/v1/reminders/due")
+      await apiFetch<{ items: ReminderItem[] }>("/v1/reminders/due")
     ).items);
 
   const refresh = useCallback(async () => {

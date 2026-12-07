@@ -228,6 +228,44 @@ def _verify_tier2_factor(
         _deny(detail)
 
 
+def _as_utc(value: datetime) -> datetime:
+    """Normalise a DB timestamp (SQLite returns naive UTC) for comparison."""
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+def _is_expired(row: Any, now: datetime | None = None) -> bool:
+    """Whether a pending approval has passed its TTL."""
+    expires_at = getattr(row, "expires_at", None)
+    if expires_at is None:  # Tier 0 rows may never expire
+        return False
+    return _as_utc(expires_at) <= (now or datetime.now(UTC))
+
+
+def _mark_expired(
+    session: Any,
+    table: Any,
+    approval_id: uuid.UUID,
+    *,
+    actor: str,
+    action: str,
+) -> None:
+    """Flip a stale pending row to ``expired`` and audit the refusal."""
+    session.execute(
+        table.update()
+        .where(table.c.id == approval_id)
+        .where(table.c.status == "pending")
+        .values(status="expired", resolved_at=datetime.now(UTC))
+    )
+    _audit(
+        session,
+        actor=actor,
+        action=action,
+        target=str(approval_id),
+        result="denied",
+        metadata={"reason": "approval expired"},
+    )
+
+
 def _row_to_card(row: Any) -> ApprovalCard:
     """Convert a DB row to an ApprovalCard."""
     return ApprovalCard(
@@ -261,8 +299,13 @@ def _audit(
     target: str,
     result: str,
     metadata: dict[str, Any] | None = None,
+    commit: bool = True,
 ) -> None:
-    """Append an immutable audit_log row (§4.7: approval lifecycle is audited)."""
+    """Append an immutable audit_log row (§4.7: approval lifecycle is audited).
+
+    ``commit=False`` lets a decision write its row update and audit entry in
+    the SAME transaction, so a crash can never leave one without the other.
+    """
     session.add(
         AuditLog(
             actor=actor[:64],
@@ -273,7 +316,8 @@ def _audit(
             result=result,
         )
     )
-    session.commit()
+    if commit:
+        session.commit()
 
 
 # ── Endpoints ───────────────────────────────────────────────────────────────
@@ -307,6 +351,19 @@ def list_approvals(
         query = query.limit(limit)
 
         rows = session.execute(query).fetchall()
+        # Lazy expiry sweep: a pending row past its TTL is expired, not
+        # approvable, and must stop looking actionable in the UI.
+        now = datetime.now(UTC)
+        stale_ids = [r.id for r in rows if r.status == "pending" and _is_expired(r, now)]
+        if stale_ids:
+            session.execute(
+                table.update()
+                .where(table.c.id.in_(stale_ids))
+                .where(table.c.status == "pending")
+                .values(status="expired", resolved_at=now)
+            )
+            session.commit()
+            rows = session.execute(query).fetchall()
         items = [_row_to_card(r) for r in rows]
         by_tier: dict[int, int] = {}
         for item in items:
@@ -381,6 +438,20 @@ def approve_request(
             )
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Cannot approve: status={row.status}")
 
+        # Expired approvals are terminal: no factor challenge, no decision.
+        if _is_expired(row):
+            _mark_expired(
+                session,
+                table,
+                uuid.UUID(approval_id),
+                actor=actor,
+                action="approval.approve",
+            )
+            raise HTTPException(
+                status_code=status.HTTP_410_GONE,
+                detail="Approval expired",
+            )
+
         # §4.2: Tier 3 (MFA + cooldown) enforced server-side.
         if row.tier >= 3:
             _verify_tier3_credentials(
@@ -408,9 +479,12 @@ def approve_request(
         import secrets
 
         raw_token = secrets.token_urlsafe(32)
-        session.execute(
+        # Atomic compare-and-set: the status predicate makes a concurrent
+        # second decision lose instead of overwriting the first one.
+        updated = session.execute(
             table.update()
             .where(table.c.id == uuid.UUID(approval_id))
+            .where(table.c.status == "pending")
             .values(
                 status="approved",
                 approval_token_hash=hashlib.sha256(raw_token.encode()).hexdigest(),
@@ -419,6 +493,20 @@ def approve_request(
                 resolved_at=datetime.now(UTC),
             )
         )
+        if updated.rowcount != 1:
+            session.rollback()
+            _audit(
+                session,
+                actor=actor,
+                action="approval.approve",
+                target=approval_id,
+                result="denied",
+                metadata={"reason": "already decided"},
+            )
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Approval was already decided",
+            )
         _audit(
             session,
             actor=actor,
@@ -426,7 +514,9 @@ def approve_request(
             target=approval_id,
             result="success",
             metadata={"channel": "ui"},
+            commit=False,
         )
+        session.commit()
         return {
             "status": "approved",
             "approval_id": approval_id,
@@ -476,9 +566,23 @@ def reject_request(
             )
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Cannot reject: status={row.status}")
 
-        session.execute(
+        if _is_expired(row):
+            _mark_expired(
+                session,
+                table,
+                uuid.UUID(approval_id),
+                actor=actor,
+                action="approval.reject",
+            )
+            raise HTTPException(
+                status_code=status.HTTP_410_GONE,
+                detail="Approval expired",
+            )
+
+        updated = session.execute(
             table.update()
             .where(table.c.id == uuid.UUID(approval_id))
+            .where(table.c.status == "pending")
             .values(
                 status="rejected",
                 approver=_actor_uuid(actor),
@@ -486,6 +590,20 @@ def reject_request(
                 resolved_at=datetime.now(UTC),
             )
         )
+        if updated.rowcount != 1:
+            session.rollback()
+            _audit(
+                session,
+                actor=actor,
+                action="approval.reject",
+                target=approval_id,
+                result="denied",
+                metadata={"reason": "already decided"},
+            )
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Approval was already decided",
+            )
         _audit(
             session,
             actor=actor,
@@ -493,7 +611,9 @@ def reject_request(
             target=approval_id,
             result="success",
             metadata={"channel": "ui"},
+            commit=False,
         )
+        session.commit()
         return {"status": "rejected", "approval_id": approval_id}
     finally:
         session.close()
@@ -552,7 +672,16 @@ def _batch_action(
             )
             raise HTTPException(status_code=403, detail="Not the requester of this batch")
 
-        pending = [r for r in rows if r.status == "pending"]
+        now = datetime.now(UTC)
+        stale = [r for r in rows if r.status == "pending" and _is_expired(r, now)]
+        for row in stale:
+            session.execute(
+                table.update()
+                .where(table.c.id == row.id)
+                .where(table.c.status == "pending")
+                .values(status="expired", resolved_at=now)
+            )
+        pending = [r for r in rows if r.status == "pending" and not _is_expired(r, now)]
         if pending:
             max_tier = max(r.tier for r in pending)
             if max_tier >= 3:
@@ -587,8 +716,14 @@ def _batch_action(
 
                 raw_token = secrets.token_urlsafe(32)
                 values["approval_token_hash"] = hashlib.sha256(raw_token.encode()).hexdigest()
-            session.execute(table.update().where(table.c.id == row.id).values(**values))
-            changed.append(str(row.id))
+            updated = session.execute(
+                table.update()
+                .where(table.c.id == row.id)
+                .where(table.c.status == "pending")
+                .values(**values)
+            )
+            if updated.rowcount == 1:
+                changed.append(str(row.id))
 
         # Once nothing is pending, the batch itself resolves (§2.4 lifecycle).
         still_pending = session.execute(
@@ -608,14 +743,17 @@ def _batch_action(
             action=action,
             target=batch_id,
             result="success",
-            metadata={new_status: len(changed)},
+            metadata={new_status: len(changed), "expired": len(stale)},
         )
-        return {
+        result: dict[str, Any] = {
             "batch_id": batch_id,
             "status": new_status,
             new_status: len(changed),
             "items": changed,
         }
+        if stale:
+            result["expired"] = len(stale)
+        return result
     finally:
         session.close()
 

@@ -53,9 +53,9 @@ export function SchedulePanel({ pollMs = 30_000, fetchTimeline, fetchConflicts }
   const [conflicts, setConflicts] = useState<ScheduleConflict[]>([]);
 
   const getTimeline = fetchTimeline ?? (async () =>
-    (await apiFetch<{ items: ScheduleItem[] }>("/api/v1/schedule/timeline")).items);
+    (await apiFetch<{ items: ScheduleItem[] }>("/v1/schedule/timeline")).items);
   const getConflicts = fetchConflicts ?? (async () =>
-    (await apiFetch<{ items: ScheduleConflict[] }>("/api/v1/schedule/conflicts")).items);
+    (await apiFetch<{ items: ScheduleConflict[] }>("/v1/schedule/conflicts")).items);
 
   const refresh = useCallback(async () => {
     try {

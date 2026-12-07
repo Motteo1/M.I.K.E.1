@@ -75,8 +75,10 @@ class ServiceTokenMinter:
     ) -> ServiceTokenClaims:
         """Verify a service token and return claims.
 
-        Checks signature, window, sender, and audience.
+        Checks signature, window, sender, and audience — in that order: no
+        claim may influence a decision before the signature is verified.
         """
+        self._verify_signature(token)
         payload = self._decode_unverified(token)
 
         # Window check (skew widens acceptance in both directions for clock drift)
@@ -95,9 +97,6 @@ class ServiceTokenMinter:
             raise ServiceTokenError(
                 f"Audience mismatch: expected {expected_audience!r}, got {payload.get('audience')!r}"
             )
-
-        # Re-verify signature to catch tampering
-        self._verify_signature(token)
 
         return ServiceTokenClaims(
             sender=payload["sender"],
@@ -125,7 +124,10 @@ class ServiceTokenMinter:
         expected_sig = hmac.new(
             self._key, signing_input.encode("utf-8"), hashlib.sha256
         ).digest()
-        actual_sig = _b64url_decode(parts[2])
+        try:
+            actual_sig = _b64url_decode(parts[2])
+        except (TypeError, ValueError) as exc:  # binascii.Error is a ValueError
+            raise ServiceTokenError("Malformed signature encoding") from exc
         if not hmac.compare_digest(expected_sig, actual_sig):
             raise ServiceTokenError("Signature mismatch")
 

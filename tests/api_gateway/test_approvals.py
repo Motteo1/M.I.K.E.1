@@ -7,7 +7,7 @@ P3-T11 additions: Tier 2 second-factor enforcement (D1), requester scoping
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from mike_common.db import Base
@@ -36,7 +36,7 @@ def _insert_approval(session: Session, user_id: str, **overrides: object) -> str
         "tier": 1,
         "tier_reasoning": "test",
         "context_profile": "default_generic",
-        "expires_at": datetime.now(UTC),
+        "expires_at": datetime.now(UTC) + timedelta(days=1),
         "mfa_required": False,
         "status": "pending",
         "created_at": datetime.now(UTC),

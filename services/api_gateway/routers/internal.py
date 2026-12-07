@@ -101,9 +101,37 @@ def _stamp_and_audit(
     table = Base.metadata.tables["approval_request"]
     now = datetime.now(UTC)
     new_status = "approved" if action == "approve" else "rejected"
-    session.execute(
+
+    # Expiry is terminal on every channel: a stale Telegram prompt must not
+    # approve an action whose TTL elapsed.
+    expires_at = getattr(row, "expires_at", None)
+    if expires_at is not None:
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=UTC)
+        if expires_at <= now:
+            session.execute(
+                table.update()
+                .where(table.c.id == row.id)
+                .where(table.c.status == "pending")
+                .values(status="expired", resolved_at=now)
+            )
+            _audit(
+                session,
+                actor=str(user_row.id),
+                action=f"approval.{action}",
+                target=str(row.id),
+                result="denied",
+                metadata={"channel": "telegram", "reason": "approval expired"},
+            )
+            raise HTTPException(
+                status_code=status.HTTP_410_GONE, detail="Approval expired"
+            )
+
+    # Atomic compare-and-set: a concurrent UI/Telegram decision must lose.
+    updated: Any = session.execute(
         table.update()
         .where(table.c.id == row.id)
+        .where(table.c.status == "pending")
         .values(
             status=new_status,
             approver=user_row.id,
@@ -112,6 +140,12 @@ def _stamp_and_audit(
             resolved_at=now,
         )
     )
+    if updated.rowcount != 1:
+        session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Approval was already decided",
+        )
     _audit(
         session,
         actor=str(user_row.id),
@@ -119,7 +153,9 @@ def _stamp_and_audit(
         target=str(row.id),
         result="success",
         metadata={"channel": "telegram", "chat_id": user_row.telegram_chat_id},
+        commit=False,
     )
+    session.commit()
     return {"status": new_status, "approval_id": str(row.id)}
 
 

@@ -20,7 +20,21 @@ body {
 }
 
 .app { max-width: 960px; margin: 0 auto; padding: 1rem; }
+.app-header { display: flex; align-items: center; justify-content: space-between; }
 .app-header h1 { font-size: 1.4rem; }
+.app-header-actions { display: flex; align-items: center; gap: 0.75rem; }
+.link-button { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 0.85rem; text-decoration: underline; }
+
+/* ── Sign in ──────────────────────────────────────────── */
+.login-screen { display: flex; min-height: 100vh; align-items: center; justify-content: center; }
+.login-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1.5rem; width: min(360px, 92vw); display: grid; gap: 0.75rem; }
+.login-card h1 { margin: 0; font-size: 1.4rem; }
+.login-card label { display: grid; gap: 0.25rem; font-size: 0.8rem; color: var(--muted); }
+.login-card input { padding: 0.55rem 0.7rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.95rem; color: var(--text); }
+.login-card button { padding: 0.6rem; border: none; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
+.login-card button:disabled { opacity: 0.6; cursor: default; }
+.login-hint { margin: 0; color: var(--muted); font-size: 0.85rem; }
+.login-error { margin: 0; color: var(--tier-3); font-size: 0.85rem; }
 
 /* ── Chat ─────────────────────────────────────────────── */
 .chat-history { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 1rem; }

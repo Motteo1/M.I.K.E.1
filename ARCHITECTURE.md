@@ -1473,6 +1473,10 @@ All inter-service calls require mutual internal service tokens (HMAC-signed shor
    - **Refresh Token** (7 days): one-time, stored hashed, bound to IP + UA. Revocation table.
 3. Tier 3 action validation requires TOTP again. Tier 2 may use UI PIN or Telegram PIN.
 
+**Registration:** self-service sign-up is closed by default (`MIKE_ALLOW_REGISTRATION=false`). The first account on an empty database is always allowed and becomes the owner (`role=admin`); after that only an authenticated admin may create accounts. The SPA signs in through `POST /auth/login`; Caddy proxies `/auth/*` to the gateway alongside `/api/*`.
+
+**Session rotation:** `POST /auth/refresh` re-reads the role from the `user` row, so a rotation never downgrades an admin (or preserves a revoked privilege), and reports `expires_in=900` for the new access token. Refresh tokens are RS256 and stateless today; the `auth_token` table is the intended store for hashed, revocable, one-time refresh tokens.
+
 **Authentication Matrix for Approval Channels:**
 
 | Channel | Tier 0 (Auto) | Tier 1 (Quick) | Tier 2 (Standard) | Tier 3 (Escalated) |
@@ -1550,6 +1554,8 @@ All inter-service calls require mutual internal service tokens (HMAC-signed shor
 - Tier 1: 24 hours → auto-reject with UI/telegram reminder 1h before
 - Tier 2: 48 hours → auto-reject
 - Tier 3: 7 days → auto-reject
+
+Enforcement: an expired row is terminal on every channel. UI approve/reject and the Telegram `POST /internal/approvals/decide` bridge answer `410 Gone`, flip the row to `status=expired`, and audit a denied decision; `GET /api/v1/approvals` lazily expires stale pending rows. Decisions are compare-and-set (`UPDATE ... WHERE status='pending'`), so a concurrent second decision gets `409 Conflict` instead of overwriting the first, and the row update commits in the same transaction as its audit row.
 
 ### 4.4 Prompt Injection Defenses (5-Layer)
 

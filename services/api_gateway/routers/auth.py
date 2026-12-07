@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import os
 import uuid
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException, Request, status
+import jwt
+from fastapi import APIRouter, Header, HTTPException, Request, status
 from pydantic import BaseModel, Field
+from sqlalchemy import func, select
 
 from mike_common.db import Base
 from mike_common.security.jwt_manager import JWTManager, TokenPair
@@ -26,6 +29,9 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 class RegisterRequest(BaseModel):
     username: str = Field(min_length=3, max_length=64)
     password: str = Field(min_length=16)
+    # Only honoured for an authenticated admin caller; self-registration always
+    # creates a plain ``user``.
+    role: Literal["user", "admin"] = "user"
 
 
 class LoginRequest(BaseModel):
@@ -93,6 +99,36 @@ def _get_login_throttle(request: Request) -> LoginThrottle:
     return throttle
 
 
+def _registration_open() -> bool:
+    """Whether self-service registration is enabled (``MIKE_ALLOW_REGISTRATION``).
+
+    Closed by default: a fresh install bootstraps its owner through the first
+    registration, after which only an admin can create accounts.
+    """
+    return os.environ.get("MIKE_ALLOW_REGISTRATION", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
+def _caller_claims(jwt_mgr: JWTManager, authorization: str | None) -> Any | None:
+    """Decode an optional bearer token for admin-only registration."""
+    if not authorization:
+        return None
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Authorization header"
+        )
+    try:
+        return jwt_mgr.verify_access(authorization.removeprefix("Bearer ").strip())
+    except jwt.ExpiredSignatureError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expired") from exc
+    except jwt.InvalidTokenError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token") from exc
+
+
 def _retry_after_seconds(locked_until: datetime | None) -> int:
     """Whole seconds until the lockout lifts (>= 1)."""
     if locked_until is None:
@@ -124,36 +160,76 @@ def _record_failed_attempt(throttle: LoginThrottle, session: Any, username: str)
 def register(
     body: RegisterRequest,
     request: Request,
+    authorization: str | None = Header(default=None),
 ) -> TokenResponse:
+    """Create an account.
+
+    Registration is closed by default (``MIKE_ALLOW_REGISTRATION``):
+
+    - the **first** account on an empty database is always allowed and becomes
+      the owner/admin (fresh-install bootstrap);
+    - afterwards only an authenticated admin may register further accounts;
+    - ``MIKE_ALLOW_REGISTRATION=true`` re-opens public sign-up (development).
+    """
     jwt_mgr = _get_jwt_manager(request)
     session_factory = _get_session_factory(request)
     session = session_factory()
     try:
-        # Check duplicate username
         user_table = Base.metadata.tables.get("user")
-        if user_table is not None:
-            existing = session.execute(
-                user_table.select().where(user_table.c.username == body.username)
-            ).fetchone()
-            if existing:
-                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Username taken")
+        if user_table is None:
+            raise HTTPException(status_code=500, detail="User table not found")
+
+        user_count = session.execute(select(func.count()).select_from(user_table)).scalar_one()
+        first_user = user_count == 0
+        caller = _caller_claims(jwt_mgr, authorization)
+        caller_is_admin = caller is not None and caller.role == "admin"
+
+        if not (first_user or caller_is_admin or _registration_open()):
+            _audit(
+                session,
+                actor=body.username,
+                action="auth.register",
+                target=body.username,
+                result="denied",
+                metadata={"reason": "registration closed"},
+            )
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Registration is closed",
+            )
+
+        existing = session.execute(
+            user_table.select().where(user_table.c.username == body.username)
+        ).fetchone()
+        if existing:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Username taken")
 
         user_id = str(uuid.uuid4())
         pw_hash = hash_password(body.password)
+        # Bootstrap and admin-created accounts may be admins; a public
+        # self-registration never can be.
+        role = "admin" if first_user or (caller_is_admin and body.role == "admin") else "user"
 
-        if user_table is not None:
-            session.execute(
-                user_table.insert().values(
-                    id=uuid.UUID(user_id),
-                    username=body.username,
-                    password_hash=pw_hash,
-                    totp_enabled=False,
-                    role="user",
-                )
+        session.execute(
+            user_table.insert().values(
+                id=uuid.UUID(user_id),
+                username=body.username,
+                password_hash=pw_hash,
+                totp_enabled=False,
+                role=role,
             )
-            session.commit()
+        )
+        session.commit()
+        _audit(
+            session,
+            actor=body.username,
+            action="auth.register",
+            target=body.username,
+            result="success",
+            metadata={"role": role, "bootstrap": first_user},
+        )
 
-        pair = _issue_tokens(jwt_mgr, user_id, "user", request)
+        pair = _issue_tokens(jwt_mgr, user_id, role, request)
         return TokenResponse(
             access_token=pair.access,
             refresh_token=pair.token,
@@ -228,7 +304,13 @@ def login(body: LoginRequest, request: Request) -> TokenResponse:
 
 @router.post("/refresh", response_model=TokenResponse)
 def refresh(body: RefreshRequest, request: Request) -> TokenResponse:
+    """Rotate a refresh token into a fresh access + refresh pair.
+
+    The role is re-read from the database: the token carries no role of its
+    own, and a refresh must never lose (or silently keep) a stale privilege.
+    """
     jwt_mgr = _get_jwt_manager(request)
+    session_factory = _get_session_factory(request)
     ip = request.client.host if request.client else "unknown"
     ua = request.headers.get("user-agent", "unknown")
 
@@ -237,14 +319,34 @@ def refresh(body: RefreshRequest, request: Request) -> TokenResponse:
     except Exception as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token") from exc
 
-    # Issue new pair
-    access_token = jwt_mgr.issue_access(sub=claims.sub, role="user")
-    new_pair = jwt_mgr.issue_refresh(user_id=claims.sub, ip_address=ip, user_agent=ua)
-    return TokenResponse(
-        access_token=access_token,
-        refresh_token=new_pair.token,
-        expires_in=new_pair.expires_in,
-    )
+    session = session_factory()
+    try:
+        user_table = Base.metadata.tables.get("user")
+        if user_table is None:
+            raise HTTPException(status_code=500, detail="User table not found")
+        try:
+            user_id = uuid.UUID(claims.sub)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token"
+            ) from exc
+        row = session.execute(
+            user_table.select().where(user_table.c.id == user_id)
+        ).fetchone()
+        if row is None:
+            # The account was deleted (or never existed): the token is dead.
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token")
+
+        access_token = jwt_mgr.issue_access(sub=claims.sub, role=row.role)
+        new_pair = jwt_mgr.issue_refresh(user_id=claims.sub, ip_address=ip, user_agent=ua)
+        # ``expires_in`` describes the ACCESS token, not the refresh lifetime.
+        return TokenResponse(
+            access_token=access_token,
+            refresh_token=new_pair.token,
+            expires_in=900,
+        )
+    finally:
+        session.close()
 
 
 @router.post("/totp/setup")

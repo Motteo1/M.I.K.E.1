@@ -24,6 +24,13 @@
 	root * /srv/ui
 	encode gzip zstd
 
+	# Auth surface → gateway. Login/refresh/register live at the gateway
+	# root (/auth/*), NOT under /api/v1; without this the SPA's login POST
+	# falls through to the static handler and 404s.
+	handle /auth/* {
+		reverse_proxy api-gateway:8000
+	}
+
 	# API surface → gateway (§3 public API lives under /api/v1/*).
 	handle /api/* {
 		reverse_proxy api-gateway:8000

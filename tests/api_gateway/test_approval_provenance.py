@@ -17,7 +17,7 @@ indistinguishable. This contract locks:
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import pytest  # noqa: TC002 - runtime pytest.MonkeyPatch annotation below
@@ -47,7 +47,7 @@ def _insert_approval(session: Session, user_id: str, **overrides: object) -> str
         "tier": 1,
         "tier_reasoning": "test",
         "context_profile": "default_generic",
-        "expires_at": datetime.now(UTC),
+        "expires_at": datetime.now(UTC) + timedelta(days=1),
         "mfa_required": False,
         "status": "pending",
         "created_at": datetime.now(UTC),
