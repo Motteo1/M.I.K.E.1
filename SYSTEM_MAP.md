@@ -243,12 +243,20 @@ router declares the same method + path twice.
 
 **Earlier agents' HTTP surfaces are mounted at this head.**
 `POST /api/v1/agent/plan` (plus `GET /api/v1/agent/plans/{id}`),
-`POST /api/v1/builder/request` with `GET /api/v1/builder/jobs/{id}`,
+`POST /api/v1/builder/request` with `GET /api/v1/builder/jobs[/{id}]`,
 `POST /api/v1/code-review/run` and `POST /api/v1/diagnostic/run` (plus the
 run reads) resolve for their n8n triggers, and the builder poll forwards the
 created job id. Execution stays with each service — plan execution is Tier 2+,
 deploys and patch applies are approval-gated — so these routes admit, record
 and report rather than execute.
+
+Code review now has a reachable source in the deployed topology: the gateway
+mounts the builder workspace read-only at `/workspace_in`, and a job's
+`staging_dir` is reviewed as added files (`commit_hash` `staging-<digest>`)
+when it is not a git checkout; reviews are idempotent per tool+commit so the
+15-minute trigger cannot double-review. Diagnostics skip an unavailable
+scanner instead of failing the run: with no scanner available the run
+finalises `warn` (empty `scanners_run`), never `fail`.
 
 The remaining unmounted documented endpoints are the read-only set the digests
 need: `/api/v1/news`, `/api/v1/interests`, `/api/v1/calendar/events` and

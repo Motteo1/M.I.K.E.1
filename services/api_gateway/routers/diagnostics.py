@@ -99,19 +99,27 @@ def _execute(
         if row is None:
             return
         findings: list[Any] = []
-        error: str | None = None
-        try:
-            if scan_fn is not None:
-                for scanner in scanners:
+        ran: list[str] = []
+        skipped: list[str] = []
+        for scanner in scanners:
+            try:
+                if scan_fn is not None:
                     findings.extend(scan_fn(scanner, services))
-            else:
-                from services.self_diagnostic.service import DiagnosticAgent
+                else:
+                    from services.self_diagnostic.service import DiagnosticAgent
 
-                agent = DiagnosticAgent(run_fn=subprocess.run)
-                for scanner in scanners:
+                    agent = DiagnosticAgent(run_fn=subprocess.run)
                     findings.extend(agent.scan(scanner, services))
-        except Exception as exc:  # scanner missing/timeout/parse error
-            error = str(exc)
+                ran.append(scanner)
+            except Exception as exc:
+                # A missing/broken scanner is an environment gap, not a
+                # finding: skip it, keep scanning with the others, and never
+                # turn it into a false nightly "fail".
+                print(
+                    f"[diagnostics] scanner {scanner} unavailable: {exc}",
+                    flush=True,
+                )
+                skipped.append(scanner)
         critical = sum(
             1
             for f in findings
@@ -119,9 +127,15 @@ def _execute(
         )
         row.total_findings = len(findings)
         row.critical_findings = critical
-        row.overall_status = (
-            "fail" if error or critical else ("warn" if findings else "pass")
-        )
+        row.scanners_run = ran
+        if critical:
+            row.overall_status = "fail"
+        elif findings or not ran:
+            # Findings present, or nothing could scan at all: "warn" records
+            # the degraded coverage without claiming the services failed.
+            row.overall_status = "warn"
+        else:
+            row.overall_status = "pass"
         row.completed_at = datetime.now(UTC)
         session.commit()
     finally:

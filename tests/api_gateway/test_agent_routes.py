@@ -232,6 +232,57 @@ def test_code_review_unknown_tool_is_404(
     assert resp.status_code == 404
 
 
+def test_code_review_reviews_staged_builder_output(
+    api_client: TestClient, db_session: Session, tmp_path: Path
+) -> None:
+    """A deployed job's staged files are reviewable without a git checkout."""
+    user_id = _seed_admin(db_session)
+    tool_id = _seed_tool(db_session, user_id, "http://localhost:5000/registry/tool")
+    staging = tmp_path / "staged"
+    staging.mkdir()
+    (staging / "main.py").write_text("print('hello')\n", encoding="utf-8")
+    job_id = uuid.uuid4()
+    db_session.execute(
+        Base.metadata.tables["builder_job"].insert().values(
+            id=job_id,
+            user_id=user_id,
+            tool_id=tool_id,
+            command_text="build it",
+            project_name="demo",
+            staging_dir=str(staging),
+            risk_score=0.1,
+            urgency_score=0.1,
+            scope_score=0.1,
+            scope_breakdown={},
+            status="deployed",
+            diff_manifest={"main.py": "0" * 64},
+        )
+    )
+    db_session.commit()
+
+    resp = api_client.post(
+        "/api/v1/code-review/run",
+        headers=HEADER,
+        json={"tool_id": str(tool_id), "job_id": str(job_id)},
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["commit_hash"].startswith("staging-")
+    assert "1 changed file" in body["summary"]
+
+    again = api_client.post(
+        "/api/v1/code-review/run",
+        headers=HEADER,
+        json={"tool_id": str(tool_id), "job_id": str(job_id)},
+    )
+    assert again.status_code == 200, again.text
+    assert again.json()["review_id"] == body["review_id"]
+    rows = db_session.execute(
+        Base.metadata.tables["code_review"].select()
+    ).fetchall()
+    assert len(rows) == 1
+
+
 def test_code_review_without_a_checkout_is_409(
     api_client: TestClient, db_session: Session
 ) -> None:
@@ -281,6 +332,32 @@ def test_diagnostic_run_records_and_finalises(
         assert final["id"] == body["id"]
         assert final["total_findings"] == 1
         assert final["overall_status"] == "warn"
+        assert final["scanners_run"] == ["bandit"]
+        assert final["completed_at"] is not None
+
+
+def test_diagnostic_missing_scanner_is_not_a_failure(
+    db_session: Session, jwt_mgr: JWTManager
+) -> None:
+    """An absent scanner binary is an environment gap, not a nightly fail."""
+    _seed_admin(db_session)
+
+    def _missing(scanner: str, targets: list[str]) -> list[_Finding]:
+        raise FileNotFoundError(f"{scanner} is not installed")
+
+    client = _client(db_session, jwt_mgr, diagnostic_scan_fn=_missing)
+    with client:
+        resp = client.post(
+            "/api/v1/diagnostic/run",
+            headers=HEADER,
+            json={"trigger": "scheduled", "scanners": ["bandit", "pylint"]},
+        )
+        assert resp.status_code == 202, resp.text
+        runs = client.get("/api/v1/diagnostic/runs", headers=_jwt(client))
+        final = runs.json()[0]
+        assert final["overall_status"] == "warn"
+        assert final["scanners_run"] == []
+        assert final["total_findings"] == 0
         assert final["completed_at"] is not None
 
 
@@ -294,6 +371,30 @@ def test_diagnostic_rejects_unknown_scanner(
         json={"scanners": ["not-a-scanner"]},
     )
     assert resp.status_code == 422
+
+
+def test_builder_jobs_list_filters_by_status(
+    api_client: TestClient, db_session: Session
+) -> None:
+    _seed_admin(db_session)
+    for name in ("one", "two"):
+        created = api_client.post(
+            "/api/v1/builder/request",
+            headers=HEADER,
+            json={"command": f"build {name}", "project_name": name},
+        )
+        assert created.status_code == 202, created.text
+
+    listed = api_client.get("/api/v1/builder/jobs?status=queued", headers=HEADER)
+    assert listed.status_code == 200, listed.text
+    jobs = listed.json()
+    assert {job["project_name"] for job in jobs} >= {"one", "two"}
+    assert all(job["status"] == "queued" for job in jobs)
+    assert all(job["job_id"] and job["staging_dir"] for job in jobs)
+
+    deployed = api_client.get("/api/v1/builder/jobs?status=deployed", headers=HEADER)
+    assert deployed.status_code == 200, deployed.text
+    assert deployed.json() == []
 
 
 def test_unknown_diagnostic_run_is_404(

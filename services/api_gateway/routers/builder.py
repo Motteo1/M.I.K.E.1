@@ -33,7 +33,7 @@ router = APIRouter(
     dependencies=[Depends(get_current_user)],
 )
 
-DEFAULT_STAGING_ROOT = "/builder-workspace"
+DEFAULT_STAGING_ROOT = "/workspace_in"
 
 
 class BuilderRequest(BaseModel):
@@ -44,6 +44,9 @@ class BuilderRequest(BaseModel):
 
 class BuilderJobResponse(BaseModel):
     job_id: uuid.UUID
+    tool_id: uuid.UUID | None = None
+    project_name: str = ""
+    staging_dir: str = ""
     status: str
     progress_pct: int
     current_stage: str
@@ -81,6 +84,9 @@ def _status_out(row: dict[str, Any]) -> BuilderJobResponse:
     build_log = row.get("build_log")
     return BuilderJobResponse(
         job_id=row["job_id"],
+        tool_id=row.get("tool_id"),
+        project_name=str(row.get("project_name") or ""),
+        staging_dir=str(row.get("staging_dir") or ""),
         status=status,
         progress_pct=progress,
         current_stage=status,
@@ -133,6 +139,9 @@ def request_build(
         )
         row.update(
             {
+                "tool_id": None,
+                "project_name": body.project_name,
+                "staging_dir": staging_dir,
                 "risk_score": analysis.risk_score,
                 "urgency_score": analysis.urgency_score,
                 "scope_score": analysis.scope_score,
@@ -145,8 +154,33 @@ def request_build(
         session.close()
 
 
+@router.get("/jobs")
+def list_jobs(
+    request: Request,
+    user: CurrentUser,
+    status: str | None = None,
+    limit: int = 20,
+) -> list[BuilderJobResponse]:
+    """Newest-first jobs, optionally ``?status=deployed`` (n8n trigger feed)."""
+    from services.builder_agent.job_repo import list_builder_jobs
+
+    session = _session(request)
+    try:
+        rows = list_builder_jobs(
+            cast("Engine", session.get_bind()),
+            user_id=_user_id(user),
+            status=status,
+            limit=limit,
+        )
+    finally:
+        session.close()
+    return [_status_out(row) for row in rows]
+
+
 @router.get("/jobs/{job_id}")
-def get_job(job_id: str, request: Request) -> BuilderJobResponse:
+def get_job(
+    job_id: str, request: Request, user: CurrentUser
+) -> BuilderJobResponse:
     """Read one builder job back in the §3.6 status shape."""
     from services.builder_agent.job_repo import get_builder_job
 
@@ -159,7 +193,7 @@ def get_job(job_id: str, request: Request) -> BuilderJobResponse:
         row = get_builder_job(cast("Engine", session.get_bind()), job_uuid)
     finally:
         session.close()
-    if row is None:
+    if row is None or row.get("user_id") != _user_id(user):
         raise HTTPException(status_code=404, detail="Builder job not found")
     return _status_out(row)
 

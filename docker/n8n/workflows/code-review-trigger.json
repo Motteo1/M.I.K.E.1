@@ -17,7 +17,7 @@
       "position": [420, 300],
       "parameters": {
         "method": "GET",
-        "url": "http://api-gateway:8000/api/v1/builder/jobs/{id}",
+        "url": "http://api-gateway:8000/api/v1/builder/jobs?status=deployed",
         "sendHeaders": true,
         "headerParameters": {"parameters": [{ "name": "X-Mike-Automation", "value": "={{$env.MIKE_AUTOMATION_TOKEN}}" }]},
         "options": {}
@@ -47,7 +47,8 @@
         "sendBody": true,
         "bodyParameters": {
           "parameters": [
-            { "name": "tool_id", "value": "={{ $json.tool_id || $json.registered_tool_id }}" }
+            { "name": "tool_id", "value": "={{ $json.tool_id || $json.registered_tool_id }}" },
+            { "name": "job_id", "value": "={{ $json.job_id }}" }
           ]
         },
         "options": {}

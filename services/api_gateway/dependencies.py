@@ -32,6 +32,7 @@ AUTOMATION_ALLOWLIST: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/v1/conversations"),
         ("POST", "/api/v1/agent/plan"),
         ("POST", "/api/v1/builder/request"),
+        ("GET", "/api/v1/builder/jobs"),
         ("GET", "/api/v1/builder/jobs/{job_id}"),
         ("POST", "/api/v1/code-review/run"),
         ("POST", "/api/v1/diagnostic/run"),

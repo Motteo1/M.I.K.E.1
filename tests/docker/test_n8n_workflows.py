@@ -332,6 +332,7 @@ def test_http_paths_are_documented_api_v1_endpoints(workflows: dict[str, Any]) -
         "GET /api/v1/interests",
         # §3.6 builder
         "POST /api/v1/builder/request",
+        "GET /api/v1/builder/jobs",
         "GET /api/v1/builder/jobs/{id}",
         # §3.8 calendar
         "GET /api/v1/calendar/events",
@@ -651,8 +652,16 @@ def test_code_review_trigger_reads_completed_builds(
     """code-review-trigger watches builder jobs and fires reviews after deploy."""
     wf = workflows["code-review-trigger.json"]
     urls = " ".join(url for _, url in _urls(wf))
-    assert "/api/v1/builder/jobs/{id}" in urls, (
-        "trigger must observe builder job state (§3.6 → §3.13 chain)"
+    assert "/api/v1/builder/jobs?status=deployed" in urls, (
+        "trigger must list deployed builder jobs (§3.6 → §3.13 chain)"
+    )
+    review = next(n for n in wf["nodes"] if n["name"] == "Run Code Review")
+    body = {
+        p["name"]: p["value"]
+        for p in review["parameters"]["bodyParameters"]["parameters"]
+    }
+    assert "$json.job_id" in body["job_id"], (
+        "review must forward the job id so the gateway can find staged output"
     )
 
 
