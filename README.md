@@ -118,11 +118,13 @@ into three aspect bundles — Phase 7, delivery & verification, operations — b
 cross-checks all twelve runtime agents (four pre-Phase-7, eight Phase 7)
 against identifiers, tables, tests, gateway routes, n8n triggers and approval
 floors. All eight Phase 7 agents are in sync and there are no clashes. It
-reports two pre-existing gaps: the earlier agents' documented gateway
-endpoints (`/api/v1/agent/plan`, `/api/v1/builder/*`, `/api/v1/code-review/run`,
+reports one open gap class: the earlier agents' documented gateway endpoints
+(`/api/v1/agent/plan`, `/api/v1/builder/*`, `/api/v1/code-review/run`,
 `/api/v1/diagnostic/run`, plus `/api/v1/news`, `/api/v1/interests`,
-`/api/v1/calendar/events`) are mounted nowhere, and every n8n HTTP node calls a
-JWT-protected route without sending a credential. Details: SYSTEM_MAP.md §8.
+`/api/v1/calendar/events`, `/api/v1/conversations/{id}/summarize`) are mounted
+nowhere. The automation credential gap is closed: every n8n gateway call sends
+`X-Mike-Automation`, resolved from the `mike_automation_token` Docker secret and
+accepted only on the gateway's allowlisted routes. Details: SYSTEM_MAP.md §8.
 
 Phase 5 so far: **P5-T01** sandbox portion re-verified green on a fresh clone
 (1,694 tests / 5 docker-deselected / 0 failed, all static gates — this caught

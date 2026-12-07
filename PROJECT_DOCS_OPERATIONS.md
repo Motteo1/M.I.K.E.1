@@ -295,6 +295,11 @@ Constraints enforced by `tests/docker/test_n8n_workflows.py` (36 tests):
 - §4.3: automation never calls human-only endpoints (approve/reject/batch
   actions/apply-suggestions/execute/patches/log-level) and never issues DELETEs.
 - §4.8: no credential material; long literals pass a Shannon-entropy gate.
+- Every authenticated gateway call sends `X-Mike-Automation` with the value
+  `={{$env.MIKE_AUTOMATION_TOKEN}}` — never a literal. The n8n entrypoint
+  stages the `mike_automation_token` Docker secret into the process env, and
+  the gateway accepts it only on its `AUTOMATION_ALLOWLIST` (the calls above),
+  as the admin Principal. Human-only actions stay JWT-only.
 - Structural validity: unique node names, resolvable connections, every
   non-trigger node reachable from a trigger.
 

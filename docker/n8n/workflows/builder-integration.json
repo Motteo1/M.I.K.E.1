@@ -19,6 +19,8 @@
       "parameters": {
         "method": "POST",
         "url": "http://api-gateway:8000/api/v1/builder/request",
+        "sendHeaders": true,
+        "headerParameters": {"parameters": [{ "name": "X-Mike-Automation", "value": "={{$env.MIKE_AUTOMATION_TOKEN}}" }]},
         "sendBody": true,
         "bodyParameters": {
           "parameters": [
@@ -43,6 +45,8 @@
       "parameters": {
         "method": "GET",
         "url": "http://api-gateway:8000/api/v1/builder/jobs/{id}",
+        "sendHeaders": true,
+        "headerParameters": {"parameters": [{ "name": "X-Mike-Automation", "value": "={{$env.MIKE_AUTOMATION_TOKEN}}" }]},
         "options": {}
       }
     },
@@ -65,6 +69,8 @@
       "parameters": {
         "method": "POST",
         "url": "http://api-gateway:8000/api/v1/chat",
+        "sendHeaders": true,
+        "headerParameters": {"parameters": [{ "name": "X-Mike-Automation", "value": "={{$env.MIKE_AUTOMATION_TOKEN}}" }]},
         "sendBody": true,
         "bodyParameters": {
           "parameters": [

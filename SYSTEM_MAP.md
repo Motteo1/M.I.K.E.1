@@ -241,7 +241,7 @@ identifiers, tables, tests, gateway routes, n8n triggers and floors all
 resolve. No clashes exist: no two agents claim the same table or route, and no
 router declares the same method + path twice.
 
-Two gap classes are open and pre-date Phase 7:
+One gap class is open and pre-dates Phase 7:
 
 1. **Earlier agents have no HTTP surface.** `/api/v1/agent/plan`,
    `/api/v1/builder/request`, `/api/v1/builder/jobs/{id}`,
@@ -250,11 +250,13 @@ Two gap classes are open and pre-date Phase 7:
    libraries, not routers — so their n8n triggers 404. The same holds for
    `/api/v1/news`, `/api/v1/interests`, `/api/v1/calendar/events` and
    `/api/v1/conversations/{id}/summarize`.
-2. **n8n sends no credential.** Every mounted surface requires a JWT (or an
-   internal HMAC token), while every n8n HTTP node carries no header and no
-   credential — so all 20 authenticated calls, including all six Phase 7
-   scheduled triggers (triage, meeting prep, curation, reflection, red team,
-   weekly review), can only return 401 until a service-credential path exists.
+2. **n8n automation credential — closed at this head.** The gateway accepts
+   `X-Mike-Automation` on `dependencies.AUTOMATION_ALLOWLIST` (the nine
+   gateway calls the baked workflows make) and authenticates it as the admin
+   Principal. The value is the `mike_automation_token` Docker secret;
+   `docker/services/n8n/entrypoint.sh` stages it into the n8n process env so
+   expressions send `{{$env.MIKE_AUTOMATION_TOKEN}}` and the workflow JSONs
+   never carry a literal credential. Human-only actions stay JWT-only.
 
 The check, not this paragraph, is the source of truth: run it at HEAD for the
 current list.

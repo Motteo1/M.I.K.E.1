@@ -190,6 +190,21 @@ def test_n8n_image_bakes_workflow_directory() -> None:
     )
 
 
+def test_n8n_entrypoint_stages_file_secrets_and_drops_privileges() -> None:
+    """§4.8: the only way n8n can read the automation token is a root init."""
+    entrypoint = (SERVICES_DIR / "n8n" / "entrypoint.sh").read_text(encoding="utf-8")
+    assert "n8n_encryption_key" in entrypoint, "encryption key secret never staged"
+    assert "mike_automation_token" in entrypoint, "automation token secret never staged"
+    assert "su-exec node" in entrypoint, "n8n must not keep running as root"
+    assert '[ "${1:-}" = "n8n" ]' in entrypoint, (
+        "a base-image CMD of [\"n8n\"] must not become `n8n n8n`"
+    )
+
+    dockerfile = (SERVICES_DIR / "n8n" / "Dockerfile").read_text(encoding="utf-8")
+    assert 'ENTRYPOINT ["/mike-entrypoint.sh"]' in dockerfile
+    assert "COPY docker/services/n8n/entrypoint.sh /mike-entrypoint.sh" in dockerfile
+
+
 # ── seccomp profile (§4.5) ───────────────────────────────────────────────────
 
 

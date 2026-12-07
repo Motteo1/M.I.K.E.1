@@ -11,8 +11,10 @@ to ARCHITECTURE.md:
   - §4.3: automation never calls human-only approval actions (approve /
     reject / apply-suggestions / plan execute / patch approve / log-level —
     n8n is the "API (automation)" channel, which is blocked at Tier 3)
-  - §4.8: no secret material in the JSONs (no token/password/api-key nodes);
-    service auth rides the API GW's internal HMAC surface, not n8n
+  - §4.8: no secret material in the JSONs (no token/password/api-key nodes or
+    literals). Service auth rides the gateway's X-Mike-Automation header; its
+    value is the ``$env.MIKE_AUTOMATION_TOKEN`` reference, resolved at runtime
+    from the ``mike_automation_token`` Docker secret the n8n entrypoint stages
   - §4.7/§4.9: the 02:00 nightly cron duty is held jointly by
     diagnostic-scheduling (§3.16 static diagnostic) and backup-nightly (§4.9
     backup coordination, backed by scripts/backup.sh on the host);
@@ -505,6 +507,35 @@ def test_no_credentials_in_workflow_json(workflows: dict[str, Any]) -> None:
     for name, wf in workflows.items():
         blob = json.dumps(wf)
         assert not secretish.search(blob), f"{name}: credential-looking key found"
+
+
+def test_every_authenticated_gateway_call_sends_the_automation_header(
+    workflows: dict[str, Any],
+) -> None:
+    """Every gateway call except the liveness probe presents the automation token."""
+    checked = 0
+    for name, wf in workflows.items():
+        for node in wf["nodes"]:
+            url = _params(node).get("url")
+            if not (isinstance(url, str) and url):
+                continue  # webhooks expose parameters.path, not url
+            headers = (
+                (_params(node).get("headerParameters") or {}).get("parameters") or []
+            )
+            header_names = {h.get("name"): h.get("value") for h in headers}
+            if url.rstrip("/").endswith("/health"):
+                assert "X-Mike-Automation" not in header_names, (
+                    f"{name}/{node['name']}: /health is unauthenticated; drop the header"
+                )
+                continue
+            assert header_names.get("X-Mike-Automation") == (
+                "={{$env.MIKE_AUTOMATION_TOKEN}}"
+            ), (
+                f"{name}/{node['name']}: must send X-Mike-Automation from "
+                "$env.MIKE_AUTOMATION_TOKEN (never a literal)"
+            )
+            checked += 1
+    assert checked >= 30, f"expected every authenticated call to carry the header; got {checked}"
 
 
 def test_no_high_entropy_literals_in_workflows() -> None:

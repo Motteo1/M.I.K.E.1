@@ -18,6 +18,8 @@
       "parameters": {
         "method": "POST",
         "url": "http://api-gateway:8000/api/v1/diagnostic/run",
+        "sendHeaders": true,
+        "headerParameters": {"parameters": [{ "name": "X-Mike-Automation", "value": "={{$env.MIKE_AUTOMATION_TOKEN}}" }]},
         "sendBody": true,
         "bodyParameters": {
           "parameters": [
@@ -49,6 +51,8 @@
       "parameters": {
         "method": "POST",
         "url": "http://api-gateway:8000/api/v1/chat",
+        "sendHeaders": true,
+        "headerParameters": {"parameters": [{ "name": "X-Mike-Automation", "value": "={{$env.MIKE_AUTOMATION_TOKEN}}" }]},
         "sendBody": true,
         "bodyParameters": {
           "parameters": [{ "name": "content", "value": "={{ $json.summary }}" }]
