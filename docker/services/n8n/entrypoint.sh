@@ -26,7 +26,7 @@ if [ -z "${N8N_ENCRYPTION_KEY:-}" ]; then
 fi
 
 if [ -z "${MIKE_AUTOMATION_TOKEN:-}" ]; then
-	MIKE_AUTOMATION_TOKEN="$(secret mike_automation_token)"
+	MIKE_AUTOMATION_TOKEN="$(secret mike_automation_token)"  # secrets-scan: ok reads the mounted secret at runtime
 	export MIKE_AUTOMATION_TOKEN
 fi
 
