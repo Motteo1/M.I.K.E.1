@@ -1677,6 +1677,7 @@ LAYER 5 — RETRIEVAL-TO-PROMPT ISOLATION
   - `SEARCH_API_KEYS_TAVILY`, `SEARCH_API_KEYS_NEWSAPI`, `WEATHER_API_KEY`
   - `TELEGRAM_BOT_TOKEN`
   - `GOOGLE_CALENDAR_CLIENT_SECRET`
+  - `MIKE_AUTOMATION_TOKEN` (n8n → gateway `X-Mike-Automation`, §T6; staged into the n8n container by `docker/services/n8n/entrypoint.sh`)
 - n8n credentials use its built-in encrypted manager (AES-256-GCM with user-provided `N8N_ENCRYPTION_KEY` secret)
 - **Never in Docker `environment:` blocks**, never in docker-compose.yml
 - Secrets rotated by `/mike/setup.sh rotate-secrets` (offline helper script)

@@ -52,6 +52,7 @@ CLASSIFICATIONS: tuple[str, ...] = ("urgent", "needs_reply", "fyi", "spam", "del
 
 #: Batch cap shared with the approval engine (§4.3 batching constant).
 MAX_BATCH = 50
+BATCH_DRAFT_SIZE = 10
 
 #: Labels that may never leave the agent at Tier 1 (§8.1 tier map).
 DESTRUCTIVE_LABELS: frozenset[str] = frozenset({"delete", "purge", "wipe"})
@@ -168,8 +169,6 @@ def draft_reply(
     )
     return _cap_words(llm_fn(payload).strip(), 150)
 
-
-BATCH_DRAFT_SIZE = 10
 
 
 def draft_replies_batch(
@@ -471,13 +470,6 @@ def _thread_context(engine: Engine, email: Mapping[str, Any]) -> str:
         for subject, sender, body in rows[:3]:
             parts.append(f"- {sender}: {subject} — {escape_external_content(source='email', content=str(body or ''))}")
     return " | ".join(parts)
-
-
-def _llm_draft(
-    email: Mapping[str, Any], context: str, llm_fn: Callable[[str], str]
-) -> str | None:
-    """Draft via the injected model seam (payload already CDATA-safe)."""
-    return draft_reply(email, context, llm_fn=llm_fn)
 
 
 def _summary(items: list[dict[str, Any]], max_tier: int) -> str:
