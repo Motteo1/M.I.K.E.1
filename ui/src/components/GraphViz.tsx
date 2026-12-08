@@ -51,27 +51,28 @@ export function GraphViz({ graph }: Props) {
       .selectAll<SVGLineElement, SimLink>("line")
       .data(links)
       .join("line")
+      .attr("class", "graph-edge")
       .attr("data-testid", (d) => `graph-edge-${(d.source as SimNode).id}-${(d.target as SimNode).id}`)
       .attr("x1", (d) => (d.source as SimNode).x ?? 0)
       .attr("y1", (d) => (d.source as SimNode).y ?? 0)
       .attr("x2", (d) => (d.target as SimNode).x ?? 0)
-      .attr("y2", (d) => (d.target as SimNode).y ?? 0)
-      .attr("stroke", "#888");
+      .attr("y2", (d) => (d.target as SimNode).y ?? 0);
 
     svg
       .selectAll<SVGCircleElement, SimNode>("circle")
       .data(nodes)
       .join("circle")
+      .attr("class", "graph-node")
       .attr("data-testid", (d) => `graph-node-${d.id}`)
       .attr("cx", (d) => d.x ?? 0)
       .attr("cy", (d) => d.y ?? 0)
-      .attr("r", 8)
-      .attr("fill", "#4a7dbd");
+      .attr("r", 8);
 
     svg
       .selectAll<SVGTextElement, SimNode>("text")
       .data(nodes)
       .join("text")
+      .attr("class", "graph-label")
       .attr("x", (d) => (d.x ?? 0) + 10)
       .attr("y", (d) => (d.y ?? 0) + 4)
       .text((d) => d.label);
