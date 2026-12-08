@@ -11,6 +11,7 @@ All email content is untrusted data (§4.4 L1 CDATA) — assertions pin that.
 
 from __future__ import annotations
 
+import json
 import uuid
 from typing import TYPE_CHECKING, Any
 
@@ -23,6 +24,7 @@ from services.outbox_inbox.triage import (
     MAX_BATCH,
     TriageError,
     classify_email,
+    draft_replies_batch,
     run_triage,
 )
 
@@ -291,6 +293,60 @@ def test_reply_draft_without_thread_history_is_refused_with_note(engine: Engine)
     assert item["classification"] == "needs_reply"
     assert item["reply_draft"] is None
     assert "insufficient context" in item["reasoning"].lower()
+
+
+def test_llm_draft_seam_is_called_once_for_a_batch(engine: Engine) -> None:
+    """T10: one seam call per ≤10 needs_reply emails, not one per email."""
+    user = str(uuid.uuid4())
+    ids = [
+        _seed_inbox(
+            engine, user,
+            thread_id=f"thread-{n}",
+            subject="Can we meet?",
+            body_plain="Can we meet this week?",
+        )
+        for n in range(3)
+    ]
+    calls: list[str] = []
+
+    def seam(payload: str) -> str:
+        calls.append(payload)
+        request = json.loads(payload)
+        return json.dumps(
+            {entry["email_id"]: f"Draft for {entry['email_id'][:8]}" for entry in request["emails"]}
+        )
+
+    result = run_triage(engine, user_id=user, llm_draft_seam=seam)
+    assert len(calls) == 1, "three drafts must share one batched seam call"
+    assert "<![CDATA[" in calls[0]
+    items = {item["email_id"]: item for item in result["items"]}
+    for email_id in ids:
+        assert items[email_id]["reply_draft"] == f"Draft for {email_id[:8]}"
+
+
+def test_malformed_batch_draft_is_refused_with_note(engine: Engine) -> None:
+    user = str(uuid.uuid4())
+    email_id = _seed_inbox(
+        engine, user, thread_id="t", subject="Question", body_plain="Question for you?"
+    )
+    result = run_triage(engine, user_id=user, llm_draft_seam=lambda _payload: "not json")
+    item = next(i for i in result["items"] if i["email_id"] == email_id)
+    assert item["reply_draft"] is None
+    assert "insufficient context" in item["reasoning"].lower()
+
+
+def test_batch_draft_caps_each_reply_at_150_words() -> None:
+    long_draft = " ".join(f"word{n}" for n in range(400))
+    drafts = draft_replies_batch(
+        [
+            (
+                {"email_id": "e1", "body_plain": "hi", "subject": "s", "sender": "a@b.c"},
+                "context",
+            )
+        ],
+        lambda _payload: json.dumps({"e1": long_draft}),
+    )
+    assert len(drafts["e1"].split()) == 150
 
 
 def test_draft_is_capped_at_150_words(engine: Engine) -> None:

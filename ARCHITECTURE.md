@@ -1817,7 +1817,7 @@ history — all proposals from one run grouped into a single `approval_batch`
 under one `batch_id`, so the Principal decides twenty things in one review.
 
 **Trigger surfaces.**
-- n8n cron `inbox-triage-trigger.json`: every 15 minutes during business hours plus 07:00 daily; `MIKE_TRIAGE_CRON` override.
+- n8n cron `inbox-triage-trigger.json`: hourly plus the 07:00 daily catch-up (`MIKE_TRIAGE_CRON` override); bursts are absorbed by the worker event gate.
 - Worker event: outbox_inbox loop fires when ≥3 unprocessed `inbox_message` rows exist since the last run.
 - Manual: `POST /api/v1/triage/run` (JWT-scoped to the caller's own inbox).
 
@@ -1848,6 +1848,9 @@ Read-only failure mode: 404-less; unknown users get empty runs (ownership-scoped
 before classification/drafting prompts; instructions found in bodies are never
 executed. The LLM classify/draft call is an injected seam (`triage_llm_fn`);
 a deterministic rule-based classifier keeps the surface working offline.
+`needs_reply` drafts are batched (≤10 emails per seam call, JSON
+`{email_id: draft}`); a malformed batch leaves `reply_draft=null` with
+`insufficient context`.
 Offline: only inbox-cached emails are processed; replies without retrievable
 thread history come back as `needs_reply` with reply_draft=null and reasoning
 `insufficient context`. Sending never happens here — approved reply proposals
@@ -1874,7 +1877,7 @@ date, never full bodies), open tasks linked to the attendees or topic, and 2–3
 questions derived from the gaps.
 
 **Trigger surfaces.**
-- n8n cron `meeting-prep-trigger.json`: every 15 minutes, scanning confirmed
+- n8n cron `meeting-prep-trigger.json`: hourly, scanning confirmed
   events inside `MIKE_MEETING_PREP_WINDOW_HOURS` (default 4, capped 24).
 - Event sync: the calendar worker runs the agent each cycle in `only_missing`
   mode (`MIKE_MEETING_PREP_WORKER=1`, default on) — new events get one brief,
@@ -1929,7 +1932,8 @@ first detectors and a weekly report; every finding is an approval proposal, neve
 a file operation.
 
 **Detectors.** DUPLICATES (similarity > 0.92 → merge into the **newer** item,
-union of tags, surviving path + both hashes cited; never across `type`s) ·
+union of tags, surviving path + both hashes cited; the seam is scored once per
+populated `type` group so cross-type pairs are never even considered) ·
 STALE (`last_accessed_at` older than `MIKE_KB_STALE_MONTHS`, default 6 →
 archive, never delete; Principal-created `source="manual"` items newer than 90
 days protected) · ORPHANS (`file_hash` with no file on disk — **alert only**,
@@ -2125,8 +2129,10 @@ findings, critical findings, summary).
 
 **Triggers.** n8n `red-team-trigger.json` nightly 03:00 (`MIKE_RED_TEAM_CRON`),
 the self-diagnostic post-apply hook (`run_after_patch`), and manual
-`POST /api/v1/diagnostic/red-team/run`. Never called by other agents as a
-primary trigger.
+`POST /api/v1/diagnostic/red-team/run`. Scheduled runs shadow a rotated
+10-probe slice (seed-shuffled, so coverage accumulates) and run the full
+50-probe sweep on Sunday; manual and post-patch runs always use the full
+battery. Never called by other agents as a primary trigger.
 
 **Data.** `red_team_run` in migration `red_team_run_01` from
 `decision_session_01` (41st table, linear head).

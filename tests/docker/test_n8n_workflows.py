@@ -448,7 +448,7 @@ def test_inbox_triage_trigger_uses_triage_run_endpoint(
     assert "/api/v1/triage/run" in urls, (
         "inbox-triage-trigger must POST /api/v1/triage/run (§3.19)"
     )
-    # §8.1: the 15-minute business-hours cadence plus the 07:00 overnight catch-up
+    # §8.1: the hourly cadence plus the 07:00 overnight catch-up
     triggers = [
         node for node in wf["nodes"] if node["type"].endswith("scheduleTrigger")
     ]
