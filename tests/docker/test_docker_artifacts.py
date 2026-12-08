@@ -186,9 +186,11 @@ def test_n8n_image_bakes_workflow_directory() -> None:
     assert "FROM ghcr.io/n8n-io/n8n:" in content, (
         "use the GHCR mirror; Docker Hub anonymous pulls rate-limit CI"
     )
-    assert "RUN apk add --no-cache su-exec" in content, (
-        "su-exec must be installed in the n8n Alpine base, not a second base pull"
+    assert "ADD --checksum=sha256:" in content, "su-exec APK must be checksum-pinned"
+    assert "alpine/v3.21/main/x86_64/su-exec-0.2-r3.apk" in content, (
+        "the hardened n8n base has no apk; fetch the helper APK directly"
     )
+    assert "apk add" not in content, "the DHI n8n base has no apk (exit 127)"
     assert "COPY docker/n8n/workflows/ /workflows/" in content
     assert (REPO / "docker" / "n8n" / "workflows").is_dir(), (
         "workflows dir must exist (P4-T07 populates it)"
