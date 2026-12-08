@@ -12,6 +12,12 @@ export default defineConfig({
   server: {
     host: "0.0.0.0",
     port: Number(process.env.PORT ?? 5173),
+    // Optional comma-separated allowlist for hosted preview hostnames.
+    // Keeps the default dev server closed to arbitrary Host headers.
+    allowedHosts: (process.env.VITE_ALLOWED_HOSTS ?? "")
+      .split(",")
+      .map((host) => host.trim())
+      .filter(Boolean),
     proxy: {
       "/api": DEV_API_ORIGIN,
       "/auth": DEV_API_ORIGIN,
