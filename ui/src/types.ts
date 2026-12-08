@@ -18,6 +18,26 @@ export interface ChatMessage {
   created_at: string;
 }
 
+export interface ConversationSummary {
+  id: string;
+  title: string | null;
+  message_count: number;
+  started_at?: string | null;
+  last_message_at?: string | null;
+}
+
+export interface ConversationMessage {
+  id: string;
+  role: string;
+  content: string;
+  channel?: string;
+  created_at?: string | null;
+}
+
+export interface ConversationDetail extends ConversationSummary {
+  messages: ConversationMessage[];
+}
+
 export interface KnowledgeDomain {
   id: string;
   name: string;
