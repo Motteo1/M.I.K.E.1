@@ -437,7 +437,9 @@ def test_n8n_base_image_pinned_in_dockerfile() -> None:
     dockerfile = (REPO / "docker" / "services" / "n8n" / "Dockerfile").read_text(
         encoding="utf-8"
     )
-    assert "FROM n8nio/n8n:" in dockerfile
+    assert "FROM ghcr.io/n8n-io/n8n:" in dockerfile, (
+        "n8n base must come from GHCR to avoid Docker Hub CI rate limits"
+    )
 
 
 @pytest.mark.parametrize("svc", sorted(PINNED))

@@ -11,15 +11,28 @@
 # MIKE_AUTOMATION_TOKEN via `$env` — and drops to the image's `node` user.
 #
 # `/workflows/` is the baked inventory; nothing writes to it at runtime.
+#
+# The base is the GHCR mirror of the official n8n image. Docker Hub's
+# anonymous pull limit (TOOMANYREQUESTS) makes CI flaky; GHCR serves the same
+# release and is reachable from GitHub Actions without credentials.
+#
+# The base is a Docker Hardened Image: it has no `apk`, so the privilege-drop
+# helper comes from Alpine's signed APK fetched over HTTPS and unpacked with
+# busybox tar (both present in the image). This adds no base-image pull, no
+# Docker Hub dependency, and pins the exact helper by checksum.
 
-FROM alpine:3.21 AS suexec
-# su-exec is not in the n8n base image; it lets the root init stage the
-# 0600 secret mounts and then start n8n unprivileged.
-RUN apk add --no-cache su-exec
+FROM ghcr.io/n8n-io/n8n:latest
 
-FROM n8nio/n8n:latest
+# The base image runs as `node`; the init needs root to read the 0600 secret
+# mounts and to install the privilege-drop helper during the build.
+USER root
+ADD --checksum=sha256:d62ba4b9646f537e8bfcf2d57b46b5c7bb1ec0e6f12013c23a1c1f7fc349f3cb \
+    https://dl-cdn.alpinelinux.org/alpine/v3.21/main/x86_64/su-exec-0.2-r3.apk \
+    /tmp/su-exec.apk
+RUN tar -xzf /tmp/su-exec.apk -C / sbin/su-exec \
+    && chmod 755 /sbin/su-exec \
+    && rm /tmp/su-exec.apk
 
-COPY --from=suexec /sbin/su-exec /usr/local/bin/su-exec
 COPY docker/n8n/workflows/ /workflows/
 COPY docker/services/n8n/entrypoint.sh /mike-entrypoint.sh
 RUN chmod 755 /mike-entrypoint.sh
