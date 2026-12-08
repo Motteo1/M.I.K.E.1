@@ -111,6 +111,7 @@ const EMPTY_TASKS: { items: ApiTask[] } = { items: [] };
 const EMPTY_APPROVALS: { items: ApiApproval[] } = { items: [] };
 const EMPTY_TIMELINE: { items: ApiScheduleItem[] } = { items: [] };
 const EMPTY_CONFLICTS: { items: unknown[] } = { items: [] };
+const EMPTY_INTERESTS: { items: Interest[] } = { items: [] };
 const EMPTY_CONVERSATIONS: ConversationSummary[] = [];
 const EMPTY_ANALYTICS: AnalyticsResponse = { metric: "Activity", points: [] };
 const EMPTY_GRAPH: GraphResponse = { nodes: [], edges: [] };
@@ -173,6 +174,11 @@ export function App() {
     EMPTY_CONVERSATIONS,
     authed,
   );
+  const interestsData = useApiData<{ items: Interest[] }>(
+    "/v1/interests",
+    EMPTY_INTERESTS,
+    authed,
+  );
 
   useEffect(() => {
     applyTheme(themeMode);
@@ -194,6 +200,10 @@ export function App() {
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
+
+  useEffect(() => {
+    setInterests(interestsData.data.items);
+  }, [interestsData.data]);
 
   useEffect(() => {
     if (!activeConversationId) {
@@ -238,8 +248,9 @@ export function App() {
     timelineData.reload();
     conflictsData.reload();
     conversationsData.reload();
+    interestsData.reload();
     setChatReload((current) => current + 1);
-  }, [tasksData, approvalsData, timelineData, conflictsData, conversationsData]);
+  }, [tasksData, approvalsData, timelineData, conflictsData, conversationsData, interestsData]);
 
   const changeTheme = useCallback((mode: ThemeMode) => {
     storeThemeMode(mode);
@@ -297,7 +308,8 @@ export function App() {
     approvalsData.error ??
     timelineData.error ??
     conflictsData.error ??
-    conversationsData.error;
+    conversationsData.error ??
+    interestsData.error;
 
   const completeTask = useCallback(
     async (id: string) => {
@@ -796,20 +808,34 @@ export function App() {
             </section>
             <section className="card">
               <h3>Interests and weather</h3>
-              <SettingsPanel
-                interests={interests}
-                weather={weather}
-                onInterestChange={setInterests}
-                onWeatherChange={setWeather}
-              />
-              {interests.length === 0 && (
+              {interestsData.status === "loading" ? (
+                <PanelState status="loading" title="Loading interests…" />
+              ) : interestsData.status === "error" ? (
                 <PanelState
-                  status="empty"
-                  title="No interests configured"
-                  message="The gateway does not expose interest reads or writes yet, so this panel stays local for now."
+                  status="error"
+                  message={interestsData.error ?? undefined}
+                  onRetry={interestsData.reload}
                 />
+              ) : (
+                <>
+                  <SettingsPanel
+                    interests={interests}
+                    weather={weather}
+                    onInterestChange={setInterests}
+                    onWeatherChange={setWeather}
+                  />
+                  {interests.length === 0 && (
+                    <PanelState
+                      status="empty"
+                      title="No interests configured"
+                      message="Approved interest discoveries will appear here."
+                    />
+                  )}
+                </>
               )}
-              <p className="panel-hint">Changes on this panel are local to this browser session for now.</p>
+              <p className="panel-hint">
+                Interest values are read from the gateway; weight edits and weather stay local to this session.
+              </p>
             </section>
           </div>
         )}
