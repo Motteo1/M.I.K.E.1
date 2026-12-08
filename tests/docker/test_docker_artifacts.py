@@ -183,7 +183,12 @@ def test_caddyfile_proxies_api_and_serves_spa() -> None:
 
 def test_n8n_image_bakes_workflow_directory() -> None:
     content = (SERVICES_DIR / "n8n" / "Dockerfile").read_text(encoding="utf-8")
-    assert "FROM n8nio/n8n:" in content
+    assert "FROM ghcr.io/n8n-io/n8n:" in content, (
+        "use the GHCR mirror; Docker Hub anonymous pulls rate-limit CI"
+    )
+    assert "RUN apk add --no-cache su-exec" in content, (
+        "su-exec must be installed in the n8n Alpine base, not a second base pull"
+    )
     assert "COPY docker/n8n/workflows/ /workflows/" in content
     assert (REPO / "docker" / "n8n" / "workflows").is_dir(), (
         "workflows dir must exist (P4-T07 populates it)"

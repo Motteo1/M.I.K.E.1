@@ -11,15 +11,20 @@
 # MIKE_AUTOMATION_TOKEN via `$env` — and drops to the image's `node` user.
 #
 # `/workflows/` is the baked inventory; nothing writes to it at runtime.
+#
+# The base is the GHCR mirror of the official n8n image. Docker Hub's
+# anonymous pull limit (TOOMANYREQUESTS) makes CI flaky; GHCR serves the same
+# release and is reachable from GitHub Actions without credentials. su-exec is
+# installed in that same Alpine base, so there is no second base-image pull and
+# the helper is ABI-matched to the image.
 
-FROM alpine:3.21 AS suexec
-# su-exec is not in the n8n base image; it lets the root init stage the
-# 0600 secret mounts and then start n8n unprivileged.
+FROM ghcr.io/n8n-io/n8n:latest
+
+# The base image runs as `node`; the init needs root to read the 0600 secret
+# mounts and to install the privilege-drop helper during the build.
+USER root
 RUN apk add --no-cache su-exec
 
-FROM n8nio/n8n:latest
-
-COPY --from=suexec /sbin/su-exec /usr/local/bin/su-exec
 COPY docker/n8n/workflows/ /workflows/
 COPY docker/services/n8n/entrypoint.sh /mike-entrypoint.sh
 RUN chmod 755 /mike-entrypoint.sh
