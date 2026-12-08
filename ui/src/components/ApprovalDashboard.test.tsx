@@ -73,6 +73,31 @@ describe("ApprovalDashboard", () => {
     expect(screen.getByTestId("approval-card-solo")).toBeInTheDocument();
   });
 
+  it("emits batch decisions with the batch id and its requests", async () => {
+    const onApproveBatch = vi.fn();
+    const onRejectBatch = vi.fn();
+    const batched = [
+      req({ id: "b1", batch_id: "batch-7" }),
+      req({ id: "b2", batch_id: "batch-7" }),
+    ];
+    render(
+      <ApprovalDashboard
+        requests={batched}
+        onApprove={() => {}}
+        onReject={() => {}}
+        onApproveBatch={onApproveBatch}
+        onRejectBatch={onRejectBatch}
+      />,
+    );
+    const batch = screen.getByTestId("batch-batch-7");
+
+    await userEvent.click(within(batch).getByRole("button", { name: /approve all/i }));
+    await userEvent.click(within(batch).getByRole("button", { name: /reject all/i }));
+
+    expect(onApproveBatch).toHaveBeenCalledWith("batch-7", batched);
+    expect(onRejectBatch).toHaveBeenCalledWith("batch-7", batched);
+  });
+
   it("emits onApprove with the request id when approve is clicked", async () => {
     const onApprove = vi.fn();
     render(

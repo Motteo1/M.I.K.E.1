@@ -21,6 +21,7 @@ function defaultResponse(path: string): unknown {
   }
   if (path.startsWith("/v1/approvals")) return { items: [] };
   if (path === "/v1/conversations") return [];
+  if (path === "/v1/diagnostic/runs") return [];
   if (path.startsWith("/v1/conversations/")) {
     return {
       id: "c1",
@@ -142,6 +143,64 @@ describe("App shell", () => {
         expect.objectContaining({
           method: "POST",
           body: JSON.stringify({ password: "secret" }),
+        }),
+      ),
+    );
+  });
+
+  it("approves every request in a batch through the batch endpoint", async () => {
+    apiFetchMock.mockImplementation(async (path: string) => {
+      if (path.startsWith("/v1/approvals")) {
+        const item = {
+          action_type: "send_email",
+          tier: 2,
+          status: "pending",
+          summary: "Send the draft",
+          risk_score: 0.5,
+          urgency_score: 0.4,
+          scope_score: 0.3,
+          created_at: "2026-12-08T00:00:00Z",
+        };
+        return {
+          items: [
+            { ...item, id: "b1", batch_id: "batch-7" },
+            { ...item, id: "b2", batch_id: "batch-7", summary: "Send the follow-up" },
+          ],
+        };
+      }
+      return defaultResponse(path);
+    });
+
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("tab", { name: /Approvals/ }));
+    await user.click(await screen.findByRole("button", { name: /approve all/i }));
+    await user.type(screen.getByLabelText(/account password/i), "secret");
+    await user.click(screen.getByRole("button", { name: /approve request/i }));
+
+    await waitFor(() =>
+      expect(apiFetchMock).toHaveBeenCalledWith(
+        "/v1/batches/batch-7/approve-all",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ password: "secret" }),
+        }),
+      ),
+    );
+  });
+
+  it("starts a manual diagnostic run", async () => {
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("tab", { name: "Diagnostics" }));
+    await user.click(await screen.findByRole("button", { name: /run diagnostic/i }));
+
+    await waitFor(() =>
+      expect(apiFetchMock).toHaveBeenCalledWith(
+        "/v1/diagnostic/run",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ trigger: "manual" }),
         }),
       ),
     );

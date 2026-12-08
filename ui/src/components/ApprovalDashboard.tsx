@@ -4,6 +4,8 @@ interface Props {
   requests: ApprovalRequest[];
   onApprove: (id: string) => void;
   onReject: (id: string) => void;
+  onApproveBatch?: (batchId: string, items: ApprovalRequest[]) => void;
+  onRejectBatch?: (batchId: string, items: ApprovalRequest[]) => void;
 }
 
 const TIER_LABEL: Record<number, string> = {
@@ -90,13 +92,33 @@ function groupByBatch(
   return [...grouped, { batchId: null, items: solo }];
 }
 
-export function ApprovalDashboard({ requests, onApprove, onReject }: Props) {
+export function ApprovalDashboard({
+  requests,
+  onApprove,
+  onReject,
+  onApproveBatch,
+  onRejectBatch,
+}: Props) {
   return (
     <section className="approval-dashboard" aria-label="Approval dashboard">
       {groupByBatch(requests).map(({ batchId, items }) =>
         batchId ? (
           <div key={batchId} className="batch" data-testid={`batch-${batchId}`}>
             <h3>Batch ({items.length} requests)</h3>
+            {(onApproveBatch || onRejectBatch) && (
+              <div className="batch-actions">
+                {onRejectBatch && (
+                  <button type="button" onClick={() => onRejectBatch(batchId, items)}>
+                    Reject all
+                  </button>
+                )}
+                {onApproveBatch && (
+                  <button type="button" onClick={() => onApproveBatch(batchId, items)}>
+                    Approve all
+                  </button>
+                )}
+              </div>
+            )}
             {items.map((r) => (
               <ApprovalCard key={r.id} req={r} onApprove={onApprove} onReject={onReject} />
             ))}

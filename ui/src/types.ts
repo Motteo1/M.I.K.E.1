@@ -109,7 +109,7 @@ export interface CodeReviewFinding {
 export interface AgentPlanStep {
   index: number;
   title: string;
-  status: "pending" | "awaiting_approval" | "running" | "completed" | "failed";
+  status: "pending" | "awaiting_approval" | "running" | "completed" | "failed" | "skipped";
   min_tier: Tier;
 }
 
@@ -119,4 +119,52 @@ export interface TraceRecord {
   level: "debug" | "info" | "warn" | "error";
   event: string;
   timestamp: string;
+}
+
+export interface CodeReviewResultFinding {
+  severity: string;
+  file: string;
+  line: number;
+  title: string;
+  recommendation: string;
+  code_snippet?: string;
+}
+
+export interface CodeReviewResult {
+  review_id: string;
+  tool_id: string;
+  commit_hash: string;
+  reviewer: string;
+  overall_score: number;
+  findings: CodeReviewResultFinding[];
+  severity_distribution: Record<string, number>;
+  summary: string;
+}
+
+export interface PlanStepPayload {
+  index: number;
+  title: string;
+  status: string;
+  min_approval_tier?: number;
+}
+
+export interface AgentPlanResult {
+  plan_id: string;
+  title: string;
+  status: string;
+  overall_progress: number;
+  steps: PlanStepPayload[];
+  created_at: string;
+}
+
+export interface DiagnosticRun {
+  id: string;
+  trigger: string;
+  services_scanned: string[];
+  scanners_run: string[];
+  started_at?: string | null;
+  completed_at?: string | null;
+  total_findings: number;
+  critical_findings: number;
+  overall_status: string;
 }

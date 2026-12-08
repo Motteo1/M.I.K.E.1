@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { UNAUTHORIZED_EVENT, apiFetch, isAuthenticated, logout } from "./api";
-import { AgentPlanSteps } from "./components/AgentPlanSteps";
 import { AnalyticsCharts } from "./components/AnalyticsCharts";
 import { ApprovalDashboard } from "./components/ApprovalDashboard";
 import {
@@ -9,14 +8,16 @@ import {
 } from "./components/ApprovalDecisionDialog";
 import { CalendarPanel } from "./components/CalendarPanel";
 import { Chat } from "./components/Chat";
-import { CodeReviewFindings } from "./components/CodeReviewFindings";
+import { CodeReviewRunner } from "./components/CodeReviewRunner";
 import { ConversationList } from "./components/ConversationList";
+import { DiagnosticRuns } from "./components/DiagnosticRuns";
 import { DebugPanel } from "./components/DebugPanel";
 import { DomainBrowser } from "./components/DomainBrowser";
 import { FeedbackSearch } from "./components/FeedbackSearch";
 import { GraphViz } from "./components/GraphViz";
 import { LoginScreen } from "./components/LoginScreen";
 import { PanelState } from "./components/PanelState";
+import { PlannerPanel } from "./components/PlannerPanel";
 import { ReminderBell } from "./components/ReminderBell";
 import { SchedulePanel } from "./components/SchedulePanel";
 import { SettingsPanel } from "./components/SettingsPanel";
@@ -27,6 +28,7 @@ import { ThemeToggle } from "./components/ThemeToggle";
 import { TodayPanel } from "./components/TodayPanel";
 import { UploadWidget } from "./components/UploadWidget";
 import { useApiData } from "./hooks/useApiData";
+import { useOnlineStatus } from "./hooks/useOnlineStatus";
 import {
   applyTheme,
   readThemeMode,
@@ -34,13 +36,16 @@ import {
   type ThemeMode,
 } from "./theme";
 import type {
+  AgentPlanResult,
   ApprovalRequest,
   AnalyticsResponse,
   CalendarEvent,
   ChatMessage,
+  CodeReviewResult,
   ConversationDetail,
   ConversationMessage,
   ConversationSummary,
+  DiagnosticRun,
   GraphResponse,
   Interest,
   Task,
@@ -77,6 +82,7 @@ interface ApiChatReply {
 interface DecisionState {
   request: ApprovalRequest;
   action: "approve" | "reject";
+  batchId?: string;
 }
 
 type ChatStatus = "idle" | "loading" | "ready" | "error";
@@ -113,6 +119,7 @@ const EMPTY_TIMELINE: { items: ApiScheduleItem[] } = { items: [] };
 const EMPTY_CONFLICTS: { items: unknown[] } = { items: [] };
 const EMPTY_INTERESTS: { items: Interest[] } = { items: [] };
 const EMPTY_CONVERSATIONS: ConversationSummary[] = [];
+const EMPTY_DIAGNOSTICS: DiagnosticRun[] = [];
 const EMPTY_ANALYTICS: AnalyticsResponse = { metric: "Activity", points: [] };
 const EMPTY_GRAPH: GraphResponse = { nodes: [], edges: [] };
 
@@ -151,6 +158,15 @@ export function App() {
   const [decisionBusy, setDecisionBusy] = useState(false);
   const [taskBusy, setTaskBusy] = useState(false);
   const [taskError, setTaskError] = useState<string | null>(null);
+  const [review, setReview] = useState<CodeReviewResult | null>(null);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [plan, setPlan] = useState<AgentPlanResult | null>(null);
+  const [planBusy, setPlanBusy] = useState(false);
+  const [planError, setPlanError] = useState<string | null>(null);
+  const [diagnosticBusy, setDiagnosticBusy] = useState(false);
+  const [diagnosticError, setDiagnosticError] = useState<string | null>(null);
+  const online = useOnlineStatus();
   const [toolNotice, setToolNotice] = useState<string | null>(null);
 
   const tasksData = useApiData<{ items: ApiTask[] }>("/v1/tasks", EMPTY_TASKS, authed);
@@ -177,6 +193,11 @@ export function App() {
   const interestsData = useApiData<{ items: Interest[] }>(
     "/v1/interests",
     EMPTY_INTERESTS,
+    authed,
+  );
+  const diagnosticsData = useApiData<DiagnosticRun[]>(
+    "/v1/diagnostic/runs",
+    EMPTY_DIAGNOSTICS,
     authed,
   );
 
@@ -249,8 +270,17 @@ export function App() {
     conflictsData.reload();
     conversationsData.reload();
     interestsData.reload();
+    diagnosticsData.reload();
     setChatReload((current) => current + 1);
-  }, [tasksData, approvalsData, timelineData, conflictsData, conversationsData, interestsData]);
+  }, [
+    tasksData,
+    approvalsData,
+    timelineData,
+    conflictsData,
+    conversationsData,
+    interestsData,
+    diagnosticsData,
+  ]);
 
   const changeTheme = useCallback((mode: ThemeMode) => {
     storeThemeMode(mode);
@@ -309,7 +339,8 @@ export function App() {
     timelineData.error ??
     conflictsData.error ??
     conversationsData.error ??
-    interestsData.error;
+    interestsData.error ??
+    diagnosticsData.error;
 
   const completeTask = useCallback(
     async (id: string) => {
@@ -356,12 +387,38 @@ export function App() {
     setDecision({ request, action });
   }, []);
 
+  const openBatchDecision = useCallback(
+    (batchId: string, items: ApprovalRequest[], action: "approve" | "reject") => {
+      const strongest = items.reduce((best, item) => (item.tier > best.tier ? item : best), items[0]);
+      if (!strongest) return;
+      setActionError(null);
+      setDecision({
+        request: {
+          ...strongest,
+          id: batchId,
+          summary: `${items.length} requests in this batch — ${strongest.summary}`,
+        },
+        action,
+        batchId,
+      });
+    },
+    [],
+  );
+
   const decide = useCallback(
-    async (id: string, action: "approve" | "reject", factors: DecisionFactors = {}) => {
+    async (
+      id: string,
+      action: "approve" | "reject",
+      factors: DecisionFactors = {},
+      batchId?: string,
+    ) => {
       setDecisionBusy(true);
       setActionError(null);
       try {
-        await apiFetch(`/v1/approvals/${id}/${action}`, {
+        const path = batchId
+          ? `/v1/batches/${batchId}/${action}-all`
+          : `/v1/approvals/${id}/${action}`;
+        await apiFetch(path, {
           method: "POST",
           body: JSON.stringify(factors),
         });
@@ -375,6 +432,57 @@ export function App() {
     },
     [approvalsData],
   );
+
+  const runReview = useCallback(async (input: { toolId: string; jobId?: string }) => {
+    setReviewBusy(true);
+    setReviewError(null);
+    try {
+      const result = await apiFetch<CodeReviewResult>("/v1/code-review/run", {
+        method: "POST",
+        body: JSON.stringify({
+          tool_id: input.toolId,
+          ...(input.jobId ? { job_id: input.jobId } : {}),
+        }),
+      });
+      setReview(result);
+    } catch (err) {
+      setReviewError(err instanceof Error ? err.message : "Code review failed");
+    } finally {
+      setReviewBusy(false);
+    }
+  }, []);
+
+  const createPlan = useCallback(async (goal: string) => {
+    setPlanBusy(true);
+    setPlanError(null);
+    try {
+      const result = await apiFetch<AgentPlanResult>("/v1/agent/plan", {
+        method: "POST",
+        body: JSON.stringify({ goal }),
+      });
+      setPlan(result);
+    } catch (err) {
+      setPlanError(err instanceof Error ? err.message : "Could not create the plan");
+    } finally {
+      setPlanBusy(false);
+    }
+  }, []);
+
+  const runDiagnostic = useCallback(async () => {
+    setDiagnosticBusy(true);
+    setDiagnosticError(null);
+    try {
+      await apiFetch("/v1/diagnostic/run", {
+        method: "POST",
+        body: JSON.stringify({ trigger: "manual" }),
+      });
+      diagnosticsData.reload();
+    } catch (err) {
+      setDiagnosticError(err instanceof Error ? err.message : "Could not start diagnostics");
+    } finally {
+      setDiagnosticBusy(false);
+    }
+  }, [diagnosticsData]);
 
   const send = useCallback(
     async (content: string) => {
@@ -470,8 +578,11 @@ export function App() {
           </div>
         </div>
         <div className="app-header-actions">
-          <span className="status-pill" title="Everything stays on this machine">
-            Offline-first
+          <span
+            className={`status-pill${online ? "" : " status-pill-offline"}`}
+            title={online ? "Network available" : "Offline mode"}
+          >
+            {online ? "Online" : "Offline"}
           </span>
           <ThemeToggle mode={themeMode} onChange={changeTheme} />
           <ReminderBell />
@@ -485,6 +596,12 @@ export function App() {
       </header>
 
       <Tabs tabs={tabs} active={tab} onChange={navigate} ariaLabel="Mike sections" />
+
+      {!online && (
+        <div className="app-alert app-alert-offline" role="status">
+          <span>You are offline. Cached data stays visible; writes will fail until the connection returns.</span>
+        </div>
+      )}
 
       {loadError && (
         <div className="app-alert" role="alert">
@@ -621,6 +738,8 @@ export function App() {
                   const request = requests.find((entry) => entry.id === id);
                   if (request) openDecision(request, "reject");
                 }}
+                onApproveBatch={(batchId, items) => openBatchDecision(batchId, items, "approve")}
+                onRejectBatch={(batchId, items) => openBatchDecision(batchId, items, "reject")}
               />
             )}
           </div>
@@ -740,14 +859,22 @@ export function App() {
               </section>
               <section className="card">
                 <h3>Code review</h3>
-                <CodeReviewFindings findings={[]} />
-                <p className="panel-hint">Findings are returned only by a review run; there is no list endpoint.</p>
+                <CodeReviewRunner
+                  result={review}
+                  busy={reviewBusy}
+                  error={reviewError}
+                  onRun={(input) => void runReview(input)}
+                />
               </section>
             </div>
             <section className="card">
               <h3>Agent plan</h3>
-              <AgentPlanSteps steps={[]} />
-              <p className="panel-hint">The gateway does not expose an agent-plan list yet.</p>
+              <PlannerPanel
+                plan={plan}
+                busy={planBusy}
+                error={planError}
+                onCreate={(goal) => void createPlan(goal)}
+              />
             </section>
           </div>
         )}
@@ -850,6 +977,16 @@ export function App() {
               </div>
             </div>
             <section className="card">
+              <DiagnosticRuns
+                runs={diagnosticsData.data}
+                status={diagnosticsData.status}
+                error={diagnosticError ?? diagnosticsData.error}
+                busy={diagnosticBusy}
+                onRun={() => void runDiagnostic()}
+                onRefresh={diagnosticsData.reload}
+              />
+            </section>
+            <section className="card">
               <DebugPanel traces={[]} userTier={0} />
               <p className="panel-hint">
                 Trace reads are not exposed by the gateway; the debug panel remains Tier 3-gated.
@@ -869,7 +1006,9 @@ export function App() {
             setDecision(null);
             setActionError(null);
           }}
-          onConfirm={(factors) => void decide(decision.request.id, decision.action, factors)}
+          onConfirm={(factors) =>
+            void decide(decision.request.id, decision.action, factors, decision.batchId)
+          }
         />
       )}
     </main>

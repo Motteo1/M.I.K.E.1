@@ -75,6 +75,23 @@ describe("ApprovalDecisionDialog", () => {
     expect(onConfirm).toHaveBeenCalledWith({});
   });
 
+  it("keeps keyboard focus inside the modal", async () => {
+    render(
+      <ApprovalDecisionDialog
+        request={request({ tier: 2 })}
+        action="approve"
+        onCancel={() => {}}
+        onConfirm={() => {}}
+      />,
+    );
+    const dialog = screen.getByRole("dialog");
+    const user = userEvent.setup();
+
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    for (let i = 0; i < 8; i += 1) await user.tab();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+  });
+
   it("rejects without factors after confirmation", async () => {
     const onConfirm = vi.fn();
     render(

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
 import type { ApprovalRequest } from "../types";
 
 export interface DecisionFactors {
@@ -35,6 +36,7 @@ export function ApprovalDecisionDialog({
   const [pin, setPin] = useState("");
   const [totp, setTotp] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const firstFieldRef = useRef<HTMLInputElement | null>(null);
   const confirmRef = useRef<HTMLButtonElement | null>(null);
 
@@ -43,11 +45,13 @@ export function ApprovalDecisionDialog({
   const needsTier3 = isApprove && request.tier >= 3;
 
   useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
     if (needsTier2 || needsTier3) {
       firstFieldRef.current?.focus();
     } else {
       confirmRef.current?.focus();
     }
+    return () => previous?.focus?.();
   }, [needsTier2, needsTier3]);
 
   useEffect(() => {
@@ -92,13 +96,33 @@ export function ApprovalDecisionDialog({
 
   const shownError = localError ?? error ?? null;
 
+  const trapTab = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Tab") return;
+    const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href]',
+    );
+    if (!focusable || focusable.length === 0) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
   return (
     <div className="dialog-backdrop">
       <div
+        ref={dialogRef}
         className="dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="approval-dialog-title"
+        aria-describedby="approval-dialog-summary"
+        onKeyDown={trapTab}
       >
         <header className="dialog-header">
           <div>
@@ -108,7 +132,9 @@ export function ApprovalDecisionDialog({
           <span className="action-type">{request.action_type}</span>
         </header>
 
-        <p className="dialog-summary">{request.summary}</p>
+        <p className="dialog-summary" id="approval-dialog-summary">
+          {request.summary}
+        </p>
 
         {!isApprove && (
           <p className="dialog-note">Rejecting is final for this request. You can ask Mike to propose it again.</p>
