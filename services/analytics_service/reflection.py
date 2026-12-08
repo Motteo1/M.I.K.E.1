@@ -25,6 +25,8 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
 
+from mike_common.timeutil import period_bounds
+
 if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
 
@@ -56,23 +58,6 @@ def detect_reflection_trigger(text: str) -> bool:
     """Deterministic chat-trigger heuristic (§8.4; no LLM in the chat path)."""
     lowered = " ".join(str(text or "").lower().split())
     return any(phrase in lowered for phrase in _TRIGGER_PHRASES)
-
-
-def _as_utc(value: datetime) -> datetime:
-    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
-
-
-def period_bounds(period: str, now: datetime) -> tuple[datetime, datetime]:
-    """UTC window for ``day`` (today) or ``week`` (this ISO week, Mon-Sun)."""
-    if period not in PERIODS:
-        raise ValueError(f"invalid period: {period!r}")
-    today = now.astimezone(UTC).date()
-    if period == DAY:
-        start = datetime(today.year, today.month, today.day, tzinfo=UTC)
-        return start, start + timedelta(days=1)
-    monday = today - timedelta(days=today.weekday())
-    start = datetime(monday.year, monday.month, monday.day, tzinfo=UTC)
-    return start, start + timedelta(days=7)
 
 
 # ── Aggregation ─────────────────────────────────────────────────────────────

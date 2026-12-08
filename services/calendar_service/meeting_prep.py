@@ -37,6 +37,7 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
 
+from mike_common.timeutil import as_utc as _as_utc
 from services.calendar_service.reminders import ReminderNotification
 
 if TYPE_CHECKING:
@@ -93,10 +94,6 @@ def prep_window_hours() -> float:
     except ValueError:
         return DEFAULT_WINDOW_HOURS
     return min(max(value, 0.25), MAX_WINDOW_HOURS)
-
-
-def _as_utc(value: datetime) -> datetime:
-    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 
 # ── Window selection ────────────────────────────────────────────────────────

@@ -46,11 +46,9 @@ def detect_weekly_review_trigger(text: str) -> str | None:
 
 def period_bounds(now: datetime) -> tuple[datetime, datetime]:
     """UTC Monday 00:00 → next Monday 00:00 for *now*'s ISO week."""
-    reference = now.astimezone(UTC)
-    start = datetime(reference.year, reference.month, reference.day, tzinfo=UTC) - timedelta(
-        days=reference.weekday()
-    )
-    return start, start + timedelta(days=7)
+    from mike_common.timeutil import period_bounds as _period_bounds
+
+    return _period_bounds("week", now)
 
 
 def _rows(engine: Engine, table: str, user_id: str) -> list[Any]:

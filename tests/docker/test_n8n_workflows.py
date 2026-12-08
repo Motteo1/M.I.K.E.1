@@ -278,13 +278,18 @@ def _http_nodes(wf: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+def _normalise_url(url: str) -> str:
+    """n8n expression URLs start with '='; strip it for host/path checks."""
+    return url[1:] if url.startswith("=") else url
+
+
 def _urls(wf: dict[str, Any]) -> list[tuple[str, str]]:
     """(node_name, url) for every HTTP node with a full-URL parameter."""
     pairs: list[tuple[str, str]] = []
     for node in wf["nodes"]:
         url = _params(node).get("url")
         if isinstance(url, str) and url:
-            pairs.append((node["name"], url))
+            pairs.append((node["name"], _normalise_url(url)))
     return pairs
 
 
@@ -327,6 +332,7 @@ def test_http_paths_are_documented_api_v1_endpoints(workflows: dict[str, Any]) -
         "GET /api/v1/interests",
         # §3.6 builder
         "POST /api/v1/builder/request",
+        "GET /api/v1/builder/jobs",
         "GET /api/v1/builder/jobs/{id}",
         # §3.8 calendar
         "GET /api/v1/calendar/events",
@@ -360,6 +366,7 @@ def test_http_paths_are_documented_api_v1_endpoints(workflows: dict[str, Any]) -
             url = _params(node).get("url")
             if not (isinstance(url, str) and url):
                 continue  # webhooks expose parameters.path, not url
+            url = _normalise_url(url)
             # Method + path must BOTH match a documented endpoint (n8n's
             # default method is GET when parameters.method is absent).
             method = str(_params(node).get("method", "GET")).upper()
@@ -383,7 +390,7 @@ def test_builder_integration_uses_correct_builder_endpoints(
     assert any("/api/v1/builder/request" in u for u in urls), (
         "builder-integration must POST /api/v1/builder/request (§3.6)"
     )
-    assert any("/api/v1/builder/jobs/{id}" in u for u in urls), (
+    assert any("/api/v1/builder/jobs/" in u for u in urls), (
         "builder-integration must poll GET /api/v1/builder/jobs/{id} (§3.6)"
     )
 
@@ -441,7 +448,7 @@ def test_inbox_triage_trigger_uses_triage_run_endpoint(
     assert "/api/v1/triage/run" in urls, (
         "inbox-triage-trigger must POST /api/v1/triage/run (§3.19)"
     )
-    # §8.1: the 15-minute business-hours cadence plus the 07:00 overnight catch-up
+    # §8.1: the hourly cadence plus the 07:00 overnight catch-up
     triggers = [
         node for node in wf["nodes"] if node["type"].endswith("scheduleTrigger")
     ]
@@ -551,8 +558,12 @@ def test_no_high_entropy_literals_in_workflows() -> None:
     for path in sorted(WORKFLOWS_DIR.glob("*.json")):
         blob = path.read_text(encoding="utf-8")
         for literal in re.findall(r'"([^"\s]{24,})"', blob):
-            if re.match(r"https?://", literal) or literal.startswith("n8n-nodes-base."):
-                continue  # URLs and node-type identifiers are not credentials
+            if (
+                re.match(r"=?(https?://)", literal)
+                or literal.startswith("n8n-nodes-base.")
+                or "{{" in literal
+            ):
+                continue  # URLs, expression templates and node types are not credentials
             assert entropy(literal) <= 4.2, (
                 f"{path.name}: high-entropy literal looks like an emitted credential"
             )
@@ -630,7 +641,7 @@ def test_builder_integration_polls_job_status(workflows: dict[str, Any]) -> None
         for node in wf["nodes"]
     )
     urls = " ".join(url for _, url in _urls(wf))
-    assert "/api/v1/builder/jobs/{id}" in urls and has_poll, (
+    assert "/api/v1/builder/jobs/" in urls and has_poll, (
         "builder flow must poll job status with a wait node (§3.6 lifecycle)"
     )
 
@@ -641,8 +652,16 @@ def test_code_review_trigger_reads_completed_builds(
     """code-review-trigger watches builder jobs and fires reviews after deploy."""
     wf = workflows["code-review-trigger.json"]
     urls = " ".join(url for _, url in _urls(wf))
-    assert "/api/v1/builder/jobs/{id}" in urls, (
-        "trigger must observe builder job state (§3.6 → §3.13 chain)"
+    assert "/api/v1/builder/jobs?status=deployed" in urls, (
+        "trigger must list deployed builder jobs (§3.6 → §3.13 chain)"
+    )
+    review = next(n for n in wf["nodes"] if n["name"] == "Run Code Review")
+    body = {
+        p["name"]: p["value"]
+        for p in review["parameters"]["bodyParameters"]["parameters"]
+    }
+    assert "$json.job_id" in body["job_id"], (
+        "review must forward the job id so the gateway can find staged output"
     )
 
 

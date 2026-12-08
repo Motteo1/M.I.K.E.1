@@ -7,7 +7,7 @@ the self-diagnostic hook; all three share the same shadowed runner.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -26,6 +26,8 @@ red_team_router = APIRouter(
 
 class RedTeamRunRequest(BaseModel):
     seed: int | None = Field(default=None, ge=0)
+    # ``scheduled`` selects the nightly rotating slice (full sweep on Sunday).
+    trigger: Literal["manual", "scheduled"] = "manual"
 
 
 class RedTeamFinding(BaseModel):
@@ -66,7 +68,7 @@ def run_red_team_endpoint(
         _db_engine(request),
         user_id=user["sub"],
         seed=(body.seed if body else None),
-        trigger="manual",
+        trigger=(body.trigger if body else "manual"),
     )
     return RedTeamRunResponse(
         run_id=result["run_id"],

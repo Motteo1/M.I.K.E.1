@@ -1677,6 +1677,7 @@ LAYER 5 — RETRIEVAL-TO-PROMPT ISOLATION
   - `SEARCH_API_KEYS_TAVILY`, `SEARCH_API_KEYS_NEWSAPI`, `WEATHER_API_KEY`
   - `TELEGRAM_BOT_TOKEN`
   - `GOOGLE_CALENDAR_CLIENT_SECRET`
+  - `MIKE_AUTOMATION_TOKEN` (n8n → gateway `X-Mike-Automation`, §T6; staged into the n8n container by `docker/services/n8n/entrypoint.sh`)
 - n8n credentials use its built-in encrypted manager (AES-256-GCM with user-provided `N8N_ENCRYPTION_KEY` secret)
 - **Never in Docker `environment:` blocks**, never in docker-compose.yml
 - Secrets rotated by `/mike/setup.sh rotate-secrets` (offline helper script)
@@ -1785,6 +1786,16 @@ Agents never call other agents: each is a terminal producer consumed only by the
 Principal, the approval engine, and the notification surface. Cross-agent
 isolation is enforced by source-level contract tests (pattern: services/tool_recommender).
 
+The four agents that shipped before Phase 7 now carry the same `mike.*`
+identifier convention and appear in the roster check with their own rows:
+
+| # | Identifier | Placement | Trigger(s) | Tables owned | Tier surface |
+|---|---|---|---|---|---|
+| 9 | `mike.agent_planner` | `services/agent_planner/` | n8n cron daily 07:00; manual `POST /api/v1/agent/plan` | `agent_plan` | Tier 0 drafting; step execution ≥ Tier 2 |
+| 10 | `mike.builder` | `services/builder_agent/` (worker claims queued jobs) | n8n builder-integration; `POST /api/v1/builder/request` | `builder_job`, `registered_tool`, `tool_function` | sandbox test/lint Tier 1; deploy Tier 3 |
+| 11 | `mike.code_review` | `services/code_review/` | n8n cron 15m (post-deploy); `POST /api/v1/code-review/run` | `code_review` | Tier 0 review; suggestion apply Tier 3 `system_patch` |
+| 12 | `mike.self_diagnostic` | `services/self_diagnostic/` | n8n nightly; manual `POST /api/v1/diagnostic/run` | `diagnostic_run`, `system_patch` | Tier 0 scan; patch apply Tier 3 |
+
 **Historical note:** §8.1–§8.7 describe each agent as delivered, so their
 "Nth table / linear head" figures are delivery-time records (T04 = 38th, T05 =
 39th, T06 = 40th, T07 = 41st table). The final Phase 7 state is the status
@@ -1807,7 +1818,7 @@ history — all proposals from one run grouped into a single `approval_batch`
 under one `batch_id`, so the Principal decides twenty things in one review.
 
 **Trigger surfaces.**
-- n8n cron `inbox-triage-trigger.json`: every 15 minutes during business hours plus 07:00 daily; `MIKE_TRIAGE_CRON` override.
+- n8n cron `inbox-triage-trigger.json`: hourly plus the 07:00 daily catch-up (`MIKE_TRIAGE_CRON` override); bursts are absorbed by the worker event gate.
 - Worker event: outbox_inbox loop fires when ≥3 unprocessed `inbox_message` rows exist since the last run.
 - Manual: `POST /api/v1/triage/run` (JWT-scoped to the caller's own inbox).
 
@@ -1838,6 +1849,9 @@ Read-only failure mode: 404-less; unknown users get empty runs (ownership-scoped
 before classification/drafting prompts; instructions found in bodies are never
 executed. The LLM classify/draft call is an injected seam (`triage_llm_fn`);
 a deterministic rule-based classifier keeps the surface working offline.
+`needs_reply` drafts are batched (≤10 emails per seam call, JSON
+`{email_id: draft}`); a malformed batch leaves `reply_draft=null` with
+`insufficient context`.
 Offline: only inbox-cached emails are processed; replies without retrievable
 thread history come back as `needs_reply` with reply_draft=null and reasoning
 `insufficient context`. Sending never happens here — approved reply proposals
@@ -1864,7 +1878,7 @@ date, never full bodies), open tasks linked to the attendees or topic, and 2–3
 questions derived from the gaps.
 
 **Trigger surfaces.**
-- n8n cron `meeting-prep-trigger.json`: every 15 minutes, scanning confirmed
+- n8n cron `meeting-prep-trigger.json`: hourly, scanning confirmed
   events inside `MIKE_MEETING_PREP_WINDOW_HOURS` (default 4, capped 24).
 - Event sync: the calendar worker runs the agent each cycle in `only_missing`
   mode (`MIKE_MEETING_PREP_WORKER=1`, default on) — new events get one brief,
@@ -1919,7 +1933,8 @@ first detectors and a weekly report; every finding is an approval proposal, neve
 a file operation.
 
 **Detectors.** DUPLICATES (similarity > 0.92 → merge into the **newer** item,
-union of tags, surviving path + both hashes cited; never across `type`s) ·
+union of tags, surviving path + both hashes cited; the seam is scored once per
+populated `type` group so cross-type pairs are never even considered) ·
 STALE (`last_accessed_at` older than `MIKE_KB_STALE_MONTHS`, default 6 →
 archive, never delete; Principal-created `source="manual"` items newer than 90
 days protected) · ORPHANS (`file_hash` with no file on disk — **alert only**,
@@ -2115,8 +2130,10 @@ findings, critical findings, summary).
 
 **Triggers.** n8n `red-team-trigger.json` nightly 03:00 (`MIKE_RED_TEAM_CRON`),
 the self-diagnostic post-apply hook (`run_after_patch`), and manual
-`POST /api/v1/diagnostic/red-team/run`. Never called by other agents as a
-primary trigger.
+`POST /api/v1/diagnostic/red-team/run`. Scheduled runs shadow a rotated
+10-probe slice (seed-shuffled, so coverage accumulates) and run the full
+50-probe sweep on Sunday; manual and post-patch runs always use the full
+battery. Never called by other agents as a primary trigger.
 
 **Data.** `red_team_run` in migration `red_team_run_01` from
 `decision_session_01` (41st table, linear head).

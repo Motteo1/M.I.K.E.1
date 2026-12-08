@@ -31,15 +31,17 @@ from mike_common.db import Base
 from mike_common.security.prompt_injection import escape_external_content
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Mapping, Sequence
 
     from sqlalchemy.engine import Engine
 
 __all__ = [
+    "BATCH_DRAFT_SIZE",
     "CLASSIFICATIONS",
     "MAX_BATCH",
     "TriageError",
     "classify_email",
+    "draft_replies_batch",
     "draft_reply",
     "run_triage",
 ]
@@ -50,6 +52,7 @@ CLASSIFICATIONS: tuple[str, ...] = ("urgent", "needs_reply", "fyi", "spam", "del
 
 #: Batch cap shared with the approval engine (§4.3 batching constant).
 MAX_BATCH = 50
+BATCH_DRAFT_SIZE = 10
 
 #: Labels that may never leave the agent at Tier 1 (§8.1 tier map).
 DESTRUCTIVE_LABELS: frozenset[str] = frozenset({"delete", "purge", "wipe"})
@@ -167,6 +170,51 @@ def draft_reply(
     return _cap_words(llm_fn(payload).strip(), 150)
 
 
+
+def draft_replies_batch(
+    requests: Sequence[tuple[Mapping[str, Any], str]],
+    llm_fn: Callable[[str], str] | None,
+) -> dict[str, str]:
+    """Draft up to ``BATCH_DRAFT_SIZE`` replies in one seam call.
+
+    The seam receives one JSON payload (every body CDATA-wrapped, §4.4 L1) and
+    is asked for ``{email_id: draft}``. A malformed answer yields no drafts,
+    which callers surface as "insufficient context" — it never guesses.
+    """
+    if llm_fn is None or not requests:
+        return {}
+    payload = json.dumps(
+        {
+            "task": "draft one concise reply per email",
+            "emails": [
+                {
+                    "email_id": str(email.get("email_id", "")),
+                    "email": normalize_email_for_llm(email),
+                    "context": context,
+                }
+                for email, context in requests
+            ],
+            "constraints": [
+                "maximum 150 words each",
+                "ground every claim in that email's context",
+                "return one JSON object mapping email_id to draft",
+            ],
+        },
+        sort_keys=True,
+    )
+    try:
+        parsed = json.loads(llm_fn(payload).strip())
+    except (TypeError, ValueError):
+        return {}
+    if not isinstance(parsed, dict):
+        return {}
+    drafts: dict[str, str] = {}
+    for key, value in parsed.items():
+        if isinstance(value, str) and value.strip():
+            drafts[str(key)] = _cap_words(value.strip(), 150)
+    return drafts
+
+
 def _cap_words(text: str, cap: int) -> str:
     words = text.split()
     return " ".join(words[:cap]) if len(words) > cap else text
@@ -221,6 +269,23 @@ def run_triage(
         return engine_result
 
     items = [_triage_one(conn.engine, dict(row), classify_fn, draft_fn, llm_draft_seam, now) for row in rows]
+
+    # T10: one seam call per ≤10 deferred drafts instead of one per email.
+    pending = [item for item in items if "_draft_request" in item]
+    for start in range(0, len(pending), BATCH_DRAFT_SIZE):
+        chunk = pending[start : start + BATCH_DRAFT_SIZE]
+        drafts = draft_replies_batch(
+            [(item["_draft_request"]["email"], item["_draft_request"]["context"]) for item in chunk],
+            llm_draft_seam,
+        )
+        for item in chunk:
+            item.pop("_draft_request", None)
+            draft = drafts.get(item["email_id"])
+            if draft:
+                item["reply_draft"] = draft
+                item["diff"]["reply_draft"] = draft
+            else:
+                item["reasoning"] += "; insufficient context"
 
     batch_id = uuid.uuid4()
     max_tier = max(item["tier"] for item in items)
@@ -340,19 +405,21 @@ def _triage_one(
         reasoning = f"classification={classification}; pii/credentials/routing gate → Tier 2; " + reasoning
 
     reply_draft = None
+    deferred: dict[str, Any] | None = None
     if classification == "needs_reply":
         context = _thread_context(engine, email)
         reply_email = normalize_email_for_llm(email)  # §4.4 L1: wrapped for the seam
         if draft_fn is not None and context:
             reply_draft = _cap_words(str(draft_fn(reply_email, context)).strip(), 150)
         if llm_draft_seam is not None and context and reply_draft is None:
-            reply_draft = _llm_draft(email, context, llm_draft_seam)
-        if reply_draft is None:
+            # T10: batch the seam call across emails (run_triage collects these).
+            deferred = {"email": email, "context": context}
+        if reply_draft is None and deferred is None:
             reasoning += "; insufficient context"
 
     scores = {"risk": risk, "urgency": urgency, "scope": 0.1}
     ttl_hint = f"expires_at={getattr(tier_result, 'expires_at', None)}"
-    return {
+    item = {
         "email_id": email["email_id"],
         "classification": classification,
         "labels": labels,
@@ -371,6 +438,9 @@ def _triage_one(
         },
         "expires_at": getattr(tier_result, "expires_at", None),
     }
+    if deferred is not None:
+        item["_draft_request"] = deferred
+    return item
 
 
 def _routing_gate_enabled(email: Mapping[str, Any]) -> bool:
@@ -400,13 +470,6 @@ def _thread_context(engine: Engine, email: Mapping[str, Any]) -> str:
         for subject, sender, body in rows[:3]:
             parts.append(f"- {sender}: {subject} — {escape_external_content(source='email', content=str(body or ''))}")
     return " | ".join(parts)
-
-
-def _llm_draft(
-    email: Mapping[str, Any], context: str, llm_fn: Callable[[str], str]
-) -> str | None:
-    """Draft via the injected model seam (payload already CDATA-safe)."""
-    return draft_reply(email, context, llm_fn=llm_fn)
 
 
 def _summary(items: list[dict[str, Any]], max_tier: int) -> str:

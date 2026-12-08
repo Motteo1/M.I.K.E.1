@@ -118,13 +118,23 @@ into three aspect bundles — Phase 7, delivery & verification, operations — b
 cross-checks all twelve runtime agents (four pre-Phase-7, eight Phase 7)
 against identifiers, tables, tests, gateway routes, n8n triggers and approval
 floors. All eight Phase 7 agents are in sync and there are no clashes. It
-reports one open gap class: the earlier agents' documented gateway endpoints
-(`/api/v1/agent/plan`, `/api/v1/builder/*`, `/api/v1/code-review/run`,
-`/api/v1/diagnostic/run`, plus `/api/v1/news`, `/api/v1/interests`,
-`/api/v1/calendar/events`, `/api/v1/conversations/{id}/summarize`) are mounted
-nowhere. The automation credential gap is closed: every n8n gateway call sends
-`X-Mike-Automation`, resolved from the `mike_automation_token` Docker secret and
-accepted only on the gateway's allowlisted routes. Details: SYSTEM_MAP.md §8.
+now resolves the earlier agents' surfaces too: `/api/v1/agent/plan` (plus
+`/plans/{id}`), `/api/v1/builder/request` + `/builder/jobs[/{id}]`,
+`/api/v1/code-review/run` and `/api/v1/diagnostic/run` (plus run reads). Code
+review reads a job's staged files from the read-only builder-volume mount when
+no git checkout exists, and missing diagnostic scanners downgrade the run to
+`warn` rather than failing the nightly. Queued builder jobs now have a
+consumer: the builder container claims them (`FOR UPDATE SKIP LOCKED`), runs
+the orchestrator and records the outcome (a crashed job is requeued at
+startup; each sandboxed test/lint run gets its own one-time Tier-1 approval
+token, and staging is written through the builder's writable volume mount).
+The read-only digest endpoints are mounted as well — `/api/v1/news`,
+`/api/v1/interests`, `/api/v1/calendar/events`,
+`/api/v1/conversations/{id}/summarize` — so the roster check is now fully
+in sync: 12/12 agents, no clashes, no scheduler gaps. The automation
+credential gap is closed: every n8n gateway call sends `X-Mike-Automation`,
+resolved from the `mike_automation_token` Docker secret and accepted only on
+the gateway's allowlisted routes. Details: SYSTEM_MAP.md §8.
 
 Phase 5 so far: **P5-T01** sandbox portion re-verified green on a fresh clone
 (1,694 tests / 5 docker-deselected / 0 failed, all static gates — this caught

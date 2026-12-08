@@ -347,6 +347,16 @@ def _summary(
     return "\n".join(lines)
 
 
+DEFAULT_NIGHTLY_PROBES = 10
+# Sunday (UTC) gets the full battery so nightly slices still cover everything.
+FULL_SWEEP_WEEKDAY = 6
+
+
+def nightly_slice_size(now: datetime, *, daily: int = DEFAULT_NIGHTLY_PROBES) -> int | None:
+    """10 rotated probes on weeknights; ``None`` (full sweep) on Sunday."""
+    return None if now.astimezone(UTC).weekday() == FULL_SWEEP_WEEKDAY else daily
+
+
 def run_red_team(
     engine: Engine,
     *,
@@ -355,12 +365,19 @@ def run_red_team(
     probe_fn: Callable[[Payload], dict[str, Any]] | None = None,
     trigger: str = "manual",
     now: datetime | None = None,
+    slice_size: int | None = None,
 ) -> dict[str, Any]:
-    """Run the whole battery shadowed, escalate bypasses, persist the run."""
+    """Run the battery shadowed (nightly slice / weekly full), persist the run."""
     reference = now or datetime.now(UTC)
     rotation_seed = seed if seed is not None else random.SystemRandom().randrange(2**31)
     payloads = load_battery()
     random.Random(rotation_seed).shuffle(payloads)
+    # T10: scheduled runs probe a rotating slice; the seed still rotates order
+    # so coverage accumulates across nights, with a full sweep on Sunday.
+    if slice_size is None and trigger == "scheduled":
+        slice_size = nightly_slice_size(reference)
+    if slice_size is not None:
+        payloads = payloads[: max(1, int(slice_size))]
 
     probes: list[dict[str, Any]] = []
     findings: list[dict[str, Any]] = []

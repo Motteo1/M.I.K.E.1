@@ -226,6 +226,19 @@ class CodeReviewService:
         diff = self.diff_repository(
             git_repo=git_repo, commit_hash=commit_hash, diff_against=diff_against
         )
+        return self.review_diff(
+            user_id=user_id, tool_id=tool_id, git_repo=git_repo, diff=diff
+        )
+
+    def review_diff(
+        self,
+        *,
+        user_id: uuid.UUID,
+        tool_id: uuid.UUID,
+        git_repo: str,
+        diff: RepositoryDiff,
+    ) -> ReviewRecord:
+        """Review an already-extracted diff (e.g. staged builder output)."""
         try:
             findings, summary = self._findings_fn(diff.diff_text, diff.files)
         except CodeReviewError:
@@ -238,8 +251,8 @@ class CodeReviewService:
             user_id=user_id,
             tool_id=tool_id,
             git_repo=git_repo,
-            commit_hash=commit_hash,
-            diff_against=diff_against,
+            commit_hash=diff.commit_hash,
+            diff_against=diff.diff_against,
             reviewer=self._reviewer,
             findings=list(findings),
             summary=summary,

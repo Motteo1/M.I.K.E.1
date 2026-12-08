@@ -47,11 +47,11 @@ WORKER_SERVICES = {
     "telegram-bot",
     "self-diagnostic",
     "calendar-service",
+    "builder-agent",
 }
 KEEPALIVE_SERVICES = {
     "knowledge-graph",
     "agent-planner",
-    "builder-agent",
     "task-service",
     "analytics-service",
     "code-review",
@@ -183,7 +183,14 @@ def test_caddyfile_proxies_api_and_serves_spa() -> None:
 
 def test_n8n_image_bakes_workflow_directory() -> None:
     content = (SERVICES_DIR / "n8n" / "Dockerfile").read_text(encoding="utf-8")
-    assert "FROM n8nio/n8n:" in content
+    assert "FROM ghcr.io/n8n-io/n8n:" in content, (
+        "use the GHCR mirror; Docker Hub anonymous pulls rate-limit CI"
+    )
+    assert "ADD --checksum=sha256:" in content, "su-exec APK must be checksum-pinned"
+    assert "alpine/v3.21/main/x86_64/su-exec-0.2-r3.apk" in content, (
+        "the hardened n8n base has no apk; fetch the helper APK directly"
+    )
+    assert "apk add" not in content, "the DHI n8n base has no apk (exit 127)"
     assert "COPY docker/n8n/workflows/ /workflows/" in content
     assert (REPO / "docker" / "n8n" / "workflows").is_dir(), (
         "workflows dir must exist (P4-T07 populates it)"
