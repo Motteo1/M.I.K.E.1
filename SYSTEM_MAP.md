@@ -272,7 +272,7 @@ Code review now has a reachable source in the deployed topology: the gateway
 mounts the builder workspace read-only at `/workspace_in`, and a job's
 `staging_dir` is reviewed as added files (`commit_hash` `staging-<digest>`)
 when it is not a git checkout; reviews are idempotent per tool+commit so the
-hourly trigger cannot double-review. Diagnostics skip an unavailable
+15-minute trigger cannot double-review. Diagnostics skip an unavailable
 scanner instead of failing the run: with no scanner available the run
 finalises `warn` (empty `scanners_run`), never `fail`.
 
