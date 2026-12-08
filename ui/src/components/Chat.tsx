@@ -4,9 +4,10 @@ import type { ChatMessage } from "../types";
 interface Props {
   messages: ChatMessage[];
   onSend: (content: string) => void;
+  busy?: boolean;
 }
 
-export function Chat({ messages, onSend }: Props) {
+export function Chat({ messages, onSend, busy = false }: Props) {
   const [draft, setDraft] = useState("");
 
   const submit = () => {
@@ -38,7 +39,9 @@ export function Chat({ messages, onSend }: Props) {
           placeholder="Ask Mike anything…"
           aria-label="Message"
         />
-        <button type="submit">Send</button>
+        <button type="submit" disabled={busy}>
+          {busy ? "Sending…" : "Send"}
+        </button>
       </form>
     </section>
   );

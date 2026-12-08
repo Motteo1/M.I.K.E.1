@@ -3,9 +3,14 @@ import { UNAUTHORIZED_EVENT, apiFetch, isAuthenticated, logout } from "./api";
 import { AgentPlanSteps } from "./components/AgentPlanSteps";
 import { AnalyticsCharts } from "./components/AnalyticsCharts";
 import { ApprovalDashboard } from "./components/ApprovalDashboard";
+import {
+  ApprovalDecisionDialog,
+  type DecisionFactors,
+} from "./components/ApprovalDecisionDialog";
 import { CalendarPanel } from "./components/CalendarPanel";
 import { Chat } from "./components/Chat";
 import { CodeReviewFindings } from "./components/CodeReviewFindings";
+import { ConversationList } from "./components/ConversationList";
 import { DebugPanel } from "./components/DebugPanel";
 import { DomainBrowser } from "./components/DomainBrowser";
 import { FeedbackSearch } from "./components/FeedbackSearch";
@@ -16,6 +21,7 @@ import { ReminderBell } from "./components/ReminderBell";
 import { SchedulePanel } from "./components/SchedulePanel";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { Tabs } from "./components/Tabs";
+import { TaskComposer, type NewTaskInput } from "./components/TaskComposer";
 import { TaskList } from "./components/TaskList";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { TodayPanel } from "./components/TodayPanel";
@@ -32,6 +38,9 @@ import type {
   AnalyticsResponse,
   CalendarEvent,
   ChatMessage,
+  ConversationDetail,
+  ConversationMessage,
+  ConversationSummary,
   GraphResponse,
   Interest,
   Task,
@@ -65,11 +74,23 @@ interface ApiChatReply {
   message_id?: string | null;
 }
 
+interface DecisionState {
+  request: ApprovalRequest;
+  action: "approve" | "reject";
+}
+
+type ChatStatus = "idle" | "loading" | "ready" | "error";
+
 interface ApiScheduleItem extends CalendarEvent {
   kind: string;
 }
 
 const PRIORITY_WORDS = ["high", "high", "medium", "low", "low"] as const;
+const PRIORITY_NUMBERS: Record<NewTaskInput["priority"], number> = {
+  high: 1,
+  medium: 3,
+  low: 4,
+};
 
 const TABS = [
   { id: "today", label: "Today" },
@@ -91,6 +112,7 @@ const EMPTY_APPROVALS: { items: ApiApproval[] } = { items: [] };
 const EMPTY_TIMELINE: { items: ApiScheduleItem[] } = { items: [] };
 const EMPTY_CONFLICTS: { items: unknown[] } = { items: [] };
 const EMPTY_INTERESTS: { items: Interest[] } = { items: [] };
+const EMPTY_CONVERSATIONS: ConversationSummary[] = [];
 const EMPTY_ANALYTICS: AnalyticsResponse = { metric: "Activity", points: [] };
 const EMPTY_GRAPH: GraphResponse = { nodes: [], edges: [] };
 
@@ -100,15 +122,35 @@ function readTab(): TabId {
   return TABS.some((tab) => tab.id === id) ? (id as TabId) : "today";
 }
 
+function toChatMessages(messages: ConversationMessage[]): ChatMessage[] {
+  return messages
+    .filter((message) => message.role === "user" || message.role === "assistant")
+    .map((message) => ({
+      id: message.id,
+      role: message.role as ChatMessage["role"],
+      content: message.content,
+      created_at: message.created_at ?? new Date().toISOString(),
+    }));
+}
+
 export function App() {
   const [authed, setAuthed] = useState(isAuthenticated);
   const [tab, setTabState] = useState<TabId>(readTab);
   const [themeMode, setThemeMode] = useState<ThemeMode>(readThemeMode);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [chatStatus, setChatStatus] = useState<ChatStatus>("idle");
+  const [chatError, setChatError] = useState<string | null>(null);
+  const [chatBusy, setChatBusy] = useState(false);
+  const [chatReload, setChatReload] = useState(0);
   const [selectedDomain, setSelectedDomain] = useState<string | null>(null);
   const [weather, setWeather] = useState<WeatherSettings>({ location: "", units: "metric" });
   const [interests, setInterests] = useState<Interest[]>([]);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [decision, setDecision] = useState<DecisionState | null>(null);
+  const [decisionBusy, setDecisionBusy] = useState(false);
+  const [taskBusy, setTaskBusy] = useState(false);
+  const [taskError, setTaskError] = useState<string | null>(null);
   const [toolNotice, setToolNotice] = useState<string | null>(null);
 
   const tasksData = useApiData<{ items: ApiTask[] }>("/v1/tasks", EMPTY_TASKS, authed);
@@ -125,6 +167,11 @@ export function App() {
   const conflictsData = useApiData<{ items: unknown[] }>(
     "/v1/schedule/conflicts",
     EMPTY_CONFLICTS,
+    authed,
+  );
+  const conversationsData = useApiData<ConversationSummary[]>(
+    "/v1/conversations",
+    EMPTY_CONVERSATIONS,
     authed,
   );
   const interestsData = useApiData<{ items: Interest[] }>(
@@ -158,6 +205,34 @@ export function App() {
     setInterests(interestsData.data.items);
   }, [interestsData.data]);
 
+  useEffect(() => {
+    if (!activeConversationId) {
+      setMessages([]);
+      setChatStatus("idle");
+      setChatError(null);
+      return;
+    }
+    let cancelled = false;
+    setChatStatus("loading");
+    setChatError(null);
+    apiFetch<ConversationDetail>(`/v1/conversations/${activeConversationId}`)
+      .then((detail) => {
+        if (!cancelled) {
+          setMessages(toChatMessages(detail.messages));
+          setChatStatus("ready");
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setChatStatus("error");
+          setChatError(err instanceof Error ? err.message : "Could not load conversation");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeConversationId, authed, chatReload]);
+
   const navigate = useCallback((id: string) => {
     const next = TABS.find((entry) => entry.id === id);
     if (!next) return;
@@ -172,8 +247,10 @@ export function App() {
     approvalsData.reload();
     timelineData.reload();
     conflictsData.reload();
+    conversationsData.reload();
     interestsData.reload();
-  }, [tasksData, approvalsData, timelineData, conflictsData, interestsData]);
+    setChatReload((current) => current + 1);
+  }, [tasksData, approvalsData, timelineData, conflictsData, conversationsData, interestsData]);
 
   const changeTheme = useCallback((mode: ThemeMode) => {
     storeThemeMode(mode);
@@ -231,73 +308,138 @@ export function App() {
     approvalsData.error ??
     timelineData.error ??
     conflictsData.error ??
+    conversationsData.error ??
     interestsData.error;
 
   const completeTask = useCallback(
     async (id: string) => {
+      const current = tasks.find((task) => task.id === id);
+      if (!current || current.done) return;
+      setTaskError(null);
       try {
         await apiFetch(`/v1/tasks/${id}/complete`, { method: "POST" });
-      } catch {
-        // 409 (already done) or offline — the refresh reconciles state.
+      } catch (err) {
+        setTaskError(err instanceof Error ? err.message : "Could not complete the task");
       }
       tasksData.reload();
+    },
+    [tasks, tasksData],
+  );
+
+  const createTask = useCallback(
+    async (input: NewTaskInput): Promise<boolean> => {
+      setTaskBusy(true);
+      setTaskError(null);
+      try {
+        await apiFetch("/v1/tasks", {
+          method: "POST",
+          body: JSON.stringify({
+            title: input.title,
+            priority: PRIORITY_NUMBERS[input.priority],
+            due_date: input.due ? `${input.due}T00:00:00` : null,
+          }),
+        });
+        tasksData.reload();
+        return true;
+      } catch (err) {
+        setTaskError(err instanceof Error ? err.message : "Could not create the task");
+        return false;
+      } finally {
+        setTaskBusy(false);
+      }
     },
     [tasksData],
   );
 
+  const openDecision = useCallback((request: ApprovalRequest, action: "approve" | "reject") => {
+    setActionError(null);
+    setDecision({ request, action });
+  }, []);
+
   const decide = useCallback(
-    async (id: string, action: "approve" | "reject") => {
+    async (id: string, action: "approve" | "reject", factors: DecisionFactors = {}) => {
+      setDecisionBusy(true);
       setActionError(null);
       try {
         await apiFetch(`/v1/approvals/${id}/${action}`, {
           method: "POST",
-          body: JSON.stringify({}),
+          body: JSON.stringify(factors),
         });
+        setDecision(null);
         approvalsData.reload();
       } catch (err) {
         setActionError(err instanceof Error ? err.message : "Approval action failed");
+      } finally {
+        setDecisionBusy(false);
       }
     },
     [approvalsData],
   );
 
-  const send = useCallback(async (content: string) => {
-    const optimistic: ChatMessage = {
-      id: `local-${Date.now()}`,
-      role: "user",
-      content,
-      created_at: new Date().toISOString(),
-    };
-    setMessages((prev) => [...prev, optimistic]);
-    try {
-      const reply = await apiFetch<ApiChatReply>("/v1/chat", {
-        method: "POST",
-        body: JSON.stringify({ message: content }),
-      });
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: reply.message_id ?? `assistant-${Date.now()}`,
-          role: "assistant",
-          content: reply.reply,
-          created_at: new Date().toISOString(),
-        },
-      ]);
-    } catch {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `err-${Date.now()}`,
-          role: "assistant",
-          content: "(offline — could not reach Mike)",
-          created_at: new Date().toISOString(),
-        },
-      ]);
-    }
+  const send = useCallback(
+    async (content: string) => {
+      setChatBusy(true);
+      setChatError(null);
+      const optimistic: ChatMessage = {
+        id: `local-${Date.now()}`,
+        role: "user",
+        content,
+        created_at: new Date().toISOString(),
+      };
+      setMessages((prev) => [...prev, optimistic]);
+      try {
+        const reply = await apiFetch<ApiChatReply>("/v1/chat", {
+          method: "POST",
+          body: JSON.stringify({
+            message: content,
+            ...(activeConversationId ? { conversation_id: activeConversationId } : {}),
+          }),
+        });
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: reply.message_id ?? `assistant-${Date.now()}`,
+            role: "assistant",
+            content: reply.reply,
+            created_at: new Date().toISOString(),
+          },
+        ]);
+        conversationsData.reload();
+        if (!activeConversationId) {
+          setActiveConversationId(String(reply.conversation_id));
+        } else {
+          setChatReload((current) => current + 1);
+        }
+      } catch (err) {
+        setChatError(err instanceof Error ? err.message : "Could not reach Mike");
+      } finally {
+        setChatBusy(false);
+      }
+    },
+    [activeConversationId, conversationsData],
+  );
+
+  const startNewConversation = useCallback(() => {
+    setActiveConversationId(null);
+    setMessages([]);
+    setChatStatus("idle");
+    setChatError(null);
   }, []);
+
+  const selectConversation = useCallback((id: string) => {
+    setMessages([]);
+    setChatError(null);
+    setActiveConversationId(id);
+  }, []);
+
+  const refreshConversations = useCallback(() => {
+    conversationsData.reload();
+    if (activeConversationId) setChatReload((current) => current + 1);
+  }, [activeConversationId, conversationsData]);
 
   const signOut = useCallback(() => {
     logout();
+    setDecision(null);
     setAuthed(false);
   }, []);
 
@@ -353,7 +495,7 @@ export function App() {
         </div>
       )}
 
-      {actionError && (
+      {actionError && !decision && (
         <div className="app-alert app-alert-error" role="alert">
           <span>{actionError}</span>
           <button type="button" className="button button-secondary" onClick={() => setActionError(null)}>
@@ -389,9 +531,56 @@ export function App() {
                 <p className="page-subtitle">Ask about your day, drafts, tasks or local knowledge.</p>
               </div>
             </div>
-            <section className="card">
-              <Chat messages={messages} onSend={(content) => void send(content)} />
-            </section>
+            <div className="chat-workspace">
+              <ConversationList
+                conversations={conversationsData.data}
+                activeId={activeConversationId}
+                status={conversationsData.status}
+                error={conversationsData.error}
+                onSelect={selectConversation}
+                onNew={startNewConversation}
+                onRefresh={refreshConversations}
+              />
+              <section className="card chat-card">
+                {chatError && chatStatus !== "error" && (
+                  <div className="app-alert app-alert-error" role="alert">
+                    <span>{chatError}</span>
+                    <button
+                      type="button"
+                      className="button button-secondary"
+                      onClick={() => setChatError(null)}
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                )}
+                {chatStatus === "error" ? (
+                  <PanelState
+                    status="error"
+                    title="Could not load the conversation"
+                    message={chatError ?? undefined}
+                    onRetry={refreshConversations}
+                  />
+                ) : chatStatus === "loading" && messages.length === 0 ? (
+                  <PanelState status="loading" title="Loading conversation…" />
+                ) : (
+                  <>
+                    {messages.length === 0 && (
+                      <PanelState
+                        status="empty"
+                        title="No messages yet"
+                        message="Send a message below, or choose a conversation from the list."
+                      />
+                    )}
+                    <Chat
+                      messages={messages}
+                      onSend={(content) => void send(content)}
+                      busy={chatBusy}
+                    />
+                  </>
+                )}
+              </section>
+            </div>
           </div>
         )}
 
@@ -424,8 +613,14 @@ export function App() {
             ) : (
               <ApprovalDashboard
                 requests={requests}
-                onApprove={(id) => void decide(id, "approve")}
-                onReject={(id) => void decide(id, "reject")}
+                onApprove={(id) => {
+                  const request = requests.find((entry) => entry.id === id);
+                  if (request) openDecision(request, "approve");
+                }}
+                onReject={(id) => {
+                  const request = requests.find((entry) => entry.id === id);
+                  if (request) openDecision(request, "reject");
+                }}
               />
             )}
           </div>
@@ -440,6 +635,14 @@ export function App() {
                 <p className="page-subtitle">What is open, what is done, and what is next.</p>
               </div>
             </div>
+            <section className="card">
+              <h3>New task</h3>
+              <TaskComposer
+                onCreate={(input) => createTask(input)}
+                busy={taskBusy}
+                error={taskError}
+              />
+            </section>
             {tasksData.status === "loading" && tasks.length === 0 ? (
               <PanelState status="loading" title="Loading tasks…" />
             ) : tasksData.status === "error" ? (
@@ -448,7 +651,7 @@ export function App() {
               <PanelState
                 status="empty"
                 title="No tasks yet"
-                message="Tasks created in chat or from the API will appear here."
+                message="Use the form above to add the first task."
               />
             ) : (
               <section className="card">
@@ -509,12 +712,12 @@ export function App() {
               <section className="card">
                 <h3>Domains</h3>
                 <DomainBrowser domains={[]} selectedId={selectedDomain} onSelect={setSelectedDomain} />
-                <p className="panel-hint">No domain data is available from the current API.</p>
+                <p className="panel-hint">The gateway does not expose knowledge-domain reads yet.</p>
               </section>
               <section className="card">
                 <h3>Knowledge graph</h3>
                 <GraphViz graph={EMPTY_GRAPH} />
-                <p className="panel-hint">Graph data will appear here when it is exposed.</p>
+                <p className="panel-hint">The gateway does not expose knowledge-graph reads yet.</p>
               </section>
             </div>
           </div>
@@ -533,18 +736,18 @@ export function App() {
               <section className="card">
                 <h3>Activity</h3>
                 <AnalyticsCharts data={EMPTY_ANALYTICS} />
-                <p className="panel-hint">No metrics yet.</p>
+                <p className="panel-hint">The gateway does not expose analytics reads yet.</p>
               </section>
               <section className="card">
                 <h3>Code review</h3>
                 <CodeReviewFindings findings={[]} />
-                <p className="panel-hint">No findings to show.</p>
+                <p className="panel-hint">Findings are returned only by a review run; there is no list endpoint.</p>
               </section>
             </div>
             <section className="card">
               <h3>Agent plan</h3>
               <AgentPlanSteps steps={[]} />
-              <p className="panel-hint">No active plan.</p>
+              <p className="panel-hint">The gateway does not expose an agent-plan list yet.</p>
             </section>
           </div>
         )}
@@ -562,7 +765,9 @@ export function App() {
               <section className="card">
                 <h3>Search feedback</h3>
                 <FeedbackSearch
-                  onSearch={(query) => setToolNotice(`Search is not connected in this build (query: ${query}).`)}
+                  onSearch={(query) =>
+                    setToolNotice(`Feedback search is not exposed by the gateway (query: ${query}).`)
+                  }
                 />
                 {toolNotice && (
                   <p className="panel-hint" role="status">
@@ -574,7 +779,7 @@ export function App() {
                 <h3>Add files</h3>
                 <UploadWidget
                   onUpload={(files) =>
-                    setToolNotice(`${files.length} file(s) selected. Upload is not connected in this build.`)
+                    setToolNotice(`${files.length} file(s) selected. Knowledge upload is not exposed by the gateway.`)
                   }
                 />
               </section>
@@ -623,12 +828,14 @@ export function App() {
                     <PanelState
                       status="empty"
                       title="No interests configured"
-                      message="Interests added through the API will appear here."
+                      message="Approved interest discoveries will appear here."
                     />
                   )}
                 </>
               )}
-              <p className="panel-hint">Changes on this panel are local to this browser session for now.</p>
+              <p className="panel-hint">
+                Interest values are read from the gateway; weight edits and weather stay local to this session.
+              </p>
             </section>
           </div>
         )}
@@ -644,10 +851,27 @@ export function App() {
             </div>
             <section className="card">
               <DebugPanel traces={[]} userTier={0} />
+              <p className="panel-hint">
+                Trace reads are not exposed by the gateway; the debug panel remains Tier 3-gated.
+              </p>
             </section>
           </div>
         )}
       </section>
+
+      {decision && (
+        <ApprovalDecisionDialog
+          request={decision.request}
+          action={decision.action}
+          busy={decisionBusy}
+          error={actionError}
+          onCancel={() => {
+            setDecision(null);
+            setActionError(null);
+          }}
+          onConfirm={(factors) => void decide(decision.request.id, decision.action, factors)}
+        />
+      )}
     </main>
   );
 }
