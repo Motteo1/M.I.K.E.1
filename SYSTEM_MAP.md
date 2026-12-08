@@ -226,7 +226,10 @@ GREEN_LIGHT_CHECKLIST.md.
 Twelve runtime agents share this stack: four that shipped before Phase 7
 (agent planner, builder, code review, self-diagnostic) and the eight Phase 7
 agents (§8.1–§8.8 of ARCHITECTURE.md: inbox triage, meeting prep, KB curator,
-reflection, research, decision support, red team, weekly review).
+reflection, research, decision support, red team, weekly review). All twelve
+carry a `mike.*` identifier — the earlier four are `mike.agent_planner`,
+`mike.builder`, `mike.code_review` and `mike.self_diagnostic`, exported as
+`AGENT_IDENTIFIER` from each package and listed in the §8 roster table.
 
 `python scripts/agent_roster_check.py` cross-checks them against the code:
 identifier present in its package, tables modelled or migrated, a test package,
@@ -236,21 +239,53 @@ floor. It also looks for clashes (two agents claiming one table or one route)
 and for scheduler gaps (n8n calls that hit nothing, or hit a JWT-protected
 route with no credential). It exits non-zero when anything is out of sync.
 
-**Status at HEAD (2026-12-07):** all eight Phase 7 agents are in sync —
-identifiers, tables, tests, gateway routes, n8n triggers and floors all
-resolve. No clashes exist: no two agents claim the same table or route, and no
-router declares the same method + path twice.
+**Status at HEAD (2026-12-07):** all twelve agents are in sync — identifiers,
+tables, tests, gateway routes, n8n triggers and floors all resolve. No clashes
+exist: no two agents claim the same table or route, and no router declares the
+same method + path twice. The check runs in CI (job `roster`) and must exit 0.
 
-One gap class is open and pre-dates Phase 7:
+**Earlier agents' HTTP surfaces are mounted at this head.**
+`POST /api/v1/agent/plan` (plus `GET /api/v1/agent/plans/{id}`),
+`POST /api/v1/builder/request` with `GET /api/v1/builder/jobs[/{id}]`,
+`POST /api/v1/code-review/run` and `POST /api/v1/diagnostic/run` (plus the
+run reads) resolve for their n8n triggers, and the builder poll forwards the
+created job id. Execution stays with each service — plan execution is Tier 2+,
+deploys and patch applies are approval-gated — so these routes admit, record
+and report rather than execute.
 
-1. **Earlier agents have no HTTP surface.** `/api/v1/agent/plan`,
-   `/api/v1/builder/request`, `/api/v1/builder/jobs/{id}`,
-   `/api/v1/code-review/run` and `/api/v1/diagnostic/run` are documented
-   (ARCHITECTURE.md §3) but mounted nowhere — the four packages ship as
-   libraries, not routers — so their n8n triggers 404. The same holds for
-   `/api/v1/news`, `/api/v1/interests`, `/api/v1/calendar/events` and
-   `/api/v1/conversations/{id}/summarize`.
-2. **n8n automation credential — closed at this head.** The gateway accepts
+Queued builder jobs now have a consumer: the builder container runs `mike
+worker --service builder_agent`, which claims the oldest `queued` row with one
+atomic `FOR UPDATE SKIP LOCKED` statement, runs the orchestrator, and records
+`completed`/`failed` (tests, lint, `build_log`, `diff_manifest`) through
+`record_builder_outcome`. Crashed `running` rows are requeued at startup; a
+job that raises is recorded as failed rather than left `running`.
+
+Sandboxed test/lint runs get their §4.6 token from the worker: for each run it
+inserts an approved Tier-1 `builder_sandbox_run` approval (network-disabled,
+volume-less proxy container, 60s TTL, hashed at rest, single use) and hands
+the raw token to the proxy, which consumes it. Deploy stays Tier 3. Staging
+writes use the builder's writable mount of the shared volume
+(`/workspace_stage`); the gateway's read-only view of the same volume is
+`/workspace_in`, and the worker re-roots the job directory name between them.
+
+Code review now has a reachable source in the deployed topology: the gateway
+mounts the builder workspace read-only at `/workspace_in`, and a job's
+`staging_dir` is reviewed as added files (`commit_hash` `staging-<digest>`)
+when it is not a git checkout; reviews are idempotent per tool+commit so the
+15-minute trigger cannot double-review. Diagnostics skip an unavailable
+scanner instead of failing the run: with no scanner available the run
+finalises `warn` (empty `scanners_run`), never `fail`.
+
+The read-only digest endpoints are mounted too: `GET /api/v1/news` (window +
+`min_score`, returns `items` plus the union of matched keywords),
+`GET /api/v1/interests`, `GET /api/v1/calendar/events` (relative `from`/`to`
+windows) and `POST /api/v1/conversations/{id}/summarize` (deterministic
+offline digest; knowledge saving still needs `conversation_summary_save`).
+All four are on the automation allowlist and user-scoped. With them the roster
+check reports **12/12 agents in sync, no clashes, no scheduler gaps** (52
+gateway routes, 33 n8n HTTP calls).
+
+1. **n8n automation credential — closed at this head.** The gateway accepts
    `X-Mike-Automation` on `dependencies.AUTOMATION_ALLOWLIST` (the nine
    gateway calls the baked workflows make) and authenticates it as the admin
    Principal. The value is the `mike_automation_token` Docker secret;

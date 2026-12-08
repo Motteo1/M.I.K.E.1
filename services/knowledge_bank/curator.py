@@ -36,6 +36,8 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
 
+from mike_common.timeutil import as_utc as _as_utc
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
@@ -64,10 +66,6 @@ def stale_months() -> int:
         return max(1, int(raw))
     except ValueError:
         return DEFAULT_STALE_MONTHS
-
-
-def _as_utc(value: datetime) -> datetime:
-    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 
 def _item_dict(row: Any) -> dict[str, Any]:
@@ -124,7 +122,17 @@ def _detect_duplicates(
         return []
     by_id = {item["id"]: item for item in items}
     proposals: list[dict[str, Any]] = []
-    for left_id, right_id, score in similarity_fn(list(items)):
+    # T10 pre-filter: cross-type merges can never match (rule above), so the
+    # seam only ever sees one type's items — O(sum n_t²) pairs instead of
+    # O(n²) over the whole bank.
+    candidates: list[tuple[str, str, float]] = []
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for item in items:
+        groups.setdefault(item["type"], []).append(item)
+    for group in groups.values():
+        if len(group) >= 2:
+            candidates.extend(similarity_fn(group))
+    for left_id, right_id, score in candidates:
         left, right = by_id.get(left_id), by_id.get(right_id)
         if left is None or right is None or score <= DUPLICATE_THRESHOLD:
             continue

@@ -179,16 +179,39 @@ def test_duplicates_merge_into_newer_item_with_union_of_tags(engine: Engine) -> 
 
 
 def test_duplicates_never_cross_item_types(engine: Engine) -> None:
+    """T10 pre-filter: the seam only sees same-type groups, so a cross-type
+    pair can never even be proposed (singleton types are not sent at all)."""
     user = str(uuid.uuid4())
-    idea = _seed_item(engine, user, title="Idea", path="/kb/idea.md", item_type="idea")
-    ref = _seed_item(engine, user, title="Reference", path="/kb/ref.md", item_type="reference")
+    _seed_item(engine, user, title="Idea", path="/kb/idea.md", item_type="idea")
+    _seed_item(engine, user, title="Reference", path="/kb/ref.md", item_type="reference")
+    seen: list[list[dict[str, Any]]] = []
 
     def similarity(items: list[dict[str, Any]]) -> list[tuple[str, str, float]]:
-        return [(idea, ref, 0.99)]
+        seen.append(items)
+        return []
 
     result = _run(engine, user, similarity_fn=similarity)
     assert result["detectors"]["duplicates"] == []
-    assert any(s["reason"] == "different_type" for s in result["skipped_checks"])
+    assert seen == [], "single-item type groups must not reach the seam"
+
+
+def test_duplicates_seam_receives_only_same_type_items(engine: Engine) -> None:
+    user = str(uuid.uuid4())
+    _seed_item(engine, user, title="Ref A", path="/kb/ref-a.md", item_type="reference")
+    _seed_item(engine, user, title="Ref B", path="/kb/ref-b.md", item_type="reference")
+    _seed_item(engine, user, title="Idea A", path="/kb/idea-a.md", item_type="idea")
+    _seed_item(engine, user, title="Idea B", path="/kb/idea-b.md", item_type="idea")
+    seen: list[list[dict[str, Any]]] = []
+
+    def similarity(items: list[dict[str, Any]]) -> list[tuple[str, str, float]]:
+        seen.append(items)
+        return []
+
+    _run(engine, user, similarity_fn=similarity)
+    assert len(seen) == 2, "one seam call per populated type"
+    assert {len(group) for group in seen} == {2}
+    for group in seen:
+        assert len({item["type"] for item in group}) == 1
 
 
 def test_duplicates_below_threshold_are_ignored(engine: Engine) -> None:

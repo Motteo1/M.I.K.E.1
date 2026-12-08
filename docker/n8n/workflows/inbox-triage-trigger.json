@@ -2,12 +2,12 @@
   "name": "M.I.K.E. — Inbox Triage Trigger",
   "nodes": [
     {
-      "name": "Every 15 Minutes",
+      "name": "Hourly",
       "type": "n8n-nodes-base.scheduleTrigger",
       "position": [200, 220],
       "parameters": {
         "rule": {
-          "interval": [{ "field": "minutes", "minutesInterval": 15 }]
+          "interval": [{ "field": "hours", "hoursInterval": 1 }]
         }
       }
     },
@@ -41,7 +41,7 @@
     }
   ],
   "connections": {
-    "Every 15 Minutes": {
+    "Hourly": {
       "main": [[{ "node": "Run Triage", "type": "main", "index": 0 }]]
     },
     "Daily 07:00": {

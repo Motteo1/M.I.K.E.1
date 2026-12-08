@@ -158,7 +158,7 @@ PHASE7: tuple[Agent, ...] = (
 EARLIER: tuple[Agent, ...] = (
     Agent(
         name="agent planner",
-        identifier="",  # pre-Phase-7 agents never adopted the mike.* convention
+        identifier="mike.agent_planner",
         package="agent_planner",
         tables=("agent_plan",),
         test_dir="agent_planner",
@@ -168,7 +168,7 @@ EARLIER: tuple[Agent, ...] = (
     ),
     Agent(
         name="builder",
-        identifier="",
+        identifier="mike.builder",
         package="builder_agent",
         tables=("builder_job",),
         test_dir="builder_agent",
@@ -181,7 +181,7 @@ EARLIER: tuple[Agent, ...] = (
     ),
     Agent(
         name="code review",
-        identifier="",
+        identifier="mike.code_review",
         package="code_review",
         tables=("code_review",),
         test_dir="code_review",
@@ -191,7 +191,7 @@ EARLIER: tuple[Agent, ...] = (
     ),
     Agent(
         name="self diagnostic",
-        identifier="",
+        identifier="mike.self_diagnostic",
         package="self_diagnostic",
         tables=("diagnostic_run",),
         test_dir="self_diagnostic",
@@ -211,6 +211,11 @@ _DECORATOR = re.compile(r'@(\w+)\.(get|post|put|patch|delete)\(\s*"([^"]*)"')
 
 def _read(path: Path) -> str:
     return path.read_text(encoding="utf-8") if path.is_file() else ""
+
+
+def _canonical(path: str) -> str:
+    """Normalise path parameters so ``{job_id}`` and ``{id}`` compare equal."""
+    return re.sub(r"\{[^/}]+\}", "{id}", path)
 
 
 def gateway_routes() -> dict[tuple[str, str], tuple[str, bool]]:
@@ -234,7 +239,7 @@ def gateway_routes() -> dict[tuple[str, str], tuple[str, bool]]:
             if var not in mounted_vars:
                 continue
             full = (prefixes.get(var, "") + sub).replace("//", "/") or "/"
-            routes[(_method.upper(), full)] = (path.stem, guarded)
+            routes[(_method.upper(), _canonical(full))] = (path.stem, guarded)
     return routes
 
 
@@ -351,8 +356,8 @@ def check_agent(agent: Agent, routes: dict[tuple[str, str], str], tables: set[st
         issues.append(f"tests/{agent.test_dir}/ is missing")
 
     for method, path in agent.routes:
-        if (method, path) not in routes:
-            near = [key for key in routes if key[1] == path]
+        if (method, _canonical(path)) not in routes:
+            near = [key for key in routes if key[1] == _canonical(path)]
             hint = f" (path exists as {near})" if near else ""
             issues.append(f"{method} {path} is not mounted on the gateway{hint}")
 
@@ -379,7 +384,7 @@ def check_agent(agent: Agent, routes: dict[tuple[str, str], str], tables: set[st
     if unknown:
         issues.append(f"action_type(s) without a floor rule: {', '.join(sorted(unknown))}")
 
-    label = agent.identifier or "no mike.* identifier (pre-§8 convention)"
+    label = agent.identifier
     head = f"[{agent.phase}] {agent.name} ({label})"
     if issues:
         report.gaps.extend(f"{head}: {issue}" for issue in issues)

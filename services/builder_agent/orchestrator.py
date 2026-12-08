@@ -65,6 +65,7 @@ class JobStatus:
     files_count: int = 0
     logs: list[str] = field(default_factory=list)
     events: list[BuildEvent] = field(default_factory=list)
+    diff_manifest: dict[str, str] = field(default_factory=dict)
 
     def to_builder_schema(self) -> dict[str, Any]:
         """Map onto the §3.6 fields (logs = rendered events, newest last)."""
@@ -79,6 +80,7 @@ class JobStatus:
             "lint_passed": self.lint_passed,
             "files_count": self.files_count,
             "logs": list(self.logs),
+            "diff_manifest": dict(self.diff_manifest),
         }
 
 
@@ -234,4 +236,5 @@ class JobOrchestrator:
             files_count=len(result.files),
             logs=[f"[{e.stage}/{e.status}] {e.detail}" for e in events],
             events=list(events),
+            diff_manifest={f.path: f.sha256 for f in result.files},
         )

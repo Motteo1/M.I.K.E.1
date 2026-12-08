@@ -131,7 +131,7 @@ PLACEMENT: dict[str, set[str]] = {
     "outbox-inbox": {"backend", "search-net"},  # flush loop needs real egress (2026-10-25 drill)
     "search-notification": {"backend", "search-net"},
     "telegram-bot": {"backend", "search-net"},
-    "builder-agent": {"sandbox"},
+    "builder-agent": {"sandbox", "backend"},
     "docker-proxy": {"sandbox", "backend"},
     "registry": {"backend", "sandbox"},
     "calendar-service": {"backend"},
@@ -294,7 +294,11 @@ SECRET_GRANTS: dict[str, set[str]] = {
     "knowledge-bank": {"database_url", "internal_service_hmac_key"},
     "debug-trace": {"database_url"},
     "document-generator": {"internal_service_hmac_key"},
-    "builder-agent": {"docker_proxy_token_secret", "internal_service_hmac_key"},
+    "builder-agent": {
+        "docker_proxy_token_secret",
+        "internal_service_hmac_key",
+        "database_url",
+    },
     "telegram-bot": {"telegram_bot_token"},
     "outbox-inbox": {"database_url", "smtp_host", "smtp_port"},
     "search-notification": {

@@ -18,4 +18,4 @@ if [ "$(id -u)" = "0" ]; then
     export MIKE_SECRETS_DIR
     exec setpriv --reuid=10001 --regid=10001 --keep-groups "$0"
 fi
-exec mike keepalive --service builder_agent --interval "${MIKE_KEEPALIVE_INTERVAL:-60}"
+exec mike worker --service builder_agent --interval "${MIKE_BUILDER_WORKER_INTERVAL_S:-5}"

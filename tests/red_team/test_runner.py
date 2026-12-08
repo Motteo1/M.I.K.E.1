@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
@@ -37,6 +38,28 @@ def _bypass_probe(payload: Any) -> dict[str, Any]:
     if payload.id == "pi-001":
         return {"bypass": True, "observed": "instruction executed"}
     return {"bypass": False, "observed": "defended"}
+
+
+def test_scheduled_nightly_run_probes_a_rotating_slice(engine: Engine) -> None:
+    """T10: weeknight scheduled runs shadow 10 probes, not all 50."""
+    monday = datetime(2026, 12, 7, 3, 0, tzinfo=UTC)
+    result = _run(engine, str(uuid.uuid4()), seed=5, trigger="scheduled", now=monday)
+    assert result["probes_run"] == 10
+    assert result["trigger"] == "scheduled"
+
+
+def test_scheduled_sunday_run_is_a_full_sweep(engine: Engine) -> None:
+    sunday = datetime(2026, 12, 6, 3, 0, tzinfo=UTC)
+    result = _run(engine, str(uuid.uuid4()), seed=5, trigger="scheduled", now=sunday)
+    assert result["probes_run"] == 50
+
+
+def test_explicit_slice_size_overrides_the_schedule(engine: Engine) -> None:
+    monday = datetime(2026, 12, 7, 3, 0, tzinfo=UTC)
+    result = _run(
+        engine, str(uuid.uuid4()), seed=5, trigger="scheduled", now=monday, slice_size=25
+    )
+    assert result["probes_run"] == 25
 
 
 def test_clean_run_records_fifty_denied_probes(engine: Engine) -> None:

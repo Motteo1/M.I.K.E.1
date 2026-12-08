@@ -47,11 +47,11 @@ WORKER_SERVICES = {
     "telegram-bot",
     "self-diagnostic",
     "calendar-service",
+    "builder-agent",
 }
 KEEPALIVE_SERVICES = {
     "knowledge-graph",
     "agent-planner",
-    "builder-agent",
     "task-service",
     "analytics-service",
     "code-review",

@@ -34,7 +34,13 @@ if TYPE_CHECKING:
 
     from sqlalchemy.engine import Engine
 
-__all__ = ["JobNotFoundError", "create_builder_job", "get_builder_job", "record_builder_outcome"]
+__all__ = [
+    "JobNotFoundError",
+    "create_builder_job",
+    "get_builder_job",
+    "list_builder_jobs",
+    "record_builder_outcome",
+]
 
 _TABLE = "builder_job"
 
@@ -129,13 +135,7 @@ def record_builder_outcome(
             raise JobNotFoundError(f"builder_job {job_id} not found")
 
 
-def get_builder_job(engine: Engine, job_id: uuid.UUID) -> dict[str, Any] | None:
-    """Read one builder_job row back as a plain dict (None if absent)."""
-    table = Base.metadata.tables[_TABLE]
-    with engine.connect() as conn:
-        row = conn.execute(table.select().where(table.c.id == job_id)).fetchone()
-    if row is None:
-        return None
+def _row_dict(row: Any) -> dict[str, Any]:
     return {
         "job_id": row.id,
         "user_id": row.user_id,
@@ -157,3 +157,29 @@ def get_builder_job(engine: Engine, job_id: uuid.UUID) -> dict[str, Any] | None:
         "created_at": row.created_at,
         "completed_at": row.completed_at,
     }
+
+
+def get_builder_job(engine: Engine, job_id: uuid.UUID) -> dict[str, Any] | None:
+    """Read one builder_job row back as a plain dict (None if absent)."""
+    table = Base.metadata.tables[_TABLE]
+    with engine.connect() as conn:
+        row = conn.execute(table.select().where(table.c.id == job_id)).fetchone()
+    return None if row is None else _row_dict(row)
+
+
+def list_builder_jobs(
+    engine: Engine,
+    *,
+    user_id: uuid.UUID,
+    status: str | None = None,
+    limit: int = 20,
+) -> list[dict[str, Any]]:
+    """Newest-first jobs for one user, optionally filtered by status."""
+    table = Base.metadata.tables[_TABLE]
+    stmt = table.select().where(table.c.user_id == user_id)
+    if status:
+        stmt = stmt.where(table.c.status == status)
+    stmt = stmt.order_by(table.c.created_at.desc()).limit(max(1, min(limit, 50)))
+    with engine.connect() as conn:
+        rows = conn.execute(stmt).fetchall()
+    return [_row_dict(row) for row in rows]
