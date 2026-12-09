@@ -40,6 +40,7 @@ export function TaskComposer({ onCreate, busy = false, error }: Props) {
         <label className="task-composer-title">
           Task title
           <input
+            id="new-task-title"
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             placeholder="What needs doing?"

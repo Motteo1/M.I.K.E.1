@@ -14,6 +14,8 @@ interface Props {
   /** Override the poll interval (ms); 0 disables polling (tests). */
   pollMs?: number;
   fetchDue?: () => Promise<ReminderItem[]>;
+  /** Open the event or task behind a reminder. */
+  onOpen?: (item: ReminderItem) => void;
 }
 
 /** Ask once for Web Notification permission (pop-up reminders). */
@@ -55,10 +57,11 @@ export function notifyNew(
   return next;
 }
 
-export function ReminderBell({ pollMs = 60_000, fetchDue }: Props) {
+export function ReminderBell({ pollMs = 60_000, fetchDue, onOpen }: Props) {
   const [items, setItems] = useState<ReminderItem[]>([]);
   const [open, setOpen] = useState(false);
   const seenRef = useRef<Set<string>>(new Set());
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const doFetch = fetchDue ?? (async () =>
     (
       await apiFetch<{ items: ReminderItem[] }>("/v1/reminders/due")
@@ -82,11 +85,31 @@ export function ReminderBell({ pollMs = 60_000, fetchDue }: Props) {
     return () => clearInterval(t);
   }, [refresh, pollMs]);
 
+  // Esc or a click outside closes the list.
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    const onPointerDown = (event: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("mousedown", onPointerDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("mousedown", onPointerDown);
+    };
+  }, [open]);
+
   return (
-    <div className="reminder-bell" data-testid="reminder-bell">
+    <div className="reminder-bell" data-testid="reminder-bell" ref={rootRef}>
       <button
         type="button"
         aria-label={`Reminders: ${items.length} due`}
+        aria-expanded={open}
         onClick={() => {
           setOpen((o) => !o);
           void ensureNotificationPermission();
@@ -104,12 +127,32 @@ export function ReminderBell({ pollMs = 60_000, fetchDue }: Props) {
           {items.length === 0 && <li>Nothing due right now.</li>}
           {items.map((item) => (
             <li key={item.id} data-testid={`reminder-${item.id}`}>
-              <strong>{item.title}</strong>{" "}
-              <small>
-                {item.kind === "calendar"
-                  ? `starts in ${item.minutes_before} min`
-                  : "due today"}
-              </small>
+              {onOpen ? (
+                <button
+                  type="button"
+                  className="reminder-item"
+                  onClick={() => {
+                    onOpen(item);
+                    setOpen(false);
+                  }}
+                >
+                  <strong>{item.title}</strong>{" "}
+                  <small>
+                    {item.kind === "calendar"
+                      ? `starts in ${item.minutes_before} min`
+                      : "due today"}
+                  </small>
+                </button>
+              ) : (
+                <>
+                  <strong>{item.title}</strong>{" "}
+                  <small>
+                    {item.kind === "calendar"
+                      ? `starts in ${item.minutes_before} min`
+                      : "due today"}
+                  </small>
+                </>
+              )}
             </li>
           ))}
         </ul>
