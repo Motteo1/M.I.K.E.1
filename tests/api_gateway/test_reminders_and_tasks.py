@@ -171,7 +171,9 @@ def test_task_complete_rejected_twice(client: TestClient, db_session: Session) -
 def test_tasks_due_lists_due_today(client: TestClient, db_session: Session) -> None:
     create_user(db_session)
     headers = get_auth_header(client)
-    due = (datetime.now(UTC) + timedelta(hours=3)).isoformat()
+    # Late in the UTC day, now + 3h lands tomorrow and the task is no longer
+    # "due today". Pin the due time to the end of today instead.
+    due = datetime.now(UTC).replace(hour=23, minute=59, second=0, microsecond=0).isoformat()
     client.post("/api/v1/tasks", json={"title": "Due today", "due_date": due}, headers=headers)
     resp = client.get("/api/v1/tasks/due", headers=headers)
     assert resp.status_code == 200, resp.text
