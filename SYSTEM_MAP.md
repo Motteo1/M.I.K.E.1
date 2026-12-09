@@ -89,7 +89,7 @@ mike_common/
 │   ├── engine.py        create_hardened_engine: pool_pre_ping, pool_recycle
 │   │                    1800, pool 5/0, psycopg connect_timeout=10, sqlite
 │   │                    busy_timeout 30s + FK pragma, transient retry
-│   ├── models/          42 SQLAlchemy tables across 21 model modules
+│   ├── models/          43 SQLAlchemy tables across 21 model modules
 │   │                    (agent, analytics, approval, audit, auth, calendar,
 │   │                    codereview, comms, conversation, decision, diagnostics,
 │   │                    docgen, knowledge, news_search, personalization,

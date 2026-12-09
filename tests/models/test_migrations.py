@@ -96,7 +96,7 @@ def test_upgrade_head_is_stamped_with_single_revision(migration_db: Path) -> Non
             ver = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
     finally:
         engine.dispose()
-    assert ver == "weekly_review_01"
+    assert ver == "telegram_link_code_01"
 
 
 def test_migration_head_matches_single_revision(migration_db: Path) -> None:
@@ -107,7 +107,7 @@ def test_migration_head_matches_single_revision(migration_db: Path) -> None:
     """
     script_dir = REPO_ROOT / "alembic" / "versions"
     revisions = list(script_dir.glob("*.py"))
-    assert len(revisions) == 10, f"expected four migration files, got {revisions}"
+    assert len(revisions) == 11, f"expected eleven migration files, got {revisions}"
 
 
 def test_stamped_version_recorded(migration_db: Path) -> None:

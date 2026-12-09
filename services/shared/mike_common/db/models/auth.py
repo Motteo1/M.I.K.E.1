@@ -11,6 +11,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    ForeignKey,
     String,
     Text,
     Time,
@@ -73,4 +74,22 @@ class AuthToken(UUIDPkMixin, Base):
     user_agent: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
-__all__ = ["AuthToken", "User"]
+class TelegramLinkCode(UUIDPkMixin, Base):
+    """``telegram_link_code`` — one-time code that binds a chat to a user.
+
+    The UI shows the plain code once; only its hash is stored. A code expires
+    after ten minutes and is marked used on redemption, so a leaked code
+    cannot bind a second chat.
+    """
+
+    __tablename__ = "telegram_link_code"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("user.id"), nullable=False, index=True
+    )
+    code_hash: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+__all__ = ["AuthToken", "TelegramLinkCode", "User"]

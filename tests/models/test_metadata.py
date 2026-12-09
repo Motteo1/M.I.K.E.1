@@ -16,6 +16,7 @@ EXPECTED_TABLES: set[str] = {
     # 2.1
     "user",
     "auth_token",
+    "telegram_link_code",
     # 2.2
     "interest_keyword",
     "user_location",
@@ -75,9 +76,9 @@ EXPECTED_TABLES: set[str] = {
 }
 
 
-def test_all_42_tables_registered() -> None:
-    """34 spec tables + scheduled_activity (schedule manager, P6-T08)."""
-    assert len(ALL_MODEL_CLASSES) == 42
+def test_all_43_tables_registered() -> None:
+    """34 spec tables + Phase 6/7 tables + telegram_link_code."""
+    assert len(ALL_MODEL_CLASSES) == 43
     assert set(Base.metadata.tables) == EXPECTED_TABLES
 
 

@@ -15,17 +15,21 @@ class FakeMessenger:
     """Records sent messages / answers like a Telegram chat would."""
 
     sent: list[tuple[int, str]] = field(default_factory=list)
-    keyboards: list[list[list[str]] | None] = field(default_factory=list)
+    keyboards: list[list[list[tuple[str, str]]] | None] = field(default_factory=list)
+    deleted: list[tuple[int, int]] = field(default_factory=list)
     errors: list[Exception] = field(default_factory=list)
 
     async def send_message(
         self,
         chat_id: int,
         text: str,
-        keyboard: list[list[str]] | None = None,
+        keyboard: list[list[tuple[str, str]]] | None = None,
     ) -> None:
         self.sent.append((chat_id, text))
         self.keyboards.append(keyboard)
+
+    async def delete_message(self, chat_id: int, message_id: int) -> None:
+        self.deleted.append((chat_id, message_id))
 
     def text_for(self, chat_id: int, index: int = -1) -> str:
         return self.sent[index][1] if self.sent else ""
@@ -55,12 +59,21 @@ class FakeMessage:
     text: str = ""
     chat: FakeChat = field(default_factory=FakeChat)
     from_user: FakeUser = field(default_factory=FakeUser)
+    message_id: int = 0
 
 
 @dataclass
 class FakeCallbackQuery:
     data: str = ""
     message: FakeMessage = field(default_factory=FakeMessage)
+    answered: int = 0
+    edits: list[str] = field(default_factory=list)
+
+    async def answer(self) -> None:
+        self.answered += 1
+
+    async def edit_message_text(self, text: str) -> None:
+        self.edits.append(text)
 
 
 @dataclass

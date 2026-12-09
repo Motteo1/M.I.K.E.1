@@ -72,11 +72,12 @@ def _update(text: str, chat_id: int = 100, user_id: int = 42) -> FakeUpdate:
 
 
 class TestNineCommandsRegistered:
-    def test_nine_commands_defined(self) -> None:
-        assert len(TelegramHandlers.COMMANDS) == 9
+    def test_ten_commands_defined(self) -> None:
+        assert len(TelegramHandlers.COMMANDS) == 10
 
     def test_expected_command_names(self) -> None:
         assert set(TelegramHandlers.COMMANDS) == {
+            "link",
             "start",
             "help",
             "status",
@@ -166,8 +167,9 @@ class TestApprovalsList:
         assert "a1" in text
         keyboard = messenger.keyboards[-1]
         assert keyboard is not None
-        flat = [label for row in keyboard for label in row]
-        assert any("a1" in label for label in flat)
+        flat = [label for row in keyboard for label, _data in row]
+        assert any("Approve" in label for label in flat)
+        assert any("a1" in data for row in keyboard for _label, data in row)
 
     async def test_approvals_empty(
         self, handlers: TelegramHandlers, messenger: FakeMessenger
@@ -290,7 +292,9 @@ class TestUnlink:
 class TestInlineApproval:
     async def test_inline_keyboard_layout(self) -> None:
         keyboard = build_inline_keyboard("a1", tier=2)
-        assert keyboard == [["✅ Approve a1", "❌ Reject a1"]]
+        assert keyboard == [
+            [("✅ Approve a1", "approve:a1"), ("❌ Reject a1", "reject:a1")]
+        ]
 
     async def test_inline_callback_approves(
         self, handlers: TelegramHandlers, messenger: FakeMessenger
@@ -304,7 +308,7 @@ class TestInlineApproval:
         update = FakeUpdate.with_callback("approve:a1")
         await handlers.on_callback(update, FakeContext())
         assert calls == [("a1", "approve", 100)]
-        assert "approved" in messenger.text_for(100).lower()
+        assert any("approved" in t.lower() for t in update.callback_query.edits)
 
     async def test_inline_callback_rejects(
         self, handlers: TelegramHandlers, messenger: FakeMessenger

@@ -26,6 +26,7 @@ import { Tabs } from "./components/Tabs";
 import { Toasts } from "./components/Toasts";
 import { TaskComposer, type NewTaskInput } from "./components/TaskComposer";
 import { TaskList } from "./components/TaskList";
+import { TelegramLink } from "./components/TelegramLink";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { TodayPanel } from "./components/TodayPanel";
 import { UploadWidget } from "./components/UploadWidget";
@@ -1011,6 +1012,9 @@ export function App() {
                 <ThemeToggle mode={themeMode} onChange={changeTheme} />
               </div>
               <p className="panel-hint">Auto follows your operating system; Light and Dark override it.</p>
+            </section>
+            <section className="card">
+              <TelegramLink />
             </section>
             <section className="card">
               <h3>Interests and weather</h3>

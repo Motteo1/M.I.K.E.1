@@ -141,6 +141,14 @@ function notifyUnauthorized(): void {
 }
 
 /**
+ * Authenticated fetch for root-mounted routes (``/auth/*``), not ``/api``.
+ * Used by the Telegram link card; 401 refresh stays with ``apiFetch``.
+ */
+export async function rootFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  return request<T>(`${AUTH_BASE}${path}`, init, getAccessToken());
+}
+
+/**
  * Authenticated JSON fetch.
  *
  * Sends the stored bearer token, and on a 401 refreshes the pair once and

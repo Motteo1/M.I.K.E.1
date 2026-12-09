@@ -181,8 +181,10 @@ file/directory dependency edges.
 every decision now records WHERE it was made: UI decisions stamp
 `approver_channel="ui"`, and a new HMAC-verified `/internal/approvals/decide`
 bridge stamps Telegram decisions with the chat-bound account (unknown chats
-refused; Tier 2/3 factors stay UI-only); provenance is visible on approval
-payloads and in the audit log. **Reminder delivery** — due calendar-event
+refused; Tier 2 re-enters the Telegram PIN and Tier 3 adds the account
+password, both verified by the gateway); provenance is visible on approval
+payloads and in the audit log. Linking uses a one-time code from Settings
+(`telegram_link_code`, ten-minute expiry, single use). **Reminder delivery** — due calendar-event
 reminders are computed (overdue catch-up included), persisted to the durable
 outbox tagged `telegram:<chat_id>`, and flushed to Telegram by the bot worker
 (defer ≠ fail offline); the UI ships a `ReminderBell` (polls
@@ -356,7 +358,7 @@ mike/
 │   ├── health_endpoint.py   # Loopback /startup+/healthz HTTP server for worker roles
 │   ├── shared/mike_common/  # THE shared library:
 │   │   ├── approval/        #   Tiered approval engine (9 profiles, floors, batching, expiry)
-│   │   ├── db/              #   42 SQLAlchemy tables, portable PG/SQLite dialect types,
+│   │   ├── db/              #   43 SQLAlchemy tables, portable PG/SQLite dialect types,
 │   │                        #     hardened engine factory (create_hardened_engine, P4-RH1)
 │   │   └── security/        #   Argon2id, TOTP, JWT RS256, HMAC service tokens,
 │   │                        #     PathValidator, 5-layer prompt-injection primitives
