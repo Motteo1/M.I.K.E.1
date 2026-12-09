@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { UNAUTHORIZED_EVENT, apiFetch, isAuthenticated, logout } from "./api";
 import { AnalyticsCharts } from "./components/AnalyticsCharts";
 import { ApprovalDashboard } from "./components/ApprovalDashboard";
@@ -21,7 +21,9 @@ import { PlannerPanel } from "./components/PlannerPanel";
 import { ReminderBell } from "./components/ReminderBell";
 import { SchedulePanel } from "./components/SchedulePanel";
 import { SettingsPanel } from "./components/SettingsPanel";
+import { ShortcutHelp } from "./components/ShortcutHelp";
 import { Tabs } from "./components/Tabs";
+import { Toasts } from "./components/Toasts";
 import { TaskComposer, type NewTaskInput } from "./components/TaskComposer";
 import { TaskList } from "./components/TaskList";
 import { ThemeToggle } from "./components/ThemeToggle";
@@ -29,6 +31,7 @@ import { TodayPanel } from "./components/TodayPanel";
 import { UploadWidget } from "./components/UploadWidget";
 import { useApiData } from "./hooks/useApiData";
 import { useOnlineStatus } from "./hooks/useOnlineStatus";
+import { useToasts } from "./hooks/useToasts";
 import {
   applyTheme,
   readThemeMode,
@@ -168,6 +171,11 @@ export function App() {
   const [diagnosticError, setDiagnosticError] = useState<string | null>(null);
   const online = useOnlineStatus();
   const [toolNotice, setToolNotice] = useState<string | null>(null);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
+  const [completedIds, setCompletedIds] = useState<string[]>([]);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const panelRef = useRef<HTMLElement | null>(null);
+  const { toasts, notify, dismiss } = useToasts();
 
   const tasksData = useApiData<{ items: ApiTask[] }>("/v1/tasks", EMPTY_TASKS, authed);
   const approvalsData = useApiData<{ items: ApiApproval[] }>(
@@ -263,6 +271,10 @@ export function App() {
     }
   }, []);
 
+  const markUpdated = useCallback(() => {
+    setLastUpdatedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+  }, []);
+
   const refreshAll = useCallback(() => {
     tasksData.reload();
     approvalsData.reload();
@@ -272,6 +284,8 @@ export function App() {
     interestsData.reload();
     diagnosticsData.reload();
     setChatReload((current) => current + 1);
+    markUpdated();
+    notify("Updated", "success");
   }, [
     tasksData,
     approvalsData,
@@ -280,12 +294,57 @@ export function App() {
     conversationsData,
     interestsData,
     diagnosticsData,
+    markUpdated,
+    notify,
   ]);
 
   const changeTheme = useCallback((mode: ThemeMode) => {
     storeThemeMode(mode);
     setThemeMode(mode);
   }, []);
+
+  // Replay a short fade when the panel changes, without remounting it.
+  useEffect(() => {
+    const node = panelRef.current;
+    if (!node) return;
+    node.classList.remove("panel-enter");
+    void node.offsetWidth;
+    node.classList.add("panel-enter");
+  }, [tab]);
+
+  // Desktop keys: 1–9/0 jump to a tab, R refreshes, ? shows the list.
+  useEffect(() => {
+    if (!authed) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+      ) {
+        return;
+      }
+      if (decision || helpOpen) return;
+      if (event.key === "?") {
+        event.preventDefault();
+        setHelpOpen(true);
+        return;
+      }
+      if (event.key.toLowerCase() === "r") {
+        event.preventDefault();
+        refreshAll();
+        return;
+      }
+      const index = event.key === "0" ? 9 : Number(event.key) - 1;
+      if (Number.isInteger(index) && index >= 0 && index < TABS.length) {
+        event.preventDefault();
+        const next = TABS[index];
+        if (next) navigate(next.id);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [authed, decision, helpOpen, navigate, refreshAll]);
 
   const tasks = useMemo<Task[]>(
     () =>
@@ -294,9 +353,9 @@ export function App() {
         title: task.title,
         priority: PRIORITY_WORDS[task.priority] ?? "medium",
         due: task.due_date ?? undefined,
-        done: task.status === "done",
+        done: task.status === "done" || completedIds.includes(task.id),
       })),
-    [tasksData.data],
+    [tasksData.data, completedIds],
   );
 
   const requests = useMemo<ApprovalRequest[]>(
@@ -347,14 +406,22 @@ export function App() {
       const current = tasks.find((task) => task.id === id);
       if (!current || current.done) return;
       setTaskError(null);
+      // Tick at once; roll back if the gateway rejects the write.
+      setCompletedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
       try {
         await apiFetch(`/v1/tasks/${id}/complete`, { method: "POST" });
+        markUpdated();
+        notify(`Task completed: ${current.title}`, "success");
       } catch (err) {
-        setTaskError(err instanceof Error ? err.message : "Could not complete the task");
+        setCompletedIds((prev) => prev.filter((entry) => entry !== id));
+        const message = err instanceof Error ? err.message : "Could not complete the task";
+        setTaskError(message);
+        notify(message, "error");
+      } finally {
+        tasksData.reload();
       }
-      tasksData.reload();
     },
-    [tasks, tasksData],
+    [tasks, tasksData, markUpdated, notify],
   );
 
   const createTask = useCallback(
@@ -371,6 +438,8 @@ export function App() {
           }),
         });
         tasksData.reload();
+        markUpdated();
+        notify(`Task added: ${input.title}`, "success");
         return true;
       } catch (err) {
         setTaskError(err instanceof Error ? err.message : "Could not create the task");
@@ -379,7 +448,7 @@ export function App() {
         setTaskBusy(false);
       }
     },
-    [tasksData],
+    [tasksData, markUpdated, notify],
   );
 
   const openDecision = useCallback((request: ApprovalRequest, action: "approve" | "reject") => {
@@ -424,13 +493,15 @@ export function App() {
         });
         setDecision(null);
         approvalsData.reload();
+        markUpdated();
+        notify(action === "approve" ? "Request approved" : "Request rejected", "success");
       } catch (err) {
         setActionError(err instanceof Error ? err.message : "Approval action failed");
       } finally {
         setDecisionBusy(false);
       }
     },
-    [approvalsData],
+    [approvalsData, markUpdated, notify],
   );
 
   const runReview = useCallback(async (input: { toolId: string; jobId?: string }) => {
@@ -477,15 +548,17 @@ export function App() {
         body: JSON.stringify({ trigger: "manual" }),
       });
       diagnosticsData.reload();
+      markUpdated();
+      notify("Diagnostic run complete", "success");
     } catch (err) {
       setDiagnosticError(err instanceof Error ? err.message : "Could not start diagnostics");
     } finally {
       setDiagnosticBusy(false);
     }
-  }, [diagnosticsData]);
+  }, [diagnosticsData, markUpdated, notify]);
 
   const send = useCallback(
-    async (content: string) => {
+    async (content: string): Promise<boolean> => {
       setChatBusy(true);
       setChatError(null);
       const optimistic: ChatMessage = {
@@ -518,8 +591,10 @@ export function App() {
         } else {
           setChatReload((current) => current + 1);
         }
+        return true;
       } catch (err) {
         setChatError(err instanceof Error ? err.message : "Could not reach Mike");
+        return false;
       } finally {
         setChatBusy(false);
       }
@@ -585,7 +660,18 @@ export function App() {
             {online ? "Online" : "Offline"}
           </span>
           <ThemeToggle mode={themeMode} onChange={changeTheme} />
-          <ReminderBell />
+          <ReminderBell
+            onOpen={(item) => navigate(item.kind === "calendar" ? "calendar" : "tasks")}
+          />
+          {lastUpdatedAt && <span className="updated-at">Updated {lastUpdatedAt}</span>}
+          <button
+            type="button"
+            className="link-button"
+            title="Keyboard shortcuts (?)"
+            onClick={() => setHelpOpen(true)}
+          >
+            Keys
+          </button>
           <button type="button" className="button button-secondary" onClick={refreshAll}>
             Refresh
           </button>
@@ -622,6 +708,7 @@ export function App() {
       )}
 
       <section
+        ref={panelRef}
         id={`panel-${tab}`}
         role="tabpanel"
         aria-labelledby={`tab-${tab}`}
@@ -681,20 +768,7 @@ export function App() {
                 ) : chatStatus === "loading" && messages.length === 0 ? (
                   <PanelState status="loading" title="Loading conversation…" />
                 ) : (
-                  <>
-                    {messages.length === 0 && (
-                      <PanelState
-                        status="empty"
-                        title="No messages yet"
-                        message="Send a message below, or choose a conversation from the list."
-                      />
-                    )}
-                    <Chat
-                      messages={messages}
-                      onSend={(content) => void send(content)}
-                      busy={chatBusy}
-                    />
-                  </>
+                  <Chat messages={messages} onSend={send} busy={chatBusy} />
                 )}
               </section>
             </div>
@@ -726,6 +800,7 @@ export function App() {
                 status="empty"
                 title="No approvals waiting"
                 message="New requests will appear here as Mike proposes actions."
+                action={{ label: "Refresh", onClick: approvalsData.reload }}
               />
             ) : (
               <ApprovalDashboard
@@ -771,6 +846,10 @@ export function App() {
                 status="empty"
                 title="No tasks yet"
                 message="Use the form above to add the first task."
+                action={{
+                  label: "Add the first task",
+                  onClick: () => document.getElementById("new-task-title")?.focus(),
+                }}
               />
             ) : (
               <section className="card">
@@ -995,6 +1074,10 @@ export function App() {
           </div>
         )}
       </section>
+
+      <Toasts toasts={toasts} onDismiss={dismiss} />
+
+      {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
 
       {decision && (
         <ApprovalDecisionDialog
