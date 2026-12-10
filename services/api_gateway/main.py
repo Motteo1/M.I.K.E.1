@@ -36,6 +36,8 @@ from .routers.reflection import reflection_router
 from .routers.research import research_router
 from .routers.schedule import schedule_router
 from .routers.tasks import reminders_router, tasks_router
+from .routers.telegram import router as telegram_router
+from .routers.telegram import ui_router as telegram_ui_router
 from .routers.triage import triage_router
 from .routers.weekly_review import weekly_review_router
 
@@ -134,6 +136,8 @@ def create_app(
     app.include_router(red_team_router)
     app.include_router(weekly_review_router)
     app.include_router(internal_router)
+    app.include_router(telegram_router)
+    app.include_router(telegram_ui_router)
 
     # P6-T01: the internal decide bridge shares the gateway's DB factory and
     # verifies HMAC service tokens minted for sender=telegram-bot /

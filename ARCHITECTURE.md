@@ -212,9 +212,9 @@ All state-changing actions traverse the Approval Service; defaults to **Tier 2 (
 
 ---
 
-## 2. DATA MODELING (PostgreSQL — 34 base tables; 42 at the Phase 7 head)
+## 2. DATA MODELING (PostgreSQL — 34 base tables; 43 at the current head)
 
-> **Errata (2026-09-13; historical):** The executive summary previously said "25 tables"; the v1.0.0 model below is **34 tables** (2+4+2+2+1+3+4+3+2+2+1+2+1+2+1+1+1). The schema in section 2 remains authoritative for the base model; Phase 6 added `scheduled_activity` and Phase 7 added seven agent tables, so the live schema at head `weekly_review_01` is **42 tables** (§8.1–§8.8). TASK_BOARD P2-T02 tracks the historical 34.
+> **Errata (2026-09-13; historical):** The executive summary previously said "25 tables"; the v1.0.0 model below is **34 tables** (2+4+2+2+1+3+4+3+2+2+1+2+1+2+1+1+1). The schema in section 2 remains authoritative for the base model; Phase 6 added `scheduled_activity` and Phase 7 added seven agent tables, so the live schema at head `telegram_link_code_01` is **43 tables** (§8.1–§8.8). TASK_BOARD P2-T02 tracks the historical 34.
 
 All tables use UUID primary keys (the high-write `usage_metric` and `trace_log` tables use BIGSERIAL per their spec), `created_at`/`updated_at` timestamps, and appropriate indexes. Foreign keys are enforced. The `audit_log` table has **no UPDATE/DELETE** grants for application roles.
 
@@ -251,6 +251,16 @@ All tables use UUID primary keys (the high-write `usage_metric` and `trace_log` 
 | `revoked` | BOOLEAN | DEFAULT false |
 | `ip_address` | INET | NULL |
 | `user_agent` | TEXT | NULL |
+
+#### Table: `telegram_link_code` (Telegram channel wiring)
+| Column | Type | Constraints | Description |
+|--------|------|-------------|-------------|
+| `id` | UUID | PK | |
+| `user_id` | UUID | FK→user(id), NOT NULL | |
+| `code_hash` | VARCHAR(255) | NOT NULL, UNIQUE | SHA-256 of the one-time code |
+| `expires_at` | TIMESTAMPTZ | NOT NULL | Ten minutes after issue |
+| `used_at` | TIMESTAMPTZ | NULL | Set when a chat redeems it |
+| `created_at` / `updated_at` | TIMESTAMPTZ | DEFAULT NOW() | |
 
 ---
 
@@ -1439,6 +1449,17 @@ Self-Diagnostic (backend only):
   POST /internal/diag/run-integration
   POST /internal/diag/scan-images
   POST /internal/diag/apply-patch   # requires approval_token (Tier 3)
+
+Telegram Bot (backend only; sender=telegram-bot, audience=api-gateway, HMAC):
+  POST /internal/telegram/link      # redeem a one-time code from Settings
+  POST /internal/telegram/unlink
+  POST /internal/telegram/pin       # salted hash on user.telegram_pin_hash
+  POST /internal/telegram/quiet
+  GET  /internal/telegram/context   # linked state, counts, quiet hours
+  GET  /internal/telegram/approvals
+  GET  /internal/telegram/reminders
+  POST /internal/telegram/reminders/{row_id}/sent
+  POST /internal/approvals/decide   # Tier 2 PIN; Tier 3 PIN + password
 ```
 
 ---
@@ -1751,7 +1772,7 @@ No conflicts identified between the 11 enhancements and core requirements.
 
 ### Errata — resolved during Phase 2 initiation (2026-09-13)
 
-1. **Table count (historical, v1.0.0):** "25 PostgreSQL tables" in the executive summary referenced an early draft. The base model in section 2 has **34 tables**; Phase 6 and Phase 7 additions bring the live schema to **42 tables** at head `weekly_review_01` (§8).
+1. **Table count (historical, v1.0.0):** "25 PostgreSQL tables" in the executive summary referenced an early draft. The base model in section 2 has **34 tables**; Phase 6 and Phase 7 additions, plus `telegram_link_code`, bring the live schema to **43 tables** at head `telegram_link_code_01` (§8).
 2. **Service count:** The HLD diagram shows 21 containers; the service inventory (section 1.2) lists **24 entries** (the 21 containers plus the UI/reverse-proxy pairing counted separately, the host-level optional WireGuard VPN, and the knowledge-net `kbuser` runtime role). The inventory table is authoritative.
 3. **action_type naming:** Tier floor rules in section 4.3 reference `tool_deploy_complex` / `tool_update_minor`; the `approval_request.action_type` enum in section 2.4 lists `deploy_tool` / `update_tool`. Resolution: the enum values in 2.4 are canonical (`deploy_tool`, `update_tool`); `tool_deploy_complex` / `tool_update_minor` remain the **context_profile** names, which also exist in the 9-profile table.
 4. **P2-T02 sign-off note:** The TASK_BOARD carried a "Sign-off 2026-09-06" note for P2-T02 predating any implementation. Removed; acceptance is now recorded against the delivered suite (2026-09-13).

@@ -36,6 +36,10 @@ class InternalDecisionBody(BaseModel):
     request_id: str
     action: Literal["approve", "reject"]
     comment: str | None = None
+    # §4.2 Telegram factors: Tier 2 re-enters the PIN; Tier 3 adds the
+    # account password. They are verified here and never stored or logged.
+    pin: str | None = None
+    password: str | None = None
 
 
 _state: dict[str, Any] = {"minter": None, "session_factory": None}
@@ -90,6 +94,49 @@ def _resolve_user(session: Session, chat_id: int) -> Any:
     return row
 
 
+def _enforce_tier(row: Any, user_row: Any, body: InternalDecisionBody) -> dict[str, bool]:
+    """§4.2: Tier 2 needs the Telegram PIN; Tier 3 needs PIN and password.
+
+    A rejection is always allowed: declining an action cannot cause harm.
+    The error detail is a stable code the bot maps to its next prompt.
+    """
+    from mike_common.security.passwords import verify_password
+    from services.telegram_bot.security import hash_token
+
+    if body.action != "approve":
+        return {}
+    tier = int(row.tier or 0)
+    if tier < 2:
+        return {}
+    expected = getattr(user_row, "telegram_pin_hash", None)
+    pin = (body.pin or "").strip()
+    if not pin:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="pin_required")
+    if expected is None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="pin_not_set")
+    if not hmac_compare(expected, hash_token(pin, salt=str(user_row.id))):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="pin_invalid")
+    factors = {"pin": True}
+    if tier >= 3:
+        password = body.password or ""
+        if not password:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED, detail="password_required"
+            )
+        if not verify_password(password, user_row.password_hash):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED, detail="password_invalid"
+            )
+        factors["password"] = True
+    return factors
+
+
+def hmac_compare(expected: str, actual: str) -> bool:
+    import hmac
+
+    return hmac.compare_digest(expected, actual)
+
+
 def _stamp_and_audit(
     session: Session,
     *,
@@ -97,6 +144,7 @@ def _stamp_and_audit(
     action: str,
     user_row: Any,
     comment: str | None,
+    factors: dict[str, bool] | None = None,
 ) -> dict[str, str]:
     table = Base.metadata.tables["approval_request"]
     now = datetime.now(UTC)
@@ -152,7 +200,12 @@ def _stamp_and_audit(
         action=f"approval.{action}",
         target=str(row.id),
         result="success",
-        metadata={"channel": "telegram", "chat_id": user_row.telegram_chat_id},
+        metadata={
+            "channel": "telegram",
+            "chat_id": user_row.telegram_chat_id,
+            "tier": int(row.tier or 0),
+            "factors": factors or {},
+        },
         commit=False,
     )
     session.commit()
@@ -183,8 +236,14 @@ def internal_decide(
         if row.status != "pending":
             raise HTTPException(status_code=400, detail=f"Cannot decide: status={row.status}")
         user_row = _resolve_user(session, body.chat_id)
+        factors = _enforce_tier(row, user_row, body)
         return _stamp_and_audit(
-            session, row=row, action=body.action, user_row=user_row, comment=body.comment
+            session,
+            row=row,
+            action=body.action,
+            user_row=user_row,
+            comment=body.comment,
+            factors=factors,
         )
     finally:
         session.close()

@@ -246,7 +246,7 @@ class TestTelegramApprovalEngineWiring:
     def test_tier1_inline_tap_approves_through_engine(
         self, wired_handlers: Any
     ) -> None:
-        handlers, messenger, _, approvals = wired_handlers
+        handlers, _messenger, _, approvals = wired_handlers
         rid = approvals.create("knowledge_add", 0.1, 0.2, 0.1, "knowledge_save_auto_discovered")
         assert approvals.requests[rid]["tier"] == 1  # floor 1 respected
 
@@ -255,7 +255,9 @@ class TestTelegramApprovalEngineWiring:
 
         asyncio.run(handlers.on_callback(update, FakeContext()))
         assert approvals.requests[rid]["status"] == "approved"
-        assert "approved" in messenger.text_for(100).lower()
+        assert any(
+            "approved" in text.lower() for text in update.callback_query.edits
+        ), "the tapped message must be edited with the result"
 
     def test_reject_via_text_command(
         self, wired_handlers: Any

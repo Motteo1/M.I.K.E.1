@@ -24,7 +24,7 @@ from mike_common.db.models.agent import AgentPlan
 from mike_common.db.models.analytics import JournalEntry, UsageMetric
 from mike_common.db.models.approval import ApprovalBatch, ApprovalRequest
 from mike_common.db.models.audit import AuditLog
-from mike_common.db.models.auth import AuthToken, User
+from mike_common.db.models.auth import AuthToken, TelegramLinkCode, User
 from mike_common.db.models.calendar import (
     CalendarAccount,
     CalendarEvent,
@@ -62,6 +62,7 @@ from mike_common.db.models.weekly_review import WeeklyReview
 ALL_MODEL_CLASSES: tuple[type, ...] = (
     User,
     AuthToken,                      # 2.1 (2)
+    TelegramLinkCode,               # 2.1 (P6 channel wiring: one-time link code)
     InterestKeyword,
     UserLocation,
     WeatherCache,
@@ -104,4 +105,4 @@ ALL_MODEL_CLASSES: tuple[type, ...] = (
     TraceLog,                       # 2.17 (1)
 )
 
-__all__ = ["ALL_MODEL_CLASSES", "AgentPlan", "ApprovalBatch", "ApprovalRequest", "AuditLog", "AuthToken", "BuilderJob", "CalendarAccount", "CalendarEvent", "CodeReview", "Conversation", "ConversationMessage", "DecisionSession", "DiagnosticRun", "DocumentTemplate", "GeneratedDocument", "InboxMessage", "InterestKeyword", "JournalEntry", "KbCurationRun", "KnowledgeDomain", "KnowledgeEntity", "KnowledgeItem", "KnowledgeRelationship", "MeetingBrief", "NewsItem", "NotificationRule", "OutboxMessage", "RedTeamRun", "RegisteredTool", "ResearchSession", "ScheduledActivity", "SearchQuery", "SearchResult", "SystemPatch", "Task", "ToolFunction", "TraceLog", "UsageMetric", "User", "UserLocation", "WeatherCache", "WeeklyReview"]
+__all__ = ["ALL_MODEL_CLASSES", "AgentPlan", "ApprovalBatch", "ApprovalRequest", "AuditLog", "AuthToken", "BuilderJob", "CalendarAccount", "CalendarEvent", "CodeReview", "Conversation", "ConversationMessage", "DecisionSession", "DiagnosticRun", "DocumentTemplate", "GeneratedDocument", "InboxMessage", "InterestKeyword", "JournalEntry", "KbCurationRun", "KnowledgeDomain", "KnowledgeEntity", "KnowledgeItem", "KnowledgeRelationship", "MeetingBrief", "NewsItem", "NotificationRule", "OutboxMessage", "RedTeamRun", "RegisteredTool", "ResearchSession", "ScheduledActivity", "SearchQuery", "SearchResult", "SystemPatch", "Task", "TelegramLinkCode", "ToolFunction", "TraceLog", "UsageMetric", "User", "UserLocation", "WeatherCache", "WeeklyReview"]
