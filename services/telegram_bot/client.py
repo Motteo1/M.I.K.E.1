@@ -33,9 +33,19 @@ class GatewayClient:
         minter: Any,
         timeout: float = 10.0,
     ) -> None:
+        scheme = urllib.parse.urlsplit(base_url).scheme
+        if scheme not in {"http", "https"}:
+            # B310: pin the scheme so urlopen can never see file:/ftp:.
+            raise ValueError(f"gateway base_url must be http or https, got {scheme!r}")
         self._base = base_url.rstrip("/")
         self._minter = minter
         self._timeout = timeout
+
+    def _open(self, request: urllib.request.Request) -> Any:
+        """Open a gateway request. The scheme is http(s) per ``__init__``."""
+        return urllib.request.urlopen(  # nosec B310 - scheme pinned in __init__
+            request, timeout=self._timeout
+        )
 
     def _token(self) -> str:
         token: str = self._minter.mint("telegram-bot", "api-gateway")
@@ -60,7 +70,7 @@ class GatewayClient:
             if data is not None:
                 request.add_header("Content-Type", "application/json")
             try:
-                with urllib.request.urlopen(request, timeout=self._timeout) as response:
+                with self._open(request) as response:
                     payload = response.read()
                     return json.loads(payload) if payload else {}
             except urllib.error.HTTPError as exc:
