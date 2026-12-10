@@ -257,9 +257,10 @@ Open `/opt/mike/env.runtime` and confirm:
 | `MIKE_ALLOW_REGISTRATION` | `false` |
 | `MIKE_DIAG_AUTOFIX` | `false` |
 | `TZ` | your zone, for example `Europe/Berlin` |
-| `N8N_HOST` / `N8N_WEBHOOK_URL` | your public hostname, for example `https://mike.example.com:8443/` |
+| `N8N_HOST` | `mike.example.com` |
+| `N8N_WEBHOOK_URL` | `https://mike.example.com/` |
 
-`N8N_WEBHOOK_URL` is used for links inside the product, not for ingress. You may leave it on 8443 or set it to the public 443 URL.
+`N8N_WEBHOOK_URL` is used for links inside the product, not for ingress. Set it to the address a user can open: the public 443 URL. Port 8443 stays inside the VCN.
 
 Do not put secret values in `env.runtime`. Secrets live only in `docker/secrets/` (`ARCHITECTURE.md` §4.8).
 
@@ -267,7 +268,16 @@ Do not put secret values in `env.runtime`. Secrets live only in `docker/secrets/
 
 ## 6. Build and start the stack
 
-Run this inside `tmux` or `screen`. The first build takes a long time on 4 OCPUs:
+Before the build, run the preflight check. It reads the host shape, the tools, the repository, `env.runtime`, the Docker secret files and the rendered Compose file. It changes nothing:
+
+```bash
+cd /opt/mike
+bash scripts/oci_preflight.sh
+```
+
+Pass: the last line starts with `READY`. Each `FAIL` line names the runbook step to fix. A `WARN` line does not block the build.
+
+Run the build inside `tmux` or `screen`. The first build takes a long time on 4 OCPUs:
 
 ```bash
 sudo apt-get install -y tmux
@@ -398,6 +408,9 @@ Load balancer → **Listeners** → **Create listener**:
 | Certificate | `mike-public-cert` |
 | Backend set | `mike-backends` |
 | SSL protocols | TLSv1.2, TLSv1.3 |
+| Idle timeout | 1800 s (the maximum) |
+
+Set the idle timeout to 1800 s. The chat sends one request and waits for the model answer. A short timeout can cut a long answer with a `504`.
 
 Wait until the backend set shows **OK** for both health status and the listener shows **Active**.
 
@@ -478,13 +491,35 @@ echo | openssl s_client -connect mike.example.com:443 -servername mike.example.c
 
 Pass: the issuer is your CA, the subject is `CN=mike.example.com`, and `notAfter` is in the future. No `verify error` line appears.
 
-### 10.6 The UI is served
+### 10.6 The UI is served and reaches the gateway
 
 ```bash
-curl -sS -o /dev/null -w 'ui=%{http_code}\n' https://mike.example.com/
+curl -sS https://mike.example.com/ | grep -c 'id="root"'
+# 1
+
+curl -sS -o /dev/null -w 'auth=%{http_code}\n' https://mike.example.com/auth/telegram
+# auth=401
+
+curl -sS -o /dev/null -w 'api=%{http_code}\n' https://mike.example.com/api/v1/tasks
+# api=401
 ```
 
-Pass: `ui=200`. Open `https://mike.example.com/` in a browser: the login page must load with no certificate warning.
+Pass: `1`, `auth=401` and `api=401`.
+
+- `1` proves Caddy serves the built SPA.
+- `401` proves Caddy forwarded the request to the gateway. A `200` would mean Caddy answered with the SPA file, and `404` would mean the gateway has no such route.
+- `/auth/telegram` is the route the Settings → Telegram card calls. It lives at the gateway root, not under `/api`.
+
+The UI needs no build change for Oracle. `ui/src/api.ts` addresses every call as `/api/...` or `/auth/...` on the same origin, and Caddy serves the SPA and proxies both prefixes on the same port. A bundle built for `mike.local:8443` therefore works at `https://mike.example.com`.
+
+Now use a browser at `https://mike.example.com/`:
+
+1. The login page loads with no certificate warning.
+2. Sign in. In DevTools → Network, the request to `/auth/login` is `https://mike.example.com/auth/login` with status `200`.
+3. Settings → Telegram shows **Not linked**, and **Create link code** answers with a code.
+4. The console shows no mixed-content warning.
+
+Pass: all four steps succeed. A blocked request with `CORS` in the console means the page and the API are on different origins; on this design they must share one.
 
 ### 10.7 Authenticated API call
 
@@ -564,4 +599,4 @@ All services use `restart: unless-stopped` or an equivalent policy, so the stack
 5. **e5.flex capacity.** If the shape is unavailable in your availability domain, try another AD or another x86 flex shape with the same OCPU and memory.
 6. **Builder containers run on the host daemon.** The VM kernel must allow the hardened seccomp profile in `docker/security/builder-sandbox-profile.json`. Ubuntu 24.04 does.
 7. **No IPv6.** The compose networks are IPv4 only.
-8. **The app still trusts `X-Forwarded-For` from Caddy.** Caddy passes the client address. Do not put another proxy between the LB and Caddy that rewrites that header.
+8. **The audit log records the proxy address, not the browser address.** The gateway sees Caddy (`172.20.0.10`) as its peer, and it does not read `X-Forwarded-For` from the load balancer. Login and refresh records therefore show one address for all users. Do not use the login log to tell users apart by IP.

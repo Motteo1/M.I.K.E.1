@@ -173,9 +173,32 @@ def test_ui_caddy_is_multistage_with_bun_and_static_output() -> None:
 def test_caddyfile_proxies_api_and_serves_spa() -> None:
     content = (SERVICES_DIR / "ui-caddy" / "Caddyfile").read_text(encoding="utf-8")
     assert "reverse_proxy api-gateway:8000" in content
+    assert "handle /api/*" in content, "versioned API surface is proxied"
+    assert "handle /auth/*" in content, (
+        "login, refresh and /auth/telegram live at the gateway root, not under /api"
+    )
     assert "try_files {path} /index.html" in content, "SPA history fallback"
     assert "/health" in content, "compose healthcheck probe target"
     assert "tls /etc/caddy/certs/" in content, "self-signed cert pair (setup.sh)"
+
+
+def test_document_generator_image_installs_weasyprint_runtime_libs() -> None:
+    """PDF export imports weasyprint at call time; the slim base has no Pango.
+
+    Without these libraries `_render_pdf` raises
+    ``OSError: cannot load library 'libgobject-2.0-0'`` and every PDF request
+    answers 500. Pango pulls glib and fontconfig as hard dependencies.
+    """
+    content = (SERVICES_DIR / "document-generator" / "Dockerfile").read_text(
+        encoding="utf-8"
+    )
+    for package in ("libpango-1.0-0", "libpangoft2-1.0-0", "libharfbuzz-subset0"):
+        assert package in content, f"WeasyPrint needs {package} at runtime"
+    assert "fonts-dejavu-core" in content, "a PDF with no font renders blank text"
+    assert "--no-install-recommends" in content, "keep the image small"
+    assert "USER root" in content and "USER 10001:10001" in content, (
+        "install as root, then restore the base hardening uid"
+    )
 
 
 # ── n8n ──────────────────────────────────────────────────────────────────────
