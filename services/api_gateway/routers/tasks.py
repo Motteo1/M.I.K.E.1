@@ -120,9 +120,15 @@ def create_task(
 
 
 @tasks_router.get("")
-def list_tasks(request: Request, current_user: CurrentUser) -> dict[str, Any]:
+def list_tasks(
+    request: Request, current_user: CurrentUser, status: str | None = None
+) -> dict[str, Any]:
+    """List the caller's tasks; ``status`` is a stored status or ``open``."""
     svc, _session = _service(request)
-    tasks = svc.list_tasks_for_user(_user_id(current_user))
+    try:
+        tasks = svc.list_tasks_for_user(_user_id(current_user), status=status)
+    except TaskValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"items": [_task_out(t) for t in tasks]}
 
 

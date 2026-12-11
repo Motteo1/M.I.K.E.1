@@ -29,6 +29,11 @@ VALID_PRIORITIES = frozenset({1, 2, 3, 4})
 
 # Open/closed partition shared by the Item 4 views (mirrors digest.py).
 _CLOSED_STATUSES = frozenset({"done", "cancelled"})
+
+#: Query alias accepted by ``list_tasks_for_user``: every status that is not
+#: closed. Not a stored status; it exists so callers (the n8n digest and
+#: planner trigger) share ONE definition of "open".
+OPEN_ALIAS = "open"
 _MAX_PAGE_SIZE = 100
 # §2.11 priority is 1=Low … 4=Critical, so "higher priority first" sorts
 # by descending numeric value (the UI badges agree: 4→high).
@@ -326,8 +331,24 @@ class TaskService:
             out.append(task)
         return out
 
-    def list_tasks_for_user(self, user_id: uuid.UUID) -> list[Task]:
-        return [t for t in self._repo.all() if t.user_id == user_id]
+    def list_tasks_for_user(
+        self, user_id: uuid.UUID, status: str | None = None
+    ) -> list[Task]:
+        """The caller's tasks, optionally filtered by ``status``.
+
+        ``status`` is a stored status or the ``open`` alias (not done or
+        cancelled). Anything else raises ``TaskValidationError``.
+        """
+        if status is not None and status != OPEN_ALIAS and status not in VALID_STATUSES:
+            raise TaskValidationError(
+                f"status must be one of {sorted(VALID_STATUSES | {OPEN_ALIAS})}"
+            )
+        tasks = [t for t in self._repo.all() if t.user_id == user_id]
+        if status is None:
+            return tasks
+        if status == OPEN_ALIAS:
+            return [t for t in tasks if t.status not in _CLOSED_STATUSES]
+        return [t for t in tasks if t.status == status]
 
     def list_subtasks(self, parent_id: uuid.UUID) -> list[Task]:
         return [t for t in self._repo.all() if t.parent_task_id == parent_id]
