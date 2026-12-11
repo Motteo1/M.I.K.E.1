@@ -419,8 +419,9 @@ def test_conversation_summarizer_uses_summarize_endpoint(
 ) -> None:
     wf = workflows["conversation-summarizer.json"]
     urls = " ".join(url for _, url in _urls(wf))
-    assert "/api/v1/conversations/{id}/summarize" in urls, (
-        "summarizer must POST /api/v1/conversations/{id}/summarize (§3.4)"
+    assert "/api/v1/conversations/{{ $json.id }}/summarize" in urls, (
+        "summarizer must POST /api/v1/conversations/<id>/summarize (§3.4), "
+        "with the id supplied by an n8n expression"
     )
 
 
@@ -710,3 +711,36 @@ def test_backup_nightly_hits_only_gateway_health_and_chat(
         "http://api-gateway:8000/api/v1/chat",
         "http://api-gateway:8000/health",
     ], f"backup-nightly must only probe health + record via chat; got {urls}"
+
+
+# ---------------------------------------------------------------------------
+# Fix: URL path placeholders must be n8n expressions
+# ---------------------------------------------------------------------------
+
+_BARE_PLACEHOLDER = re.compile(r"(?<!\{)\{[A-Za-z_][A-Za-z0-9_]*\}(?!\})")
+
+
+def test_url_placeholders_are_n8n_expressions(workflows: dict[str, Any]) -> None:
+    """A ``{id}``-style path placeholder is only substituted when the URL is
+    an n8n expression (leading ``=`` with ``{{ ... }}``). A literal ``{id}``
+    is sent verbatim, so the call can never succeed."""
+    offenders = [
+        f"{name}:{node['name']} -> {_params(node)['url']}"
+        for name, wf in workflows.items()
+        for node in _http_nodes(wf)
+        if _BARE_PLACEHOLDER.search(str(_params(node).get("url", "")))
+    ]
+    assert not offenders, f"literal path placeholders (not expressions): {offenders}"
+
+
+def test_conversation_summarizer_targets_each_listed_conversation(
+    workflows: dict[str, Any],
+) -> None:
+    wf = workflows["conversation-summarizer.json"]
+    url = next(
+        _params(n)["url"]
+        for n in _http_nodes(wf)
+        if n["name"] == "Summarize Conversation"
+    )
+    assert url.startswith("="), "summarize URL must be an n8n expression"
+    assert "/api/v1/conversations/{{ $json.id }}/summarize" in url
