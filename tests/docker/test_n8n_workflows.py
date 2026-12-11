@@ -710,3 +710,23 @@ def test_backup_nightly_hits_only_gateway_health_and_chat(
         "http://api-gateway:8000/api/v1/chat",
         "http://api-gateway:8000/health",
     ], f"backup-nightly must only probe health + record via chat; got {urls}"
+
+
+def test_task_status_filters_use_values_the_gateway_accepts(
+    workflows: dict[str, Any],
+) -> None:
+    """``GET /api/v1/tasks?status=`` answers 400 for unknown values; every
+    workflow must send a stored status or the documented ``open`` alias."""
+    from services.task_service.service import OPEN_ALIAS, VALID_STATUSES
+
+    accepted = set(VALID_STATUSES) | {OPEN_ALIAS}
+    seen: list[str] = []
+    for wf in workflows.values():
+        for node in _http_nodes(wf):
+            for value in re.findall(
+                r"/api/v1/tasks\?(?:[^\"]*&)?status=([A-Za-z_]+)",
+                str(_params(node).get("url", "")),
+            ):
+                seen.append(value)
+    assert seen, "expected at least one workflow to filter tasks by status"
+    assert set(seen) <= accepted, f"unaccepted task status values: {set(seen) - accepted}"
