@@ -129,12 +129,11 @@ jobs:
       - run: |
           uv export --frozen --no-emit-project --no-hashes --format requirements-txt > /tmp/audit-requirements.txt
       - run: |
-          # chromadb 1.5.9: four advisories with NO fixed release upstream
-          # (verified 2026-10-02). Listed one-by-one, with the step's exit code
-          # fully honoured, so the gate still fails on every other finding — and
-          # these four are re-run on every push until chromadb ships a patch.
-          uvx pip-audit -r /tmp/audit-requirements.txt \
-            --ignore-vuln PYSEC-2026-311 \
-            --ignore-vuln PYSEC-2026-3813 \
-            --ignore-vuln PYSEC-2026-3814 \
-            --ignore-vuln PYSEC-2026-3815
+          # Advisories with NO fixed release upstream are listed (with their
+          # aliases, a verification date and a reason) in
+          # docker/security/advisory-allowlist.txt. Every other finding fails
+          # the job, and the step's exit code is fully honoured.
+          flags=$(awk -F'|' '!/^[[:space:]]*(#|$)/ { n = split($1, a, ","); for (i = 1; i <= n; i++) { gsub(/[[:space:]]/, "", a[i]); if (a[i] != "") printf "--ignore-vuln %s ", a[i] } }' docker/security/advisory-allowlist.txt)
+          echo "allowlisted advisory flags: ${flags}"
+          # shellcheck disable=SC2086
+          uvx pip-audit -r /tmp/audit-requirements.txt ${flags}
