@@ -37,6 +37,7 @@ import pytest
 from mike_common.db import Base
 from services.outbox_inbox.pipeline import enqueue_email, flush_outbox
 from services.testing_framework.mocks import MockSmtpClient
+from tests.hermetic_embedding import kb_embedding_function
 from tests.integration.conftest import register_and_login
 
 if TYPE_CHECKING:
@@ -86,7 +87,10 @@ def _make_flusher(probe: Any, smtp: MockSmtpClient) -> Any:
 def _kb_collection(tmp_path: Path) -> Any:
     chromadb = pytest.importorskip("chromadb")
     client = chromadb.EphemeralClient()
-    return client.get_or_create_collection(f"kb-e2e-offline-{uuid.uuid4().hex[:12]}")
+    return client.get_or_create_collection(
+        f"kb-e2e-offline-{uuid.uuid4().hex[:12]}",
+        embedding_function=kb_embedding_function(),
+    )
 
 
 def _approval_row(

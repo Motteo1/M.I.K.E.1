@@ -45,6 +45,7 @@ from mike_common.db import Base
 from services.outbox_inbox.pipeline import enqueue_email, flush_outbox
 from services.testing_framework.mocks import MockSmtpClient
 from tests.e2e._p5t02_evidence import CORE4_FEATURES, PASS, DrillEvidence
+from tests.hermetic_embedding import kb_embedding_function
 from tests.integration.conftest import register_and_login
 
 if TYPE_CHECKING:
@@ -276,7 +277,8 @@ class TestP5T02OfflineCore4:
         chromadb = pytest.importorskip("chromadb")
         client = chromadb.EphemeralClient()
         collection = client.get_or_create_collection(
-            f"kb-p5t02-{uuid.uuid4().hex[:12]}"
+            f"kb-p5t02-{uuid.uuid4().hex[:12]}",
+            embedding_function=kb_embedding_function(),
         )
         _seed_kb_chunk(collection)
         kb_app = pytest.importorskip("fastapi.testclient")

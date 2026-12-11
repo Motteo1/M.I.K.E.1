@@ -24,6 +24,7 @@ from services.knowledge_bank.finalize import (
     finalize_kb_item,
     semantic_search,
 )
+from tests.hermetic_embedding import kb_embedding_function
 from tests.integration.conftest import jwt_sub, register_and_login
 
 if TYPE_CHECKING:
@@ -46,7 +47,9 @@ def _kb_collection() -> tuple[Any, Any, str]:
     chromadb = pytest.importorskip("chromadb")
     client = chromadb.EphemeralClient()
     name = f"kb-e2e-{uuid.uuid4().hex[:12]}"
-    collection = client.get_or_create_collection(name)
+    collection = client.get_or_create_collection(
+        name, embedding_function=kb_embedding_function()
+    )
     return client, collection, name
 
 

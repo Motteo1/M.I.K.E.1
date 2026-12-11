@@ -35,6 +35,18 @@ def ocr_engine() -> OcrEngine:
 
 
 @pytest.fixture
+def no_tesseract(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Simulate a host without the tesseract binary (pytesseract raises
+    ``TesseractNotFoundError``), whatever the real machine has installed."""
+    import pytesseract
+
+    def _missing() -> str:
+        raise pytesseract.TesseractNotFoundError()
+
+    monkeypatch.setattr(pytesseract, "get_tesseract_version", _missing)
+
+
+@pytest.fixture
 def malware_scanner() -> MalwareScanner:
     return MalwareScanner()
 
@@ -147,13 +159,24 @@ class TestDocxParser:
 
 
 class TestOcrParser:
-    def test_is_ocr_available_false_when_missing(self, ocr_engine: OcrEngine) -> None:
-        # In this workspace tesseract binary is absent, so availability must be False.
+    def test_is_ocr_available_false_when_missing(self, no_tesseract: None) -> None:
+        # Simulated, so the result does not depend on the host having the binary.
         assert is_ocr_available() is False
+        assert OcrEngine().engine_name == "fallback"
+
+    def test_is_ocr_available_true_when_binary_present(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import pytesseract
+
+        monkeypatch.setattr(pytesseract, "get_tesseract_version", lambda: "5.3.0")
+        assert is_ocr_available() is True
+        assert OcrEngine().engine_name == "tesseract"
 
     def test_extract_text_from_image_skips_when_ocr_unavailable(
-        self, ocr_engine: OcrEngine
+        self, no_tesseract: None
     ) -> None:
+        ocr_engine = OcrEngine()
         # A tiny synthetic grayscale PNG (1x1 white pixel).
         from PIL import Image
 
