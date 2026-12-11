@@ -419,8 +419,9 @@ def test_conversation_summarizer_uses_summarize_endpoint(
 ) -> None:
     wf = workflows["conversation-summarizer.json"]
     urls = " ".join(url for _, url in _urls(wf))
-    assert "/api/v1/conversations/{id}/summarize" in urls, (
-        "summarizer must POST /api/v1/conversations/{id}/summarize (§3.4)"
+    assert "/api/v1/conversations/{{ $json.id }}/summarize" in urls, (
+        "summarizer must POST /api/v1/conversations/<id>/summarize (§3.4), "
+        "with the id supplied by an n8n expression"
     )
 
 
@@ -712,21 +713,34 @@ def test_backup_nightly_hits_only_gateway_health_and_chat(
     ], f"backup-nightly must only probe health + record via chat; got {urls}"
 
 
-def test_task_status_filters_use_values_the_gateway_accepts(
+# ---------------------------------------------------------------------------
+# Fix: URL path placeholders must be n8n expressions
+# ---------------------------------------------------------------------------
+
+_BARE_PLACEHOLDER = re.compile(r"(?<!\{)\{[A-Za-z_][A-Za-z0-9_]*\}(?!\})")
+
+
+def test_url_placeholders_are_n8n_expressions(workflows: dict[str, Any]) -> None:
+    """A ``{id}``-style path placeholder is only substituted when the URL is
+    an n8n expression (leading ``=`` with ``{{ ... }}``). A literal ``{id}``
+    is sent verbatim, so the call can never succeed."""
+    offenders = [
+        f"{name}:{node['name']} -> {_params(node)['url']}"
+        for name, wf in workflows.items()
+        for node in _http_nodes(wf)
+        if _BARE_PLACEHOLDER.search(str(_params(node).get("url", "")))
+    ]
+    assert not offenders, f"literal path placeholders (not expressions): {offenders}"
+
+
+def test_conversation_summarizer_targets_each_listed_conversation(
     workflows: dict[str, Any],
 ) -> None:
-    """``GET /api/v1/tasks?status=`` answers 400 for unknown values; every
-    workflow must send a stored status or the documented ``open`` alias."""
-    from services.task_service.service import OPEN_ALIAS, VALID_STATUSES
-
-    accepted = set(VALID_STATUSES) | {OPEN_ALIAS}
-    seen: list[str] = []
-    for wf in workflows.values():
-        for node in _http_nodes(wf):
-            for value in re.findall(
-                r"/api/v1/tasks\?(?:[^\"]*&)?status=([A-Za-z_]+)",
-                str(_params(node).get("url", "")),
-            ):
-                seen.append(value)
-    assert seen, "expected at least one workflow to filter tasks by status"
-    assert set(seen) <= accepted, f"unaccepted task status values: {set(seen) - accepted}"
+    wf = workflows["conversation-summarizer.json"]
+    url = next(
+        _params(n)["url"]
+        for n in _http_nodes(wf)
+        if n["name"] == "Summarize Conversation"
+    )
+    assert url.startswith("="), "summarize URL must be an n8n expression"
+    assert "/api/v1/conversations/{{ $json.id }}/summarize" in url

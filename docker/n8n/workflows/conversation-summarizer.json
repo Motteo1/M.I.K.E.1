@@ -36,7 +36,7 @@
       "position": [860, 300],
       "parameters": {
         "method": "POST",
-        "url": "http://api-gateway:8000/api/v1/conversations/{id}/summarize",
+        "url": "=http://api-gateway:8000/api/v1/conversations/{{ $json.id }}/summarize",
         "sendHeaders": true,
         "headerParameters": {"parameters": [{ "name": "X-Mike-Automation", "value": "={{$env.MIKE_AUTOMATION_TOKEN}}" }]},
         "sendBody": true,
