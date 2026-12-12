@@ -160,6 +160,13 @@ class TestChatAndConversationPersistence:
     def test_chat_reply_and_conversation_roundtrip(
         self, gateway_client: TestClient, db_session: Session
     ) -> None:
+        from services.api_gateway.llm import ChatCompletion
+
+        class _FixedLLM:
+            def complete(self, messages: list[dict[str, str]]) -> ChatCompletion:
+                return ChatCompletion(text="Here is a draft plan.", tokens=9)
+
+        gateway_client.app.state.chat_llm = _FixedLLM()  # type: ignore[attr-defined]
         headers = register_and_login(gateway_client)
 
         sent = gateway_client.post(
@@ -167,7 +174,7 @@ class TestChatAndConversationPersistence:
         )
         assert sent.status_code == 200
         chat = sent.json()
-        assert chat["reply"].startswith("[Stubbed response to:")
+        assert chat["reply"] == "Here is a draft plan."
         conversation_id = str(chat["conversation_id"])
 
         # Seed a conversation + messages directly, then read via the API.
