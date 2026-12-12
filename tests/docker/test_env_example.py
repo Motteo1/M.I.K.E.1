@@ -200,6 +200,9 @@ def test_category_sections_present() -> None:
         "MIKE_SMTP_FROM",
         "MIKE_KEEPALIVE_INTERVAL",
         "MIKE_SQLITE_BUSY_TIMEOUT_S",
+        "MIKE_CHAT_LLM_MODEL",
+        "MIKE_CHAT_LLM_TIMEOUT_S",
+        "MIKE_CHAT_HISTORY_TURNS",
         "N8N_USER_FOLDER",
         "N8N_LISTEN_ADDRESS",
         "N8N_SECURE_COOKIE",
@@ -300,3 +303,14 @@ def test_ui_api_base_documented(env_values: dict[str, str]) -> None:
     assert "VITE_API_BASE" in env_values, (
         "ui/src/api.ts reads VITE_API_BASE at build time; it must be documented"
     )
+
+
+def test_chat_llm_defaults_match_the_gateway_code(env_values: dict[str, str]) -> None:
+    """env.example is copied to env.runtime and loaded by api-gateway; its
+    documented defaults must be the ones the gateway applies when unset."""
+    from services.api_gateway import llm
+
+    assert env_values["MIKE_CHAT_LLM_MODEL"] == llm.DEFAULT_CHAT_MODEL
+    assert float(env_values["MIKE_CHAT_LLM_TIMEOUT_S"]) == llm.DEFAULT_TIMEOUT_S
+    assert int(env_values["MIKE_CHAT_HISTORY_TURNS"]) == llm.DEFAULT_HISTORY_TURNS
+    assert env_values["MIKE_OLLAMA_URL"] == "http://ollama:11434"

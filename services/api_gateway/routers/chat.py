@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import time
 import uuid
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -13,6 +15,7 @@ from services.api_gateway.schemas import ToolCall  # noqa: TC001 - runtime pydan
 from services.knowledge_bank.schemas import KnowledgeSearchResult  # noqa: TC001 - runtime pydantic model
 
 from ..dependencies import CurrentUser, get_current_user
+from ..llm import ChatLLMError, build_messages, history_turns_from_env
 
 router = APIRouter(
     prefix="/api/v1",
@@ -110,6 +113,11 @@ def _user_uuid(current_user: dict[str, str]) -> uuid.UUID | None:
         return None
 
 
+_LLM_UNAVAILABLE = (
+    "The local language model is unavailable right now, so I can't answer that yet. "
+    "Your message was saved; please try again shortly."
+)
+
 # ── Endpoints ───────────────────────────────────────────────────────────────
 
 
@@ -119,15 +127,27 @@ def send_chat(
     request: Request,
     current_user: CurrentUser,
 ) -> ChatResponse:
-    """Send a chat message — routes through n8n webhook (stubbed for now).
+    """Send a chat message and answer it with the local model.
 
-    The conversation turn is always persisted (§2.9 conversation memory,
-    Enhancement 3) and ``offline_mode`` reflects the air-gapped degradation
-    path (§1.1: local inference keeps working when the internet is down).
+    Deterministic agent triggers (research, decision support, weekly review,
+    reflection) are tried first; anything they do not claim goes to the local
+    LLM with the conversation's recent history. If the model is unavailable the
+    turn still succeeds with an honest notice and is persisted (§2.9
+    conversation memory, Enhancement 3). ``offline_mode`` reflects the
+    air-gapped degradation path (§1.1): local inference keeps working when the
+    internet is down, so it does not disable the model.
     """
+    started_at = datetime.now(UTC)
+    clock = time.monotonic()
     conversation_id = body.conversation_id or str(uuid.uuid4())
+    user_sub = current_user.get("sub", "")
+    # A conversation id that belongs to someone else is indistinguishable from
+    # one that does not exist (no existence leak) and is never read or written.
+    if _conversation_is_foreign(request, user_sub, conversation_id):
+        raise HTTPException(status_code=404, detail="conversation not found")
     offline_mode = bool(body.force_offline)
-    reply = f"[Stubbed response to: {body.message}]"
+    reply: str | None = None
+    tokens_used = 0
     # P7-T05 (§8.5): "research X" / "investigate X" / "look into X" defers to
     # the research agent. Keyword heuristic only, no LLM classifier in the
     # chat path; best-effort so a research failure never breaks the turn.
@@ -140,43 +160,105 @@ def send_chat(
 
     decision_question = detect_decision_trigger(body.message)
     if research_question:
-        memo = _try_research(request, current_user.get("sub", ""), research_question)
-        if memo:
-            reply = memo
+        reply = _try_research(request, user_sub, research_question)
     elif decision_question:
-        decision = _try_decision(request, current_user.get("sub", ""), decision_question)
-        if decision:
-            reply = decision
+        reply = _try_decision(request, user_sub, decision_question)
     elif _try_weekly_review_trigger(body.message):
-        review = _try_weekly_review(request, current_user.get("sub", ""))
-        if review:
-            reply = review
+        reply = _try_weekly_review(request, user_sub)
     else:
         # P7-T04 (§8.4): a deterministic trigger phrase defers to the reflection
         # agent. Best-effort: a reflection failure never breaks the chat turn.
         from services.analytics_service.reflection import detect_reflection_trigger
 
         if detect_reflection_trigger(body.message):
-            reflection = _try_reflection(request, current_user.get("sub", ""))
-            if reflection:
-                reply = reflection
-    # In production, this forwards to n8n webhook and returns the LLM response.
-    # For now, return a stubbed response (or the reflection entry).
+            reply = _try_reflection(request, user_sub)
+    if not reply:
+        reply, tokens_used = _answer_with_llm(request, user_sub, conversation_id, body.message)
     _persist_chat_turn(
         request,
-        user_sub=current_user.get("sub", ""),
+        user_sub=user_sub,
         conversation_id=conversation_id,
         user_message=body.message,
         assistant_reply=reply,
         channel=body.channel,
         offline_mode=offline_mode,
+        started_at=started_at,
     )
     return ChatResponse(
         reply=reply,
         conversation_id=conversation_id,
-        tokens_used=0,
+        tokens_used=tokens_used,
+        latency_ms=int((time.monotonic() - clock) * 1000),
         offline_mode=offline_mode,
     )
+
+
+def _conversation_is_foreign(request: Request, user_sub: str, conversation_id: str) -> bool:
+    """True when ``conversation_id`` exists and is owned by a different user."""
+    convo_table = Base.metadata.tables.get("conversation")
+    try:
+        convo_uuid = uuid.UUID(conversation_id)
+        owner = uuid.UUID(user_sub)
+    except ValueError:
+        return False
+    if convo_table is None:
+        return False
+    session = _get_session_factory(request)()
+    try:
+        row = session.execute(
+            convo_table.select().where(convo_table.c.id == convo_uuid)
+        ).fetchone()
+        return row is not None and row.user_id != owner
+    finally:
+        session.close()
+
+
+def _load_history(request: Request, user_sub: str, conversation_id: str) -> list[tuple[str, str]]:
+    """Prior (role, content) turns of the caller's OWN conversation, oldest first."""
+    convo_table = Base.metadata.tables.get("conversation")
+    msg_table = Base.metadata.tables.get("conversation_message")
+    try:
+        convo_uuid = uuid.UUID(conversation_id)
+        owner = uuid.UUID(user_sub)
+    except ValueError:
+        return []
+    if convo_table is None or msg_table is None:
+        return []
+    session = _get_session_factory(request)()
+    try:
+        owned = session.execute(
+            convo_table.select().where(
+                convo_table.c.id == convo_uuid, convo_table.c.user_id == owner
+            )
+        ).fetchone()
+        if owned is None:
+            return []
+        rows = session.execute(
+            msg_table.select()
+            .where(msg_table.c.conversation_id == convo_uuid)
+            .order_by(msg_table.c.created_at, msg_table.c.id)
+        ).fetchall()
+        return [(r.role, r.content) for r in rows]
+    except Exception:  # history is context, never a reason to fail the turn
+        return []
+    finally:
+        session.close()
+
+
+def _answer_with_llm(
+    request: Request, user_sub: str, conversation_id: str, message: str
+) -> tuple[str, int]:
+    """Ask the local model; (reply, tokens). Degrades to an honest notice."""
+    llm = getattr(request.app.state, "chat_llm", None)
+    if llm is None:
+        return _LLM_UNAVAILABLE, 0
+    history = _load_history(request, user_sub, conversation_id)
+    messages = build_messages(history, message, max_turns=history_turns_from_env())
+    try:
+        completion = llm.complete(messages)
+    except ChatLLMError:
+        return _LLM_UNAVAILABLE, 0
+    return completion.text, completion.tokens
 
 
 def _try_research(request: Request, user_sub: str, question: str) -> str | None:
@@ -265,6 +347,7 @@ def _persist_chat_turn(
     assistant_reply: str,
     channel: str,
     offline_mode: bool,
+    started_at: datetime | None = None,
 ) -> None:
     """Persist one chat turn: conversation row + user/assistant messages.
 
@@ -272,7 +355,6 @@ def _persist_chat_turn(
     verifies cleanly in the E2E suite: P3-T07 sim 5 asserts message_count.
     """
     import uuid as _uuid
-    from datetime import UTC, datetime
 
     from sqlalchemy import select, update
 
@@ -289,6 +371,11 @@ def _persist_chat_turn(
     session = session_factory()
     try:
         now = datetime.now(UTC)
+        # Explicit, strictly ordered timestamps: both rows are written in one
+        # transaction (identical server-side now()), and history is replayed
+        # to the model ordered by created_at.
+        user_at = started_at or now
+        reply_at = max(now, user_at + timedelta(microseconds=1))
         user_id: _uuid.UUID | None = None
         if user_table is not None and user_sub:
             # JWT sub is the user UUID (auth.py issues tokens with sub=user_id).
@@ -326,6 +413,7 @@ def _persist_chat_turn(
                 role="user",
                 content=user_message,
                 channel=channel,
+                created_at=user_at,
             )
         )
         session.execute(
@@ -335,6 +423,7 @@ def _persist_chat_turn(
                 content=assistant_reply,
                 channel=channel,
                 injected_context={"offline_mode": offline_mode},
+                created_at=reply_at,
             )
         )
         session.commit()

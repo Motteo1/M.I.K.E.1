@@ -490,3 +490,19 @@ def test_restart_policy_on_every_service(compose: dict[str, Any]) -> None:
         assert spec.get("restart") in {"unless-stopped", "on-failure"}, (
             f"{svc} needs a restart policy"
         )
+
+
+def test_api_gateway_can_reach_ollama_for_chat(compose: dict[str, Any]) -> None:
+    """Chat calls Ollama in-network from the gateway (no egress): they must
+    share an internal network, and the gateway must load env.runtime (which
+    carries MIKE_OLLAMA_URL) so the URL is configured in production."""
+
+    def nets(name: str) -> set[str]:
+        n = compose["services"][name].get("networks", [])
+        return set(n if isinstance(n, list) else n.keys())
+
+    shared = nets("api-gateway") & nets("ollama")
+    assert shared, "api-gateway and ollama must share a network"
+    internal = {k for k, v in compose["networks"].items() if v.get("internal")}
+    assert shared & internal, "the gateway-to-Ollama path must be an internal network"
+    assert "env.runtime" in compose["services"]["api-gateway"].get("env_file", [])
