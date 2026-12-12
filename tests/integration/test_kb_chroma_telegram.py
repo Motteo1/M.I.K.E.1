@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from mike_common.approval.engine import ApprovalEngine
+from tests.hermetic_embedding import kb_embedding_function
 from tests.telegram_bot.fakes import FakeContext, FakeMessenger, FakeUpdate
 
 if TYPE_CHECKING:
@@ -26,47 +27,8 @@ chromadb = pytest.importorskip("chromadb")
 
 
 def _embedding_function() -> Any:
-    """Prefer chroma's real default embedder (semantic); fall back to a
-    deterministic hash embedder when the model is unavailable (air-gapped CI)."""
-    try:
-        from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
-
-        ef = DefaultEmbeddingFunction()
-        ef(["warmup"])  # force-load the model now, not mid-test
-        return ef
-    except Exception:  # pragma: no cover - air-gapped fallback
-        return FakeEmbeddingFunction()
-
-
-class FakeEmbeddingFunction:
-    """Deterministic hash embedding fallback (implements both legacy and
-    current chromadb embedding-function protocols)."""
-
-    @staticmethod
-    def name() -> str:
-        return "fake-hash-embedding"
-
-    def is_legacy(self) -> bool:
-        return False
-
-    def embed_query(self, input: Any) -> Any:
-        return self._embed(input)
-
-    def __call__(self, input: Any) -> Any:
-        return self._embed(input)
-
-    def _embed(self, input: Any) -> Any:
-        import hashlib
-
-        import numpy as np
-
-        texts = input if isinstance(input, list) else [input]
-        vectors = []
-        for t in texts:
-            digest = hashlib.sha256(t.encode()).digest()
-            vec = np.frombuffer(digest, dtype=np.uint8).astype(np.float32)
-            vectors.append(vec / np.linalg.norm(vec))
-        return vectors
+    """Deterministic, network-free embedder (see tests/hermetic_embedding.py)."""
+    return kb_embedding_function()
 
 
 @pytest.fixture()
