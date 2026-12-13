@@ -323,8 +323,9 @@ def test_http_paths_are_documented_api_v1_endpoints(workflows: dict[str, Any]) -
         "GET /api/v1/knowledge/domains",
         "GET /api/v1/knowledge/items",
         "GET /api/v1/knowledge/search",
-        # §3.4 chat & conversations
-        "POST /api/v1/chat",
+        # notification delivery (outbox -> Telegram); workflows never use chat
+        "POST /api/v1/notifications",
+        # §3.4 conversations
         "GET /api/v1/conversations",
         "GET /api/v1/conversations/{id}/messages",
         "POST /api/v1/conversations/{id}/summarize",
@@ -701,16 +702,16 @@ def test_backup_nightly_never_touches_backup_contents(
             )
 
 
-def test_backup_nightly_hits_only_gateway_health_and_chat(
+def test_backup_nightly_hits_only_gateway_health_and_notifications(
     workflows: dict[str, Any],
 ) -> None:
-    """The coordinator's entire HTTP surface is GET /health + POST /api/v1/chat."""
+    """The coordinator's entire HTTP surface is GET /health + POST /api/v1/notifications."""
     wf = workflows["backup-nightly.json"]
     urls = sorted(url for _, url in _urls(wf))
     assert urls == [
-        "http://api-gateway:8000/api/v1/chat",
+        "http://api-gateway:8000/api/v1/notifications",
         "http://api-gateway:8000/health",
-    ], f"backup-nightly must only probe health + record via chat; got {urls}"
+    ], f"backup-nightly must only probe health + record via notifications; got {urls}"
 
 
 # ---------------------------------------------------------------------------

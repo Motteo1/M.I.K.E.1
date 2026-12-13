@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 from fastapi import FastAPI
 
 from .dependencies import set_automation_token, set_dependencies
+from .llm import ChatLLM, build_chat_llm_from_env
 from .routers.approvals import batch_router as batches_router
 from .routers.approvals import router as approvals_router
 from .routers.auth import router as auth_router
@@ -29,6 +30,7 @@ from .routers.internal import router as internal_router
 from .routers.knowledge_curator import curation_router
 from .routers.meetings import meetings_router
 from .routers.news import router as news_router
+from .routers.notifications import notifications_router
 from .routers.planner import router as planner_router
 from .routers.recommender import recommendations_router
 from .routers.red_team import red_team_router
@@ -59,6 +61,7 @@ def create_app(
     decision_llm_fn: Callable[[str], str] | None = None,
     code_review_findings_fn: Callable[..., Any] | None = None,
     diagnostic_scan_fn: Callable[..., Any] | None = None,
+    chat_llm: ChatLLM | None = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application."""
     app = FastAPI(
@@ -68,6 +71,11 @@ def create_app(
         docs_url="/docs",
         redoc_url="/redoc",
     )
+
+    # Chat model: injected (tests) or built from MIKE_OLLAMA_URL (production,
+    # in-network Ollama); None means 'no model configured' and chat degrades
+    # honestly instead of failing.
+    app.state.chat_llm = chat_llm if chat_llm is not None else build_chat_llm_from_env()
 
     # Store dependencies on app.state for router access
     if db_session_factory is not None:
@@ -124,6 +132,7 @@ def create_app(
     app.include_router(calendar_router)
     app.include_router(conversations_router)
     app.include_router(tasks_router)
+    app.include_router(notifications_router)
     app.include_router(reminders_router)
     app.include_router(schedule_router)
     app.include_router(recommendations_router)

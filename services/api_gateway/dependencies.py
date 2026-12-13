@@ -28,7 +28,7 @@ _automation_token: str | None = None
 AUTOMATION_HEADER = "X-Mike-Automation"
 AUTOMATION_ALLOWLIST: frozenset[tuple[str, str]] = frozenset(
     {
-        ("POST", "/api/v1/chat"),
+        ("POST", "/api/v1/notifications"),
         ("GET", "/api/v1/conversations"),
         ("POST", "/api/v1/agent/plan"),
         ("POST", "/api/v1/builder/request"),
