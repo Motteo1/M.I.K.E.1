@@ -160,12 +160,8 @@ show_error_codes = true
 [[tool.mypy.overrides]]
 module = [
     "docker.*",
-    "n8n.*",
-    "aioimaplib.*",
-    "age.*",
     "pytesseract.*",
     "weasyprint.*",
-    "python_pptx.*",
     "networkx.*",
     "pptx.*",
 ]
@@ -176,12 +172,6 @@ ignore_missing_imports = true
 # under --explicit-package-bases; skip analysis so the SDK surface is Any.
 module = ["docker", "docker.*"]
 follow_imports = "skip"
-
-[[tool.mypy.overrides]]
-# Legacy pre-refactor stubs superseded by services/shared/mike_common;
-# nothing imports them (verified: 0 references). Excluded from strict gate.
-module = ["mike_common.models.*", "mike_common.config"]
-ignore_errors = true
 
 [tool.bandit]
 # P3-T10 static-analysis gate (run: .venv/bin/python -m bandit -c pyproject.toml -r services/ tests/).
