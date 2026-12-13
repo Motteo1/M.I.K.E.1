@@ -418,7 +418,7 @@ mike/
 ├── ui/                      # React 18 + Vite + TS (no framework, no hardcoded URLs)
 │   ├── src/api.ts           #   Same-origin /api base (VITE_API_BASE override)
 │   ├── src/App.tsx          #   Shell wiring chat + dashboard + panels
-│   ├── src/components/      # The 13 spec components (each with .test.tsx + .stories.tsx):
+│   ├── src/components/      #   The 13 spec components (each with .test.tsx + .stories.tsx):
 │   │                        #     ApprovalDashboard, Chat, DomainBrowser, FeedbackSearch,
 │   │                        #     UploadWidget, SettingsPanel, CalendarPanel, TaskList,
 │   │                        #     AnalyticsCharts, GraphViz, CodeReviewFindings,
