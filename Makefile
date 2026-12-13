@@ -24,10 +24,10 @@ typecheck: ## Run mypy strict type checking (services + tests)
 
 # ── Testing ───────────────────────────────────────────────────────────────────
 test: ## Run unit tests (no Docker required)
-	python -m pytest tests/ -v -m "not docker" --tb=short
+	.venv/bin/python -m pytest tests/ -v -m "not docker" --tb=short
 
 test-docker: ## Run all tests including Docker-dependent ones
-	python -m pytest tests/ -v --tb=short
+	.venv/bin/python -m pytest tests/ -v --tb=short
 
 # ── Docker images (P4-T01) ──────────────────────────────────────────────────
 
@@ -43,7 +43,7 @@ build-images: ## Build every per-service image (base first)
 	done
 
 test-coverage: ## Run tests with coverage report
-	python -m pytest tests/ -v -m "not docker" \
+	.venv/bin/python -m pytest tests/ -v -m "not docker" \
 		--cov=services/shared/mike_common \
 		--cov-report=term-missing \
 		--cov-report=html:htmlcov \
@@ -82,10 +82,10 @@ migrate-new: ## Create a new migration (usage: make migrate-new MSG="add foo")
 
 # ── Documentation ─────────────────────────────────────────────────────────────
 docs-merge: ## Regenerate the PROJECT_DOCS_*.md bundles from their sources
-	python scripts/merge_docs.py
+	.venv/bin/python scripts/merge_docs.py
 
 docs-merge-check: ## Fail if any PROJECT_DOCS_*.md bundle has drifted from its sources
-	python scripts/merge_docs.py --check
+	.venv/bin/python scripts/merge_docs.py --check
 
 # ── Cleanup ───────────────────────────────────────────────────────────────────
 clean: ## Remove build artifacts, caches, coverage

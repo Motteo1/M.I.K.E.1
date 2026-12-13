@@ -1,8 +1,9 @@
 """P4-T06 executable round-trip probe (also used as the acceptance evidence).
 
-Fresh DB -> upgrade head (42 tables: 34 spec + scheduled_activity
-P6-T08, single head revision stamped) -> downgrade base (schema fully
-removed) -> re-upgrade (byte-identical table inventory).
+Fresh DB -> upgrade head (43 tables: 34 spec + scheduled_activity +
+seven Phase-7 agent tables + telegram_link_code; head telegram_link_code_01
+stamped) -> downgrade base (schema fully removed) -> re-upgrade
+(byte-identical table inventory).
 Run: .venv/bin/python scripts/migration_roundtrip.py
 """
 
@@ -42,8 +43,8 @@ def main() -> int:
     ver = con.execute("SELECT version_num FROM alembic_version").fetchone()[0]
     con.close()
     print(f"upgrade head: {len(tables)} tables, version={ver}")
-    assert len(tables) == 42, f"expected 42 tables, got {len(tables)}"
-    assert ver == "weekly_review_01", f"unexpected stamp {ver}"
+    assert len(tables) == 43, f"expected 43 tables, got {len(tables)}"
+    assert ver == "telegram_link_code_01", f"unexpected stamp {ver}"
 
     command.downgrade(cfg, "base")
     con = sqlite3.connect(tmp)
