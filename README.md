@@ -106,6 +106,14 @@ head: ruff clean, mypy --strict clean, 2,324 passed / 5 docker-deselected /
 0 failed, coverage 98.43% on `mike_common` (gate ≥95%), secrets scan 0
 findings, roster 12/12.
 
+**Config hygiene (2026-12-13).** Dropped six stale mypy override entries
+(`age.*`, `aioimaplib.*`, `n8n.*`, `python_pptx.*`, `mike_common.models.*`,
+`mike_common.config`) for modules that are never imported or no longer exist —
+mypy's "unused section(s)" note is gone, and the load-bearing docker-SDK skip
+(`follow_imports = "skip"`) stays. Gates at this head: ruff clean, mypy
+--strict clean, 2,324 passed / 5 docker-deselected / 0 failed, coverage
+98.43% on `mike_common` (gate ≥95%), secrets scan 0 findings, roster 12/12.
+
 **Security hardening (2026-12-07).** Registration is closed by default: an
 empty database bootstraps its first account as `admin`, after which only an
 admin token can create users (`MIKE_ALLOW_REGISTRATION=true` re-opens public
@@ -410,7 +418,7 @@ mike/
 ├── ui/                      # React 18 + Vite + TS (no framework, no hardcoded URLs)
 │   ├── src/api.ts           #   Same-origin /api base (VITE_API_BASE override)
 │   ├── src/App.tsx          #   Shell wiring chat + dashboard + panels
-│   ├── src/components/      #   The 13 spec components (each with .test.tsx + .stories.tsx):
+│   ├── src/components/      # The 13 spec components (each with .test.tsx + .stories.tsx):
 │   │                        #     ApprovalDashboard, Chat, DomainBrowser, FeedbackSearch,
 │   │                        #     UploadWidget, SettingsPanel, CalendarPanel, TaskList,
 │   │                        #     AnalyticsCharts, GraphViz, CodeReviewFindings,
