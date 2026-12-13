@@ -84,7 +84,7 @@ each phase's close, not the current head; current counts: 42 tables, 18 n8n
 workflows, 23 packages — see SYSTEM_MAP.md and PHASE7_COMPLETION_REPORT.md).
 
 | Phase | Scope | Status |
-|---|---|
+|---|---|---|
 | 1 — Specification & architecture | ARCHITECTURE.md signed | ✅ |
 | 2 — Tests-first implementation | 16 services + UI, 953 tests | ✅ |
 | 3 — Validation | E2E sims, injection/escape batteries, static scans, 96% cov | ✅ |
