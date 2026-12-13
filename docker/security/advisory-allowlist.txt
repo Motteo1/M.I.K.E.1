@@ -1,0 +1,21 @@
+# Dependency-audit allowlist (CI job "dependency audit (advisories)").
+#
+# Advisories listed here have NO fixed release upstream, so no upgrade can
+# clear them. Each row:  ids | package | verified date | reason
+#   ids: the primary advisory id plus its aliases, comma-separated, so the gate
+#        keeps matching if the advisory database switches id style.
+# Rules:
+#   - Add a row only after checking that the newest published release is still
+#     affected (PyPI `vulnerabilities[].fixed_in` is empty). Anything with a
+#     fix is upgraded in pyproject.toml / uv.lock instead.
+#   - Re-verify on every dependency bump and drop a row the moment a fixed
+#     release exists. The audit's exit code is always honoured.
+#
+PYSEC-2026-311,CVE-2026-45829,GHSA-f4j7-r4q5-qw2c | chromadb | 2026-10-02 | no fixed release upstream (chromadb 1.5.9); used embedded, not as a network server
+PYSEC-2026-3813,CVE-2026-45830,GHSA-2wm9-hf6c-p5cr | chromadb | 2026-10-02 | no fixed release upstream (chromadb 1.5.9); used embedded, not as a network server
+PYSEC-2026-3814,CVE-2026-45833,GHSA-36p7-vc44-83pf | chromadb | 2026-10-02 | no fixed release upstream (chromadb 1.5.9); used embedded, not as a network server
+PYSEC-2026-3815,CVE-2026-45831,GHSA-xph7-9rjv-w5fr | chromadb | 2026-10-02 | no fixed release upstream (chromadb 1.5.9); used embedded, not as a network server
+PYSEC-2026-4403,CVE-2026-111182,GHSA-8w9h-qcf8-jg86 | orjson | 2026-12-11 | no fixed release: newest orjson 3.13.0 still affected; transitive via chromadb only, no direct use in services/
+PYSEC-2026-4404,CVE-2026-111186,GHSA-gxwc-9pfr-x84p | orjson | 2026-12-11 | no fixed release: newest orjson 3.13.0 still affected; transitive via chromadb only, no direct use in services/
+PYSEC-2026-4405,CVE-2026-111189,GHSA-xx49-6mph-j9xm | orjson | 2026-12-11 | no fixed release: newest orjson 3.13.0 still affected; transitive via chromadb only, no direct use in services/
+PYSEC-2026-4406,CVE-2026-120506,GHSA-x24x-6cph-g679 | orjson | 2026-12-11 | no fixed release: newest orjson 3.13.0 still affected; transitive via chromadb only, no direct use in services/

@@ -111,3 +111,57 @@ def test_dependency_audit_job() -> None:
     # 2026-10-02) must be named one-by-one; swallowing the exit code is banned.
     assert "--ignore-vuln" in TEXT, "unfixed-upstream advisories must be listed explicitly"
     assert "|| true" not in TEXT, "the audit must never swallow its exit code"
+
+
+# ---------------------------------------------------------------------------
+# Advisory allowlist: unfixed-upstream advisories live in ONE audited file
+# ---------------------------------------------------------------------------
+
+ALLOWLIST = REPO / "docker" / "security" / "advisory-allowlist.txt"
+
+
+def _allowlist_entries() -> list[tuple[list[str], str, str, str]]:
+    """Parse ``ids | package | verified-date | reason`` rows (``#`` = comment)."""
+    assert ALLOWLIST.is_file(), "docker/security/advisory-allowlist.txt must exist"
+    rows: list[tuple[list[str], str, str, str]] = []
+    for raw in ALLOWLIST.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = [p.strip() for p in line.split("|")]
+        assert len(parts) == 4, f"expected 'ids | package | date | reason': {line!r}"
+        ids = [i.strip() for i in parts[0].split(",") if i.strip()]
+        rows.append((ids, parts[1], parts[2], parts[3]))
+    return rows
+
+
+def test_allowlist_entries_are_complete_and_dated() -> None:
+    import datetime as dt
+
+    rows = _allowlist_entries()
+    assert rows, "the allowlist must not be empty while advisories are ignored"
+    seen: set[str] = set()
+    for ids, package, verified, reason in rows:
+        assert ids, "every row needs at least one advisory id"
+        assert package, f"{ids}: package name missing"
+        assert reason, f"{ids}: a reason (no upstream fix, verified how) is required"
+        dt.date.fromisoformat(verified)  # raises on anything but YYYY-MM-DD
+        for advisory in ids:
+            assert advisory not in seen, f"duplicate advisory id {advisory}"
+            seen.add(advisory)
+
+
+def test_allowlist_covers_the_known_unfixed_advisories() -> None:
+    ids = {i for row in _allowlist_entries() for i in row[0]}
+    chromadb = {"PYSEC-2026-311", "PYSEC-2026-3813", "PYSEC-2026-3814", "PYSEC-2026-3815"}
+    orjson = {"PYSEC-2026-4403", "PYSEC-2026-4404", "PYSEC-2026-4405", "PYSEC-2026-4406"}
+    assert chromadb <= ids, "chromadb advisories dropped from the allowlist"
+    assert orjson <= ids, "orjson advisories (no upstream fix as of 2026-12-11) missing"
+
+
+def test_audit_job_reads_the_allowlist_not_inline_ids() -> None:
+    job_steps = _doc()["jobs"]["dependency-audit"]["steps"]
+    text = "\n".join(str(s.get("run", "")) for s in job_steps)
+    assert "advisory-allowlist.txt" in text, "the audit must load the allowlist file"
+    assert "PYSEC-" not in text, "advisory ids belong in the allowlist, not in ci.yml"
+    assert "|| true" not in text, "the audit must never swallow its exit code"
