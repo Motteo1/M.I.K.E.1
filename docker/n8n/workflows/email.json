@@ -32,7 +32,7 @@
       "position": [680, 300],
       "parameters": {
         "method": "POST",
-        "url": "http://api-gateway:8000/api/v1/chat",
+        "url": "http://api-gateway:8000/api/v1/notifications",
         "sendHeaders": true,
         "headerParameters": {"parameters": [{ "name": "X-Mike-Automation", "value": "={{$env.MIKE_AUTOMATION_TOKEN}}" }]},
         "sendBody": true,

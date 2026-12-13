@@ -30,6 +30,7 @@ from .routers.internal import router as internal_router
 from .routers.knowledge_curator import curation_router
 from .routers.meetings import meetings_router
 from .routers.news import router as news_router
+from .routers.notifications import notifications_router
 from .routers.planner import router as planner_router
 from .routers.recommender import recommendations_router
 from .routers.red_team import red_team_router
@@ -131,6 +132,7 @@ def create_app(
     app.include_router(calendar_router)
     app.include_router(conversations_router)
     app.include_router(tasks_router)
+    app.include_router(notifications_router)
     app.include_router(reminders_router)
     app.include_router(schedule_router)
     app.include_router(recommendations_router)

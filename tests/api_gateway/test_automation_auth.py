@@ -75,12 +75,14 @@ def test_allowlisted_read_runs_as_the_admin_principal(
     assert admin_id is not None
 
 
-def test_allowlisted_chat_post_is_accepted(automation_client: TestClient, db_session: Session) -> None:
+def test_allowlisted_notification_post_is_accepted(
+    automation_client: TestClient, db_session: Session
+) -> None:
     _seed_admin(db_session)
     resp = automation_client.post(
-        "/api/v1/chat", headers=HEADER, json={"message": "nightly digest"}
+        "/api/v1/notifications", headers=HEADER, json={"content": "nightly digest"}
     )
-    assert resp.status_code == 200
+    assert resp.status_code == 201
 
 
 def test_wrong_token_is_refused(automation_client: TestClient, db_session: Session) -> None:
