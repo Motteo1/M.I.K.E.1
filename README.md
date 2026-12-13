@@ -93,6 +93,19 @@ workflows, 23 packages — see SYSTEM_MAP.md and PHASE7_COMPLETION_REPORT.md).
 | 7 — Runtime agents | Eight agents: inbox triage, meeting prep, KB curator, reflection, research, decision support, red team, weekly review (T08 extension); 42 tables, 10 revisions, 18 workflows | ✅ P7-T00–P7-T08 (P7-T01–T07 per brief; T08 extension) |
 | 6 — Post-GO enhancements | Approval provenance (ui/telegram channel stamping + HMAC bridge), reminder delivery (UI pop-ups + Telegram push), tasks gateway surface (create/list/due/**complete**), security quick wins (CI quality gates, login brute-force lockout, maintenance cadence), tool recommendations (evidence-backed, offline heuristic), schedule manager (timeline/conflicts + flexible-activity auto-placement, tier-gated reschedule) | ✅ P6-T01–T08 (P6-T01–T07 merged via PRs #54–#58; P6-T08 landed 2026-10-11) |
 
+**Dependency hygiene (2026-12-13).** A zero-reference audit of the declared
+dependency set removed seven packages that nothing imports: `asyncpg` (no
+async engine or asyncpg DSN exists — the session factories are psycopg),
+`python-multipart` (no Form/File endpoints), `pydantic-settings` (no
+BaseSettings), `python-dateutil` (was commented "# Weather"; weather runs in
+the n8n workflows), `python-json-logger` (logging is structlog), `aiosmtplib`
+and `aioimaplib` (reminder email is stdlib `smtplib`, §4.7). `pydantic-settings`
+(chromadb) and `python-dateutil` (chromadb → kubernetes) still arrive
+transitively, but the project no longer declares them directly. Gates at this
+head: ruff clean, mypy --strict clean, 2,324 passed / 5 docker-deselected /
+0 failed, coverage 98.43% on `mike_common` (gate ≥95%), secrets scan 0
+findings, roster 12/12.
+
 **Security hardening (2026-12-07).** Registration is closed by default: an
 empty database bootstraps its first account as `admin`, after which only an
 admin token can create users (`MIKE_ALLOW_REGISTRATION=true` re-opens public
