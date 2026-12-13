@@ -74,7 +74,7 @@ They are a convenience view only: the originals stay authoritative, and
   Ed25519-signed manifest, 30-day rotation (first-of-month kept a year), and a
   restore path that verifies everything **before** touching the stack
   (`make backup` / `make restore GEN=<ts>`).
-- **Audit everything**: an INSERT-only `audit_log` records every auth, approval,
+- **Audit everything**: an INSERT-only `audit_log` records every auth, approval
   send, deploy, patch, and denial.
 
 ## Status (2026-12-07)
@@ -105,6 +105,14 @@ transitively, but the project no longer declares them directly. Gates at this
 head: ruff clean, mypy --strict clean, 2,324 passed / 5 docker-deselected /
 0 failed, coverage 98.43% on `mike_common` (gate ≥95%), secrets scan 0
 findings, roster 12/12.
+
+**Config hygiene (2026-12-13).** Dropped six stale mypy override entries
+(`age.*`, `aioimaplib.*`, `n8n.*`, `python_pptx.*`, `mike_common.models.*`,
+`mike_common.config`) for modules that are never imported or no longer exist —
+mypy's "unused section(s)" note is gone, and the load-bearing docker-SDK skip
+(`follow_imports = "skip"`) stays. Gates at this head: ruff clean, mypy
+--strict clean, 2,324 passed / 5 docker-deselected / 0 failed, coverage
+98.43% on `mike_common` (gate ≥95%), secrets scan 0 findings, roster 12/12.
 
 **Security hardening (2026-12-07).** Registration is closed by default: an
 empty database bootstraps its first account as `admin`, after which only an
@@ -401,7 +409,7 @@ mike/
 │   ├── personalization/     # Interest weights, weather prefs, notification rules
 │   ├── testing_framework/   # Enhancement 10: mock Ollama/Telegram/SMTP/IMAP + 30-scenario
 │   │                        #   library (email→approval→send, KB-propose, builder deploy…)
-│   │                        # + HTML reports
+│   │                        #   + HTML reports
 │   ├── tool_recommender/    # P6-T07 module-only package: signal mining (interests,
 │   │                        #   searches, tasks) + evidence-first suggestion engine
 │   └── <name>-service/      # NOTE: the hyphen-named dirs are EMPTY leftovers of a naming
@@ -410,7 +418,7 @@ mike/
 ├── ui/                      # React 18 + Vite + TS (no framework, no hardcoded URLs)
 │   ├── src/api.ts           #   Same-origin /api base (VITE_API_BASE override)
 │   ├── src/App.tsx          #   Shell wiring chat + dashboard + panels
-│   ├── src/components/      #   The 13 spec components (each with .test.tsx + .stories.tsx):
+│   ├── src/components/      # The 13 spec components (each with .test.tsx + .stories.tsx):
 │   │                        #     ApprovalDashboard, Chat, DomainBrowser, FeedbackSearch,
 │   │                        #     UploadWidget, SettingsPanel, CalendarPanel, TaskList,
 │   │                        #     AnalyticsCharts, GraphViz, CodeReviewFindings,
