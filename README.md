@@ -74,7 +74,7 @@ They are a convenience view only: the originals stay authoritative, and
   Ed25519-signed manifest, 30-day rotation (first-of-month kept a year), and a
   restore path that verifies everything **before** touching the stack
   (`make backup` / `make restore GEN=<ts>`).
-- **Audit everything**: an INSERT-only `audit_log` records every auth, approval
+- **Audit everything**: an INSERT-only `audit_log` records every auth, approval,
   send, deploy, patch, and denial.
 
 ## Status (2026-12-07)
@@ -409,7 +409,7 @@ mike/
 │   ├── personalization/     # Interest weights, weather prefs, notification rules
 │   ├── testing_framework/   # Enhancement 10: mock Ollama/Telegram/SMTP/IMAP + 30-scenario
 │   │                        #   library (email→approval→send, KB-propose, builder deploy…)
-│   │                        #   + HTML reports
+│   │                        # + HTML reports
 │   ├── tool_recommender/    # P6-T07 module-only package: signal mining (interests,
 │   │                        #   searches, tasks) + evidence-first suggestion engine
 │   └── <name>-service/      # NOTE: the hyphen-named dirs are EMPTY leftovers of a naming
