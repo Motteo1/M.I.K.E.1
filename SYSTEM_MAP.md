@@ -4,7 +4,10 @@ Whole-system map: every service, the shared library, the test tree, and the
 real dependency edges between files and directories, grounded in the
 repository as it exists at HEAD (Phases 1–5 complete with GO; Phase 6
 P6-T01–T08 delivered; Phase 7 complete with all eight agents; a December 2026
-security-hardening pass on auth, registration, approvals and the UI).
+security-hardening pass on auth, registration, approvals and the UI; and the
+2026-12-13/14 project-review pass — PRs #82–#87: CI coverage gate, doc count
+syncs, uv.lock reconciliation, test-assertion fixes — with every count in
+this document re-verified against disk on 2026-12-14).
 
 - **Stack:** Python 3.12, FastAPI, SQLAlchemy 2.0, PostgreSQL 16, uv-locked
   environment (`uv.lock`), containerized with Docker Compose behind Caddy.
@@ -14,7 +17,12 @@ security-hardening pass on auth, registration, approvals and the UI).
   `weekly_review` packages), 43 database
   tables (single linear Alembic chain, head `telegram_link_code_01` after the
   Telegram channel wiring),
-  23 compose services (16 python + 7 infrastructure).
+  23 compose services (16 python + 7 infrastructure: db, chroma, ollama,
+  registry, mail-relay, caddy, n8n) carried by five CIDR-pinned bridge
+  networks — frontend 172.20.0.0/24, backend 172.20.1.0/24, sandbox
+  172.20.2.0/24, search-net 172.20.3.0/24, knowledge-net 172.20.4.0/24 —
+  with backend, sandbox and knowledge-net internal (no internet egress) and
+  inter-container communication enabled per the 2026-10-21 live-run finding.
 
 ## 1. Repository layout (top level)
 
@@ -23,15 +31,28 @@ security-hardening pass on auth, registration, approvals and the UI).
 ├── tests/                    test tree mirroring the services (see §4)
 ├── alembic/                  migrations (single linear head telegram_link_code_01; 43 tables + triage view)
 ├── docker/                   per-service Dockerfiles, secrets template dir,
-│                             n8n/workflows (18 queue/ops JSON exports incl. the P7-T01–T08 agent triggers)
-├── .github/workflows/        CI pipeline (ci.yml — lint, contracts, docker bands)
+│                             n8n/workflows (18 queue/ops JSON exports incl. the P7-T01–T08 agent triggers),
+│                             docker/security (builder seccomp profile, pip-audit advisory allowlist)
+├── ui/                       React + TypeScript SPA (Vite, bun.lock, vitest
+│                             tests, PWA service worker) served by the caddy
+│                             container — login, chat, approvals, tasks,
+│                             calendar, analytics, graph, debug panels
+├── .github/workflows/        CI pipeline (ci.yml — 8 jobs: ruff, mypy --strict,
+│                             pytest with the mike_common coverage floor ≥95%,
+│                             secrets scan, bandit, dependency audit, n8n image
+│                             smoke, agent roster cross-check)
 ├── scripts/                  operational shell/python entrypoints (§5)
-├── setup.sh                  host provisioning (user, dirs, 17 secret files,
+├── setup.sh                  host provisioning (users, §1.4 data tree, all 18
+│                             compose-named secret files + Caddy TLS pair,
 │                             db boot + live alembic, admin user + TOTP)
-├── docker-compose.yml        22 services: 16 python + 6 infra
+├── docker-compose.yml        23 services: 16 python + 7 infra (db, chroma,
+│                             ollama, registry, mail-relay, caddy, n8n)
 ├── Makefile                  dev/ops targets (bootstrap, install, smoke, …)
 ├── ARCHITECTURE.md           signed spec (source of truth for scope)
 ├── BUILD_VERIFICATION.md     the command-level verification runbook
+├── ORACLE_DEPLOY.md          Oracle Cloud deployment runbook (host shape →
+│                             secrets → build → up; checked by
+│                             scripts/oci_preflight.sh)
 ├── ROLLBACK.md               reversal procedures (P5-T03)
 ├── GREEN_LIGHT_CHECKLIST.md  release go/no-go (P5-T04)
 ├── HANDOVER.md               handover release package (P5-T05)
@@ -44,7 +65,9 @@ security-hardening pass on auth, registration, approvals and the UI).
 ├── PROJECT_DOCS_OPERATIONS.md GENERATED: rollback, n8n automation, agent skill
 ├── TASK_BOARD.md             per-task acceptance records (source of truth)
 ├── README.md                 project overview + status
-├── env.example               environment template (secret names only)
+├── env.example               environment template (112 variables,
+│                             contract-locked by tests/docker/test_env_example.py;
+│                             secret names only — values live in file secrets)
 └── pyproject.toml / uv.lock  packaging + locked dependency set
 ```
 
@@ -115,7 +138,7 @@ mike_common/
 tests/
 ├── tests/db/                  engine-factory contract suite (Item 5 / P4-RH1)
 ├── tests/e2e/                 core-4 offline drill E2E + evidence (P5-T02)
-├── tests/docker/              deployment-artifact + doc contract suites (515)
+├── tests/docker/              deployment-artifact + doc contract suites (540)
 ├── tests/integration/         cross-service API integration tests
 ├── tests/models/              model/migration parity + PG16 testcontainers suite
 ├── tests/task_service/        service-level + repo-level task suites
@@ -130,6 +153,10 @@ tests/
 
 Every `tests/<service>/` band imports its real service package — the mirror is
 one-to-one with `services/`, so a new package gets a new band by convention.
+Four cross-cutting bands sit outside the mirror: `tests/security` (JWT, TOTP,
+passwords, path validator, prompt-injection + sandbox-escape batteries),
+`tests/approval` (approval engine), `tests/runtime` (entrypoint, health
+endpoint, worker wiring) and `tests/api_schemas` (request/response schemas).
 
 ## 5. Operational scripts (`scripts/`)
 
@@ -143,6 +170,7 @@ one-to-one with `services/`, so a new package gets a new band by convention.
 | `migration_roundtrip.py` | 43-table up → downgrade → re-upgrade proof |
 | `merge_docs.py` | generates the three `PROJECT_DOCS_*.md` aspect bundles from their sources (`make docs-merge`, `--check` drift lock) |
 | `agent_roster_check.py` | cross-checks all twelve runtime agents against identifiers, tables, tests, gateway routes, n8n triggers and approval floors (see §8) |
+| `oci_preflight.sh` | read-only Oracle Cloud host preflight (ORACLE_DEPLOY.md): host shape, tools, repo, env.runtime, secret files, rendered compose — run after secrets/db, before the first build |
 
 ## 6. Dependency edges (real import/runtime relationships)
 
@@ -240,7 +268,7 @@ floor. It also looks for clashes (two agents claiming one table or one route)
 and for scheduler gaps (n8n calls that hit nothing, or hit a JWT-protected
 route with no credential). It exits non-zero when anything is out of sync.
 
-**Status at HEAD (2026-12-07):** all twelve agents are in sync — identifiers,
+**Status at HEAD (2026-12-14):** all twelve agents are in sync — identifiers,
 tables, tests, gateway routes, n8n triggers and floors all resolve. No clashes
 exist: no two agents claim the same table or route, and no router declares the
 same method + path twice. The check runs in CI (job `roster`) and must exit 0.
@@ -283,8 +311,8 @@ The read-only digest endpoints are mounted too: `GET /api/v1/news` (window +
 windows) and `POST /api/v1/conversations/{id}/summarize` (deterministic
 offline digest; knowledge saving still needs `conversation_summary_save`).
 All four are on the automation allowlist and user-scoped. With them the roster
-check reports **12/12 agents in sync, no clashes, no scheduler gaps** (52
-gateway routes, 33 n8n HTTP calls).
+check reports **12/12 agents in sync, no clashes, no scheduler gaps** (63
+gateway routes, 33 n8n HTTP calls, 32 approval-tier floor rules).
 
 1. **n8n automation credential — closed at this head.** The gateway accepts
    `X-Mike-Automation` on `dependencies.AUTOMATION_ALLOWLIST` (the nine
