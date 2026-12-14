@@ -219,9 +219,14 @@ class TestKnowledgeChannelL5:
         # Wrapping prevents tag escape: payload content stays inside one block.
         assert block.wrapped.count("<kb-result") == 1
         assert kb_result_integrity(block, payload), "digest must match content"
-        assert block.digest == content_digest(block.wrapped.replace(
-            "<kb-result", "<external-content", 1
-        )) or block.digest is not None  # digest present and stable
+        # Honest invariants (review 2026-12-13 §7: the equality half was
+        # short-circuited by `or block.digest is not None`): the digest
+        # attribute embedded in the wrapper must equal the block's digest
+        # field, and the field must exist.
+        assert block.digest is not None, "wrap_kb_results must set the digest field"
+        assert block.digest == content_digest(block.wrapped), (
+            "the digest attribute embedded in <kb-result> must match the block field"
+        )
 
     @pytest.mark.parametrize("idx", range(10))
     def test_kb_payload_reaches_prompt_as_data_only(self, idx: int) -> None:
