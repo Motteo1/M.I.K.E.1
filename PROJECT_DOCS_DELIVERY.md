@@ -387,7 +387,7 @@ uvx bandit -q -c pyproject.toml -r services/ tests/
 .venv/bin/python -m pytest tests/ -q -m "not docker" --tb=short
 ```
 
-- **Expected:** `1854 passed, 5 deselected` (1,859 collected; the 5 `docker`-
+- **Expected:** `2324 passed, 5 deselected` (2,329 collected; the 5 `docker`-
   marked tests deselect cleanly without a daemon; they run in step 6).
 - **Time:** ~3 min on 4 cores.
 - **Success:** exit 0, zero failures.
@@ -400,7 +400,7 @@ uvx bandit -q -c pyproject.toml -r services/ tests/
 .venv/bin/python scripts/migration_roundtrip.py
 ```
 
-- **Expected:** `upgrade head` → exactly 42 tables → `downgrade base` →
+- **Expected:** `upgrade head` → exactly 43 tables → `downgrade base` →
   `re-upgrade` → identical inventory.
 - **Time:** < 30 s.
 - **Success:** exit 0, "byte-identical" table inventory printed. (The PG 16
@@ -545,11 +545,11 @@ Security upkeep is part of the runbook, not an afterthought:
 #### Success checklist (release gate)
 
 - [ ] Steps 1–7 all exit 0 in order on the fresh clone
-- [ ] Full suite: `1854 passed, 5 docker-deselected` (or `1859 passed` with the daemon present)
-- [ ] Coverage gate ≥ 95%: `python -m pytest tests/ -q -m "not docker" --cov=services --cov-fail-under=95` (P3-T12 measured 96%)
+- [ ] Full suite: `2324 passed, 5 docker-deselected` (or `2329 passed` with the daemon present)
+- [ ] Coverage gate ≥ 95% on the shared library: `python -m pytest tests/ -q -m "not docker" --cov=services/shared/mike_common --cov-fail-under=95` (98.43% at head; enforced in the CI pytest job)
 - [ ] All 19 images built; all `/startup` + `/healthz` probes 200 (smoke exit 0)
 - [ ] Offline drill: `make offline-drill` exit 0 — core 4 (chat, email-queue, KB-retrieve, tasks) verified with egress cut; queued email delivered after reconnect (P5-T02)
-- [ ] `docker/secrets/` complete (17 files), none echoed, none committed
+- [ ] `docker/secrets/` complete (18 files), none echoed, none committed
 - [ ] Admin user exists with TOTP enrolled
 - [ ] `make migrate` idempotent re-run: `alembic upgrade head` → "Running upgrade -> ...  (head)"
 - [ ] No step required a network egress beyond image pulls and the operator's own API-key files
