@@ -53,14 +53,42 @@ def test_runtime_and_entrypoint_mapped() -> None:
 
 
 def test_key_dependency_edges_stated() -> None:
-    """Real import edges (verified against source) must be in the map."""
+    """Real import edges (verified against source) must be in the map.
+
+    Each edge is checked on BOTH sides (review 2026-12-13 §7: the old test
+    only asserted the source name appeared anywhere in the document — the
+    `_b, _c` halves were literally unused parameters): the import must exist
+    in the source tree, and both endpoints must be stated in the map.
+    """
     edges = [
-        ("runtime", "_build_engine", "db/engine.py"),
-        ("api_gateway", "mike_common", "shared"),
-        ("knowledge_bank", "chroma", "knowledge-net"),
+        # (source file, import pattern proving the edge, map source, map target)
+        (
+            "services/runtime.py",
+            r"from mike_common\.db import create_hardened_engine",
+            "services/runtime.py",
+            "db/engine.py",
+        ),
+        (
+            "services/api_gateway/routers/tasks.py",
+            r"from mike_common\.db import Base",
+            "api_gateway",
+            "mike_common",
+        ),
+        (
+            "services/knowledge_bank/api.py",
+            r"import chromadb",
+            "knowledge_bank",
+            "Chroma",
+        ),
     ]
-    for a, _b, _c in edges:
+    for src, pattern, a, b in edges:
+        src_path = REPO / src
+        assert src_path.is_file(), f"edge source file {src} must exist"
+        assert re.search(pattern, src_path.read_text(encoding="utf-8")), (
+            f"the {a} -> {b} edge no longer exists in {src}; update the map"
+        )
         assert a in TEXT, f"edge source {a} must be mapped"
+        assert b in TEXT, f"edge target {b} must be mapped"
 
 
 def test_counts_match_disk() -> None:
