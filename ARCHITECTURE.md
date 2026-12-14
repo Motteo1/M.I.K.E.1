@@ -689,8 +689,9 @@ All tables use UUID primary keys (the high-write `usage_metric` and `trace_log` 
 
 > **Addition (P6-T08, 2026-10-11; counts historical):** this was the **35th**
 > table, created by Alembic revision `a7f1c2d4e5b6` on top of `68fae8433f0f`.
-> Phase 7 then added seven agent tables; the live schema is **42 tables** at
-> head `weekly_review_01` (§8).
+> Phase 7 then added seven agent tables (42 at Phase-7 close); the live schema
+> is **43 tables** at head `telegram_link_code_01` (§8; the Telegram channel
+> wiring added the 43rd).
 
 | Column | Type | Constraints |
 |--------|------|-------------|
@@ -1476,7 +1477,7 @@ Telegram Bot (backend only; sender=telegram-bot, audience=api-gateway, HMAC):
 | `search-net` | Search & Notification, Telegram Bot | WHITELIST ONLY (newsapi, openweathermap, telegram.org, tavily, googleapis/calendar, user-defined) | Only API Gateway (from backend) |
 | `knowledge-net` | KB Service (kbuser), Chroma, Ollama | NONE (air-gapped) | Only API Gateway + KB writes itself |
 
-Enforcement: Docker `com.docker.network.bridge.enable_icc=false` per network. CIDR ranges:
+Enforcement: five separate bridge networks with distinct CIDR ranges. Per the §4.1 amendment (live-run finding, 2026-10-21), inter-container communication is **enabled** on every bridge — the original `enable_icc=false` per network blocked all east-west traffic on the daemon host (api-gateway↔db included); cross-network isolation is preserved by the separate subnets. CIDR ranges:
 - frontend: `172.20.0.0/24`
 - backend: `172.20.1.0/24`
 - sandbox: `172.20.2.0/24`
@@ -1823,9 +1824,10 @@ identifier convention and appear in the roster check with their own rows:
 paragraph below and §8.8.
 
 **Phase 7 status: complete (2026-11-03, head `f3dfe61`).** All eight agents are
-implemented, wired and documented. Schema is at **42 tables** across **10
-revisions** with the single linear head `weekly_review_01`; the n8n inventory is
-**18 workflows**. Gates: ruff clean, mypy --strict clean (350 files), pytest
+implemented, wired and documented. Schema at close: **42 tables** across **10
+revisions** with the single linear head `weekly_review_01` (the live schema is
+**43 tables** at head `telegram_link_code_01`, §1 errata); the n8n inventory
+is **18 workflows**. Gates: ruff clean, mypy --strict clean (350 files), pytest
 2,128 passed (3 Pango-only PDF failures in the dev sandbox), secrets 0 findings
 (484 files), bandit 0, pip-audit 0, migration round-trip 42 tables identical.
 Evidence and the GO/NO-GO recommendation: `PHASE7_COMPLETION_REPORT.md`.
