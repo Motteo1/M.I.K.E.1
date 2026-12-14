@@ -21,7 +21,7 @@
 > what was delivered and measured on that date (suite counts, table counts,
 > migration heads and workflow inventories included). Figures in older rows are
 > intentionally historical and may precede the current schema. Current state at
-> head `weekly_review_01`: 42 tables, 10 revisions, 18 workflows, 23 packages —
+> head `telegram_link_code_01`: 43 tables, 11 revisions, 18 workflows, 23 packages —
 > see `SYSTEM_MAP.md` and `PHASE7_COMPLETION_REPORT.md`.
 
 ---
