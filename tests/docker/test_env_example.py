@@ -27,6 +27,7 @@ REPO = Path(__file__).resolve().parents[2]
 ENV_EXAMPLE = REPO / "env.example"
 COMPOSE = REPO / "docker-compose.yml"
 SECRETS_DIR = REPO / "docker" / "secrets"
+SETUP_SH = REPO / "setup.sh"
 
 
 def load_env_template() -> dict[str, str]:
@@ -288,12 +289,19 @@ def test_compose_secrets_documented_with_env_fallback(secret: str) -> None:
     text = ENV_EXAMPLE.read_text(encoding="utf-8")
     fallback = f"MIKE_{secret.upper()}"
     doc_hits = secret.upper() in text or fallback in text
-    file_planned = (SECRETS_DIR / secret).is_file() or True  # provisioned by P4-T04
+    # docker/secrets/ is created at bootstrap (0600 files, never committed),
+    # so the honest plan check is that setup.sh — the P4-T04 provisioner —
+    # references the secret, not that the file exists in a fresh clone.
+    provisioned = secret in SETUP_SH.read_text(encoding="utf-8")
     assert doc_hits, (
         f"secret '{secret}' (compose §4.8) is neither documented in env.example "
         f"nor exposed via the {fallback} env fallback"
     )
-    assert file_planned
+    assert provisioned, (
+        f"secret '{secret}' is never provisioned by setup.sh — no docker/secrets "
+        "file would ever be created for it (review 2026-12-13 §7: the old "
+        "`is_file() or True` check was a tautology)"
+    )
 
 
 # ── UI / build-time surface ─────────────────────────────────────────────────
