@@ -52,7 +52,15 @@ class TestTotp:
 
     def test_garbage_code_rejected(self, manager: TotpManager) -> None:
         secret = manager.generate_secret()
-        assert manager.verify(secret, "000000") is False or True  # weak code may collide
+        # A six-digit string must be rejected unless it happens to BE the
+        # valid code for one of the accepted windows (±1 step; ~1e-6 per run,
+        # and in that case rejecting it would be wrong anyway). The old
+        # `... is False or True` made the whole assertion vacuous
+        # (review 2026-12-13 §7).
+        now = int(time.time())
+        window_codes = {manager.code_at(secret, now + step) for step in (-30, 0, 30)}
+        if "000000" not in window_codes:
+            assert manager.verify(secret, "000000") is False
         assert manager.verify(secret, "not-a-code") is False
         assert manager.verify(secret, "") is False
 
