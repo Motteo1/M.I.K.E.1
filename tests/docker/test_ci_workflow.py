@@ -73,6 +73,10 @@ def test_typecheck_job_runs_strict_mypy() -> None:
 
 def test_test_job_runs_nondocker_suite() -> None:
     assert 'pytest' in TEXT and 'not docker' in TEXT
+    # The coverage gate is the Makefile's (mike_common, >=95%) — enforced in
+    # CI too, not only locally (2026-12-13).
+    assert '--cov=services/shared/mike_common' in TEXT, 'the coverage scope'
+    assert '--cov-fail-under=95' in TEXT, 'the 95% floor must gate CI'
 
 
 def test_n8n_image_job_builds_and_exercises_the_entrypoint() -> None:

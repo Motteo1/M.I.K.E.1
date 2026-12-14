@@ -6,14 +6,15 @@ React UI, Telegram bot, n8n automation, and a security model where every
 state-changing action passes a **tiered human-approval engine** (Tier 0–3)
 before it happens.
 
-Everything in this repo is tests-first (1,850+ tests, ≥95% coverage, mypy
-strict, ruff clean) and spec-driven — and every PR re-proves it in CI
-(`.github/workflows/ci.yml`: ruff, mypy, pytest, secrets scan, bandit,
-dependency audit) — the two source-of-truth documents:
+Everything in this repo is tests-first (2,324 tests, ≥95% coverage on the
+shared library, mypy strict, ruff clean) and spec-driven — and every PR
+re-proves it in CI (`.github/workflows/ci.yml`: ruff, mypy, pytest with the
+coverage gate, secrets scan, bandit, dependency audit) — the two
+source-of-truth documents:
 
 | Document | Role |
 |---|---|
-| [ARCHITECTURE.md](ARCHITECTURE.md) | The specification: 42-table data model, §3 API contracts, §4 security (approval engine, 5-layer prompt-injection defense, sandboxing, secrets, backup) |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | The specification: 43-table data model, §3 API contracts, §4 security (approval engine, 5-layer prompt-injection defense, sandboxing, secrets, backup) |
 | [TASK_BOARD.md](TASK_BOARD.md) | The pipeline tracker: Phases 1–5 done (spec → TDD → validation → deployment readiness → handover, Principal GO recorded 2026-09-27), Phase 6 post-GO enhancements P6-T01–T08 (P6-T01–T07 merged via PRs #54–#58; P6-T08 schedule manager landed 2026-10-11) |
 
 Docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [TASK_BOARD.md](TASK_BOARD.md) · [BUILD_VERIFICATION.md](BUILD_VERIFICATION.md) · [PROJECT_DOCS_PHASE7.md](PROJECT_DOCS_PHASE7.md) · [PROJECT_DOCS_DELIVERY.md](PROJECT_DOCS_DELIVERY.md) · [PROJECT_DOCS_OPERATIONS.md](PROJECT_DOCS_OPERATIONS.md)
@@ -77,10 +78,10 @@ They are a convenience view only: the originals stay authoritative, and
 - **Audit everything**: an INSERT-only `audit_log` records every auth, approval,
   send, deploy, patch, and denial.
 
-## Status (2026-12-07)
+## Status (2026-12-13)
 
 Per-phase snapshots (the test/service/table counts below are those recorded at
-each phase's close, not the current head; current counts: 42 tables, 18 n8n
+each phase's close, not the current head; current counts: 43 tables, 18 n8n
 workflows, 23 packages — see SYSTEM_MAP.md and PHASE7_COMPLETION_REPORT.md).
 
 | Phase | Scope | Status |
@@ -113,6 +114,24 @@ mypy's "unused section(s)" note is gone, and the load-bearing docker-SDK skip
 (`follow_imports = "skip"`) stays. Gates at this head: ruff clean, mypy
 --strict clean, 2,324 passed / 5 docker-deselected / 0 failed, coverage
 98.43% on `mike_common` (gate ≥95%), secrets scan 0 findings, roster 12/12.
+
+**Gates and counts (2026-12-13).** The CI pytest job now enforces the same
+coverage gate as `make test-coverage` (`--cov=services/shared/mike_common
+--cov-fail-under=95`, contract-locked in `tests/docker/test_ci_workflow.py`),
+and `scripts/migration_roundtrip.py` re-asserts the real schema — 43 tables,
+head `telegram_link_code_01` — passing again after its 42-table assertions
+went stale. The Makefile's test and docs targets now invoke the project venv
+interpreter explicitly, matching lint/typecheck. Counts that the
+telegram-link migration (2026-12-09) left behind are synced across the
+source-of-truth documents: 43 tables / 11 revisions / head
+`telegram_link_code_01` (README, ARCHITECTURE, TASK_BOARD, SYSTEM_MAP,
+ROLLBACK, BUILD_VERIFICATION), 18 compose secrets and 112 documented
+environment variables, and the §4.1 ICC amendment is stated correctly (ICC
+enabled per the 2026-10-21 live-run finding; isolation via the separate
+subnets). Gates at this head: ruff clean, mypy --strict clean (384 files),
+2,324 passed / 5 docker-deselected / 0 failed, coverage 98.43% on
+`mike_common` (gate ≥95%), secrets scan 0 findings across 568 tracked
+files, roster 12/12, docs-merge-check clean.
 
 **Security hardening (2026-12-07).** Registration is closed by default: an
 empty database bootstraps its first account as `admin`, after which only an
@@ -249,8 +268,8 @@ the surface working offline.
 
 **Schedule manager (P6-T08, 2026-10-11):** time management finally has a
 planner. A new `scheduled_activity` table (35th table at P6-T08, Alembic revision
-`a7f1c2d4e5b6` — historical; the schema is now 42 tables at head
-`weekly_review_01`) feeds a pure resolver
+`a7f1c2d4e5b6` — historical; the schema is now 43 tables at head
+`telegram_link_code_01`) feeds a pure resolver
 (`services/calendar_service/schedule_manager.py`) that treats calendar
 events, quiet hours, and already-placed items as immovable busy windows and
 drops `flexible` activities into the gaps — priority 4 first, DAILY/WEEKLY
@@ -271,9 +290,9 @@ Daemon-gated items (need a Docker host — now reachable via `make bootstrap`
 on a fresh machine): `make smoke`, `make offline-drill`, setup.sh steps 4–6
 (live alembic on PG16, admin+TOTP), `pytest -m docker` (5 PG16 testcontainers
 tests), and the live reminder push E2E. The full suite now stands at
-**1,854 passed / 5 docker-deselected / 0 failed**, ruff + mypy strict clean
-(285 files), secrets scan 0 findings across 395 tracked files; UI vitest
-35/35.
+**2,324 passed / 5 docker-deselected / 0 failed**, ruff + mypy strict clean
+(384 files), secrets scan 0 findings across 568 tracked files; UI vitest
+92 across 31 files.
 
 ## Quick start
 
@@ -327,7 +346,7 @@ rotation all accumulate — NVMe matters for Postgres and Chroma latency.
 250 GB gives well over a year of headroom; off-host backup escrow
 (BUILD_VERIFICATION.md §9) is the real safeguard, not local disk size.
 - **Cores mainly serve builds.** The builder agent's test/lint loop, image
-builds, and the 1,854-test suite all parallelize. BUILD_VERIFICATION.md's
+builds, and the 2,324-test suite all parallelize. BUILD_VERIFICATION.md's
 fresh-clone baseline is ≥ 4 cores and ≥ 8 GB free disk — that is the floor
 for `make bootstrap`, not a comfortable daily driver.
 
@@ -363,9 +382,9 @@ mike/
 ├── .github/workflows/ci.yml # CI quality gates on every PR + push to master: ruff,
 │                            #   mypy, pytest, secrets scan, bandit, dependency audit
 ├── alembic.ini              # Migration config (DSN via ALEMBIC_DATABASE_URL / secrets)
-├── docker-compose.yml       # Whole stack: 5 isolated networks w/ exact CIDRs, 17 file
+├── docker-compose.yml       # Whole stack: 5 isolated networks w/ exact CIDRs, 18 file
 │                            #   secrets, healthcheck chains, hardened builder envelope
-├── env.example              # All 87 runtime variables documented, zero real values
+├── env.example              # All 112 runtime variables documented, zero real values
 │                            #   (no leading dot per platform errata #5; setup.sh copies
 │                            #   it to env.runtime which compose loads)
 ├── setup.sh                 # One-time host init: users/perms, every Docker secret,
@@ -410,15 +429,13 @@ mike/
 │   ├── testing_framework/   # Enhancement 10: mock Ollama/Telegram/SMTP/IMAP + 30-scenario
 │   │                        #   library (email→approval→send, KB-propose, builder deploy…)
 │   │                        # + HTML reports
-│   ├── tool_recommender/    # P6-T07 module-only package: signal mining (interests,
-│   │                        #   searches, tasks) + evidence-first suggestion engine
-│   └── <name>-service/      # NOTE: the hyphen-named dirs are EMPTY leftovers of a naming
-│                            #   migration — all code lives in the underscore dirs above
+│   └── tool_recommender/    # P6-T07 module-only package: signal mining (interests,
+│                            #   searches, tasks) + evidence-first suggestion engine
 │
 ├── ui/                      # React 18 + Vite + TS (no framework, no hardcoded URLs)
 │   ├── src/api.ts           #   Same-origin /api base (VITE_API_BASE override)
 │   ├── src/App.tsx          #   Shell wiring chat + dashboard + panels
-│   ├── src/components/      # The 13 spec components (each with .test.tsx + .stories.tsx):
+│   ├── src/components/      #   The 13 spec components (each with .test.tsx + .stories.tsx):
 │   │                        #     ApprovalDashboard, Chat, DomainBrowser, FeedbackSearch,
 │   │                        #     UploadWidget, SettingsPanel, CalendarPanel, TaskList,
 │   │                        #     AnalyticsCharts, GraphViz, CodeReviewFindings,
@@ -426,7 +443,7 @@ mike/
 │   │                        #   + test-only additions (no stories yet): ReminderBell
 │   │                        #     (P6-T02) and SchedulePanel (P6-T08)
 │   ├── src/sw.ts            #   Service worker: cache-first shell, network-first API (offline)
-│   └── dist/                #   Build output (served by the ui-caddy image)
+│   └── dist/                #   Build output (gitignored; built inside the ui-caddy image)
 │
 ├── docker/                  # Build-time artifacts only (runtime secrets land in secrets/)
 │   ├── base/Dockerfile      #   Hardened shared base: python:3.12-slim, uv sync --frozen,
@@ -438,7 +455,7 @@ mike/
 │   └── secrets/             #   RUNTIME-ONLY, gitignored, 0600 (created by setup.sh — never commit)
 │
 ├── tests/                   # Mirrors services/ + cross-cutting suites (pytest, asyncio auto):
-│   ├── models/              #   42-table model contracts + PG16 testcontainers (docker mark)
+│   ├── models/              #   43-table model contracts + PG16 testcontainers (docker mark)
 │   ├── db/                  #   Hardened DB engine factory contract (36 tests, P4-RH1)
 │   ├── security/            #   50-payload prompt-injection battery, 20-vector sandbox-escape battery
 │   ├── integration/         #   Real FastAPI apps over shared SQLite + embedded Chroma
@@ -450,7 +467,7 @@ mike/
 │   ├── runtime/             #   Entrypoint/worker/health wiring tests
 │   └── framework/           #   testing_framework mock/scenario suite
 │
-├── alembic/                 # migrations/ v1.0.0 + Phase 7 chain — 42 tables; pristine downgrade
+├── alembic/                 # migrations/ v1.0.0 + Phase 7 chain — 43 tables; pristine downgrade
 ├── scripts/
 │   ├── smoke.sh             # First-build smoke: registry → build → up --wait → probe everything
 │   ├── bootstrap.sh         # One-command fresh-Linux bring-up: deps → uv → env → validate → stack
@@ -458,7 +475,7 @@ mike/
 │   ├── backup.sh            # §4.9 nightly backup: pg_dump + data tar + KB bundle →
 │   │                        #   age-encrypted (pyage), Ed25519-signed manifest, 30d/1y rotation
 │   ├── restore.sh           # §4.9 restore: verify-then-mutate, dry-run mode, Tier-3 gate
-│   ├── migration_roundtrip.py  # Re-runnable evidence: 42 tables up→down→up
+│   ├── migration_roundtrip.py  # Re-runnable evidence: 43 tables up→down→up
 │   ├── merge_docs.py        # Generates the three PROJECT_DOCS_*.md aspect bundles
 │   │                        #   (`make docs-merge`; `--check` is the drift lock)
 │   ├── agent_roster_check.py   # Cross-checks the 12 runtime agents against the code:
@@ -474,8 +491,10 @@ mike/
 
 `frontend` (Caddy, internet) · `backend` (all services, no egress) ·
 `knowledge-net` (internal: KB + Chroma only) · `sandbox` (internal: builder +
-proxy only) · `egress` (Caddy alone). ICC is disabled on every bridge — see
-§4.1. Nothing in `backend` can reach the internet, which is what makes the
+proxy only) · `egress` (Caddy alone). Per the §4.1 amendment (2026-10-21),
+ICC is enabled on every bridge — the original disabled setting broke all
+east-west traffic on the daemon host; isolation comes from the separate
+subnets. Nothing in `backend` can reach the internet, which is what makes the
 outbox/online-offline seam (P3-T07) enforceable rather than aspirational.
 
 ## Security model in one paragraph
@@ -487,7 +506,7 @@ system prompts hardened, function args blocklisted+validated, LLM output
 scanned for leaks/entropy, and retrieval results wrapped in tamper-evident
 `<kb-result>` blocks (§4.4 L1–L5). Secrets exist only as Docker file secrets
 written by `setup.sh` (never env blocks, never compose, never this repo).
-All sensitive actions land in an INSERT-only audit log with RLS.
+All sensitive actions land in an INSERT-only audit log.
 
 ## Next steps
 

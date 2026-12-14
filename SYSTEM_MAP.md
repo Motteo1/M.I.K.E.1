@@ -11,8 +11,9 @@ security-hardening pass on auth, registration, approvals and the UI).
 - **Scale:** **23 python service packages** under `services/` (17 runtime
   services + the `shared` library + the `testing_framework` + the
   `tool_recommender` + the module-only `research`, `decision_support` and
-  `weekly_review` packages), 42 database
-  tables (single linear Alembic chain, head `weekly_review_01` after P7-T08),
+  `weekly_review` packages), 43 database
+  tables (single linear Alembic chain, head `telegram_link_code_01` after the
+  Telegram channel wiring),
   23 compose services (16 python + 7 infrastructure).
 
 ## 1. Repository layout (top level)
@@ -20,7 +21,7 @@ security-hardening pass on auth, registration, approvals and the UI).
 ```
 ├── services/                 all Python packages (see §2)
 ├── tests/                    test tree mirroring the services (see §4)
-├── alembic/                  migrations (single linear head weekly_review_01; 42 tables + triage view)
+├── alembic/                  migrations (single linear head telegram_link_code_01; 43 tables + triage view)
 ├── docker/                   per-service Dockerfiles, secrets template dir,
 │                             n8n/workflows (18 queue/ops JSON exports incl. the P7-T01–T08 agent triggers)
 ├── .github/workflows/        CI pipeline (ci.yml — lint, contracts, docker bands)
@@ -139,7 +140,7 @@ one-to-one with `services/`, so a new package gets a new band by convention.
 | `offline_drill.sh` | P5-T02 live offline drill: egress cut → core-4 → reconnect |
 | `backup.sh` / `restore.sh` | nightly backup + generation restore (exit codes 0–6) |
 | `secrets_scan.py` | repo secret scanner (0-findings gate) |
-| `migration_roundtrip.py` | 42-table up → downgrade → re-upgrade proof |
+| `migration_roundtrip.py` | 43-table up → downgrade → re-upgrade proof |
 | `merge_docs.py` | generates the three `PROJECT_DOCS_*.md` aspect bundles from their sources (`make docs-merge`, `--check` drift lock) |
 | `agent_roster_check.py` | cross-checks all twelve runtime agents against identifiers, tables, tests, gateway routes, n8n triggers and approval floors (see §8) |
 
@@ -168,7 +169,7 @@ one-to-one with `services/`, so a new package gets a new band by convention.
   │  approval/* (single-use tokens)      │
   └──────────────────┬───────────────────┘
                      ▼
-        PostgreSQL 16 (42 tables, alembic head weekly_review_01)
+        PostgreSQL 16 (43 tables, alembic head telegram_link_code_01)
         Chroma (knowledge-net, KB's own vector store)
 ```
 

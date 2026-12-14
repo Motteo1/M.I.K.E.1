@@ -53,7 +53,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b libffi8
-      - run: uv run --frozen pytest tests/ -q -m "not docker"
+      - run: uv run --frozen pytest tests/ -q -m "not docker" --cov=services/shared/mike_common --cov-report=term-missing --cov-fail-under=95
 
   roster:
     name: agent roster (cross-check)
