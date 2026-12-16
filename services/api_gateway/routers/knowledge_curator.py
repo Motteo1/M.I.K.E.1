@@ -9,6 +9,11 @@ the last run, so the weekly cron cannot churn empty batches. ``file_exists``
 false/true overrides the on-disk orphan probe (false = treat every path as
 missing, the deterministic test/degraded mode; omitted = real filesystem).
 
+The duplicates detector's similarity seam is injected at app build time
+(``curation_similarity_fn`` on ``create_app``); without it — Chroma
+unreachable, or tests running deterministic — duplicates report nothing
+and the other three detectors keep working (§8.3 offline contract).
+
 Proposals are approval batches only: merge/archive/gap-note requests land
 pending; nothing is merged, archived or written by this route.
 """
@@ -24,6 +29,8 @@ from ..dependencies import CurrentUser, get_current_user
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from services.knowledge_bank.curator import SimilarityFn
 
 curation_router = APIRouter(
     prefix="/api/v1/knowledge",
@@ -57,6 +64,11 @@ def _db_engine(request: Request) -> Any:
     return factory().get_bind()
 
 
+def _similarity_seam(request: Request) -> SimilarityFn | None:
+    """§8.3 duplicates seam: None → detector reports nothing (offline mode)."""
+    return getattr(request.app.state, "curation_similarity_fn", None)
+
+
 @curation_router.post("/curate")
 def curate_endpoint(
     body: CurateRequest, request: Request, user: CurrentUser
@@ -73,6 +85,7 @@ def curate_endpoint(
         user_id=user["sub"],
         auto=body.auto,
         file_exists_fn=file_exists_fn,
+        similarity_fn=_similarity_seam(request),
     )
     return CurateRunResponse(
         run_id=str(result["run_id"]),
