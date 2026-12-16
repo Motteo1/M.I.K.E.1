@@ -1,6 +1,0 @@
-# ── §1.2 service allowlist ───────────────────────────────────────────────────────
-#
-# Maps the compose-facing service name to the (module, attribute) that yields
-# the FastAPI app factory, or the worker module exposing ``main(stop)``.
-
-# (content is delivered verbatim below)
