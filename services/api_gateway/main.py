@@ -59,6 +59,7 @@ def create_app(
     research_search_fn: Callable[[str], list[dict[str, Any]]] | None = None,
     research_llm_fn: Callable[[str], str] | None = None,
     decision_llm_fn: Callable[[str], str] | None = None,
+    curation_similarity_fn: Callable[[list[dict[str, Any]]], list[tuple[str, str, float]]] | None = None,
     code_review_findings_fn: Callable[..., Any] | None = None,
     diagnostic_scan_fn: Callable[..., Any] | None = None,
     chat_llm: ChatLLM | None = None,
@@ -107,6 +108,12 @@ def create_app(
     # without it the memo stays a pure local-evidence synthesis.
     if decision_llm_fn is not None:
         app.state.decision_llm_fn = decision_llm_fn
+
+    # P7-T03 (§8.3): optional similarity seam for the curator's duplicates
+    # detector; without it duplicates report nothing and the other detectors
+    # keep working (offline contract).
+    if curation_similarity_fn is not None:
+        app.state.curation_similarity_fn = curation_similarity_fn
 
     # §3.13: optional findings seam for the code reviewer. Without it the
     # gateway runs the deterministic offline structural reviewer.

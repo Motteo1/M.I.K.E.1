@@ -55,6 +55,7 @@ class KBApiDeps:
         import chromadb
 
         from mike_common.security.service_tokens import ServiceTokenMinter
+        from services.knowledge_bank.curator import CHROMA_COLLECTION_NAME
         from services.runtime import _build_engine
 
         engine = _build_engine()
@@ -63,7 +64,7 @@ class KBApiDeps:
         host = os.environ.get("MIKE_CHROMA_HOST", "chroma")
         port = int(os.environ.get("MIKE_CHROMA_PORT", "8000"))
         client = chromadb.HttpClient(host=host, port=port)
-        collection = client.get_or_create_collection("knowledge_bank")
+        collection = client.get_or_create_collection(CHROMA_COLLECTION_NAME)
         return cls(
             session_factory=session_factory,
             engine=engine,
