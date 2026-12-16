@@ -49,9 +49,13 @@ from typing import TYPE_CHECKING, Any
 import uvicorn
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from fastapi import FastAPI
 
-# ── §1.2 service allowlist ───────────────────────────────────────────────────
+    from services.knowledge_bank.curator import SimilarityFn
+
+# ── §1.2 service allowlist ───────────────────────────────────────────────────────
 #
 # Maps the compose-facing service name to the (module, attribute) that yields
 # the FastAPI app factory, or the worker module exposing ``main(stop)``.
@@ -170,7 +174,115 @@ def _add_startup_health(app: FastAPI, service: str) -> None:
         return {"status": "ok", "service": service}
 
 
-# ── role runners ─────────────────────────────────────────────────────────────
+# ── role runners ─────────────────────────────────────────────────────────────────
+
+
+def _phase7_llm_seam() -> Callable[[str], str] | None:
+    """One shared Ollama prompt seam for the Phase 7 agent surfaces.
+
+    ``create_app`` exposes ``triage_llm_fn`` / ``research_llm_fn`` /
+    ``decision_llm_fn`` seams, but nothing supplied them, so every Phase 7
+    agent answered with its deterministic fallback even with
+    ``MIKE_OLLAMA_URL`` set. This adapter hands all three the same local
+    model the chat path uses (§8.1 reply drafting, §8.5 sub-query
+    decomposition, §8.6 "fresh perspective"), leading with the §4.4
+    Layer-2 hardening prompt like ``build_messages`` does.
+
+    ``None`` (no ``MIKE_OLLAMA_URL``) keeps the honest offline fallbacks.
+    A model failure degrades to ``""`` so each agent's existing no-output
+    handling applies — triage drafts fall back to "insufficient context",
+    research keeps deterministic sub-queries, decisions omit the optional
+    perspective — instead of surfacing a 500.
+    """
+    from mike_common.security.prompt_injection import SYSTEM_PROMPT_HARDENING
+    from services.api_gateway.llm import ChatLLMError, build_chat_llm_from_env
+
+    client = build_chat_llm_from_env()
+    if client is None:
+        return None
+
+    def _prompt_fn(prompt: str) -> str:
+        try:
+            completion = client.complete(
+                [
+                    {"role": "system", "content": SYSTEM_PROMPT_HARDENING},
+                    {"role": "user", "content": prompt},
+                ]
+            )
+        except ChatLLMError:
+            return ""  # honest degradation: the agents' fallbacks answer
+        return completion.text
+
+    return _prompt_fn
+
+
+def _curation_similarity_seam() -> SimilarityFn | None:
+    """Chroma-backed duplicates seam for the KB curator (§8.3).
+
+    The curator's duplicates detector needs pairwise similarity; production
+    runs in the gateway process, which shares knowledge-net with the Chroma
+    container (§4.1), so the seam talks to the same ``knowledge_bank``
+    collection the KB service indexes into. chromadb validates the server at
+    client construction, so everything — client, collection, query — happens
+    lazily inside the seam call: gateway startup gains no Chroma boot
+    dependency, and any failure (unreachable server, collection error)
+    degrades to an empty candidate list — the detector reports nothing
+    rather than guessing (offline contract), and the other three detectors
+    keep working.
+    """
+    from services.knowledge_bank.curator import (
+        CHROMA_COLLECTION_NAME,
+        chroma_similarity_fn,
+    )
+
+    def _similarity(group: list[dict[str, Any]]) -> list[tuple[str, str, float]]:
+        try:
+            import chromadb
+
+            client = chromadb.HttpClient(
+                host=os.environ.get("MIKE_CHROMA_HOST", "chroma"),
+                port=int(os.environ.get("MIKE_CHROMA_PORT", "8000")),
+            )
+            collection = client.get_or_create_collection(CHROMA_COLLECTION_NAME)
+        except Exception:
+            return []  # Chroma unreachable → detector reports nothing (§8.3)
+        return chroma_similarity_fn(collection)(group)
+
+    return _similarity
+
+
+def _api_gateway_app() -> FastAPI:
+    """Build the production gateway app with every seam wired (§1.2).
+
+    The Telegram decision bridge (POST /internal/approvals/decide) verifies
+    HMAC tokens minted with the shared internal key; without this minter the
+    endpoint could only ever answer 401. The Phase 7 seams share the chat
+    path's local model and the curator's duplicates detector gets the
+    Chroma-backed similarity seam — both optional, both degrading honestly
+    to their deterministic fallbacks when the backing service is missing.
+    """
+    from mike_common.security.service_tokens import ServiceTokenMinter
+    from services.api_gateway.main import create_app
+
+    llm_seam = _phase7_llm_seam()
+    return create_app(
+        db_session_factory=_build_session_factory(),
+        jwt_manager=_build_jwt_manager(),
+        service_minter=ServiceTokenMinter(
+            secret=_secret("internal_service_hmac_key")
+        ),
+        # §4.3: n8n authenticates its allowlisted automation calls with
+        # this token (Docker secret mike_automation_token).
+        automation_token=_secret("mike_automation_token"),
+        # Phase 7 agent seams (§8.1/§8.5/§8.6): one local model, three
+        # surfaces; None keeps the deterministic fallbacks.
+        triage_llm_fn=llm_seam,
+        research_llm_fn=llm_seam,
+        decision_llm_fn=llm_seam,
+        # §8.3: Chroma-backed duplicates detector (lazy connect, per-call
+        # degradation) — None only when Chroma is entirely unreachable.
+        curation_similarity_fn=_curation_similarity_seam(),
+    )
 
 
 def _run_api(service: str, host: str, port: int) -> None:
@@ -190,21 +302,7 @@ def _run_api(service: str, host: str, port: int) -> None:
             executor=RealDockerExecutor(),
         )
     elif service == "api_gateway":
-        from mike_common.security.service_tokens import ServiceTokenMinter
-
-        # The Telegram decision bridge (POST /internal/approvals/decide)
-        # verifies HMAC tokens minted with the shared internal key; without
-        # this minter the endpoint could only ever answer 401.
-        app = factory(
-            db_session_factory=_build_session_factory(),
-            jwt_manager=_build_jwt_manager(),
-            service_minter=ServiceTokenMinter(
-                secret=_secret("internal_service_hmac_key")
-            ),
-            # §4.3: n8n authenticates its allowlisted automation calls with
-            # this token (Docker secret mike_automation_token).
-            automation_token=_secret("mike_automation_token"),
-        )
+        app = _api_gateway_app()
     elif service == "knowledge_bank":
         from services.knowledge_bank.api import KBApiDeps
 
@@ -298,7 +396,7 @@ def _refuse_pending(service: str, role: str) -> None:
     )
 
 
-# ── CLI ──────────────────────────────────────────────────────────────────────
+# ── CLI ────────────────────────────────────────────────────────────────────────
 
 
 def main(argv: list[str] | None = None) -> int:

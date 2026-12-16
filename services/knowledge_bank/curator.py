@@ -29,8 +29,10 @@ eventual moves with a valid approval token.
 from __future__ import annotations
 
 import json
+import math
 import os
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -39,7 +41,7 @@ from sqlalchemy import select
 from mike_common.timeutil import as_utc as _as_utc
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Sequence
 
     from sqlalchemy.engine import Engine
 
@@ -51,6 +53,14 @@ GAP_WINDOW_DAYS = 30
 USER_CURATED_PROTECT_DAYS = 90
 BACKLOG_THRESHOLD = 50
 MAX_ITEMS = 1000
+
+#: The Chroma collection the KB service indexes into (``finalize.py`` upserts
+#: chunk embeddings here; ``KBApiDeps.from_runtime`` opens the same name).
+CHROMA_COLLECTION_NAME = "knowledge_bank"
+
+#: Duplicates-seam contract: one type-group of items → candidate pairs with
+#: similarity scores (the curator applies ``DUPLICATE_THRESHOLD`` itself).
+SimilarityFn = Callable[[list[dict[str, Any]]], list[tuple[str, str, float]]]
 
 DETECTORS = ("duplicates", "stale", "orphans", "gaps")
 _PROFILE = "default_generic"
@@ -108,6 +118,91 @@ def _default_file_exists(path: str) -> bool:
     if relative.startswith("kb/"):
         relative = relative[len("kb/"):]
     return (root / relative).is_file()
+
+
+# ── Chroma-backed similarity seam (§8.3 duplicates detector) ────────────────────
+
+
+def _centroid(vectors: Sequence[Sequence[float]]) -> list[float] | None:
+    """Mean vector of an item's chunk embeddings (None when nothing usable)."""
+    if not vectors:
+        return None
+    size = len(vectors[0])
+    total = [0.0] * size
+    used = 0
+    for vector in vectors:
+        if len(vector) != size:
+            continue
+        used += 1
+        for index, value in enumerate(vector):
+            total[index] += float(value)
+    if used == 0:  # pragma: no cover - defensive: first vector sizes the sum
+        return None
+    return [value / used for value in total]
+
+
+def _cosine(left: Sequence[float], right: Sequence[float]) -> float:
+    """Cosine similarity; 0.0 for zero vectors (never comparable → never a pair)."""
+    dot = sum(a * b for a, b in zip(left, right, strict=False))
+    norm_left = math.sqrt(sum(a * a for a in left))
+    norm_right = math.sqrt(sum(b * b for b in right))
+    if norm_left == 0.0 or norm_right == 0.0:
+        return 0.0
+    return dot / (norm_left * norm_right)
+
+
+def chroma_similarity_fn(collection: Any) -> SimilarityFn:
+    """Duplicates seam over the KB Chroma collection (§8.3, P7-T03).
+
+    Every finalized item indexes its chunks with metadata ``item_id``
+    (``finalize.py`` §4.6 step 6f); this seam averages each item's chunk
+    embeddings into one centroid and scores a pair by the cosine of its
+    centroids. Items with no indexed chunks cannot be compared and are
+    skipped; any collection failure — or an unreachable Chroma — yields an
+    empty candidate list for the group, so the detector reports nothing
+    rather than guessing (the offline contract above). The curator applies
+    ``DUPLICATE_THRESHOLD`` itself; the seam stays threshold-free.
+    """
+
+    def _similarity(group: list[dict[str, Any]]) -> list[tuple[str, str, float]]:
+        ids = [str(item["id"]) for item in group]
+        if not ids:
+            return []
+        try:
+            result = collection.get(
+                where={"item_id": {"$in": ids}},
+                include=["embeddings", "metadatas"],
+            )
+        except Exception:
+            return []  # offline contract: report nothing, never guess
+        chunk_vectors: dict[str, list[list[float]]] = {}
+        metadatas = list(result.get("metadatas") or [])
+        embeddings = list(result.get("embeddings") or [])
+        for index, metadata in enumerate(metadatas):
+            if index >= len(embeddings) or not isinstance(metadata, dict):
+                continue
+            item_id = str(metadata.get("item_id") or "")
+            if not item_id or item_id not in ids:
+                continue
+            raw = embeddings[index]
+            if raw is None:
+                continue
+            values = [float(x) for x in (raw.tolist() if hasattr(raw, "tolist") else raw)]
+            if values:
+                chunk_vectors.setdefault(item_id, []).append(values)
+        centroids: dict[str, list[float]] = {}
+        for item_id, vectors in chunk_vectors.items():
+            centroid = _centroid(vectors)
+            if centroid is not None:
+                centroids[item_id] = centroid
+        pairs: list[tuple[str, str, float]] = []
+        known = [item_id for item_id in ids if item_id in centroids]
+        for position, left in enumerate(known):
+            for right in known[position + 1 :]:
+                pairs.append((left, right, _cosine(centroids[left], centroids[right])))
+        return pairs
+
+    return _similarity
 
 
 # ── Detectors ───────────────────────────────────────────────────────────────
@@ -537,11 +632,14 @@ def run_curation(
 
 __all__ = [
     "BACKLOG_THRESHOLD",
+    "CHROMA_COLLECTION_NAME",
     "DETECTORS",
     "DUPLICATE_THRESHOLD",
     "GAP_MIN_OCCURRENCES",
     "GAP_SCORE_THRESHOLD",
     "CuratorError",
+    "SimilarityFn",
+    "chroma_similarity_fn",
     "run_curation",
     "stale_months",
 ]
