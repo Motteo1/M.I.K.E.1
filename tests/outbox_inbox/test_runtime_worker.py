@@ -24,7 +24,7 @@ from services.outbox_inbox.flusher import SmtpFlusher
 from services.outbox_inbox.pipeline import flush_outbox as pipeline_flush
 from services.outbox_inbox.probe import ProbeResult
 
-# ── fakes ────────────────────────────────────────────────────────────────────
+# ── fakes ──────────────────────────────────────────────────────────────────
 
 
 class _FakeProbe:
@@ -78,7 +78,7 @@ def _seed_pending(engine: Engine, *, n: int = 1) -> list[uuid.UUID]:
     return ids
 
 
-# ── one full cycle through main() ────────────────────────────────────────────
+# ── one full cycle through main() ──────────────────────────────────────────
 
 
 def test_main_sends_pending_mail_then_exits_on_stop(
@@ -188,7 +188,7 @@ def test_main_honors_interval_env_override(
     assert seen["timeout"] == 77
 
 
-# ── construction helpers ─────────────────────────────────────────────────────
+# ── construction helpers ─────────────────────────────────────────────────
 
 
 def test_smtp_flusher_built_from_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -277,7 +277,7 @@ def test_secret_smtp_client_default_from_addr(
     assert captured["from"] == "mike@localhost"
 
 
-# ── sanity: the send path flips the row (complements pipeline tests) ─────────
+# ── sanity: the send path flips the row (complements pipeline tests) ─────
 
 
 def test_sent_row_is_marked_sent_with_timestamp(worker_engine: Any) -> None:
@@ -298,3 +298,256 @@ def test_sent_row_is_marked_sent_with_timestamp(worker_engine: Any) -> None:
     assert row.sent_at is not None
     sent_at = row.sent_at if row.sent_at.tzinfo else row.sent_at.replace(tzinfo=UTC)
     assert sent_at <= datetime.now(UTC)
+
+
+# ── §8.1 event trigger: unprocessed inbox → in-process triage ───────────
+
+
+@pytest.fixture()
+def triage_engine() -> Any:
+    """File-backed engine: the §8.1 trigger runs via asyncio.to_thread, and
+    in-memory SQLite is per-thread — only a shared file DB is cross-thread."""
+    from pathlib import Path
+
+    db = Path(".pytest-outbox-triage.db")
+    if db.exists():
+        db.unlink()
+    eng = create_engine(
+        f"sqlite:///{db}", connect_args={"check_same_thread": False}
+    )
+
+    @event.listens_for(eng, "connect")
+    def _fk_on(dbapi_conn: object, _record: object) -> None:
+        cursor = dbapi_conn.cursor()  # type: ignore[attr-defined]
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+    Base.metadata.create_all(eng)
+    yield eng
+    eng.dispose()
+    if db.exists():
+        db.unlink()
+
+
+def _seed_triage_user(engine: Any, user_id: str) -> None:
+    from contextlib import suppress
+
+    from sqlalchemy.exc import IntegrityError
+
+    with engine.begin() as conn, suppress(IntegrityError):
+        conn.execute(
+            Base.metadata.tables["user"].insert().values(
+                id=uuid.UUID(user_id),
+                username=f"u{user_id[:8]}",
+                password_hash="h",
+                role="user",
+            )
+        )
+
+
+def _seed_inbox_row(
+    engine: Any,
+    user_id: str,
+    *,
+    subject: str = "Status update",
+    body_plain: str = "Please reply with the status today.",
+    sender: str = "boss@corp.com",
+) -> str:
+    from datetime import UTC, datetime
+
+    _seed_triage_user(engine, user_id)
+    row_id = uuid.uuid4()
+    with engine.begin() as conn:
+        conn.execute(
+            Base.metadata.tables["inbox_message"].insert().values(
+                id=row_id,
+                user_id=uuid.UUID(user_id),
+                message_uid=uuid.uuid4().hex,
+                sender=sender,
+                recipients=["principal@mike.local"],
+                subject=subject,
+                body_plain=body_plain,
+                received_at=datetime.now(UTC),
+            )
+        )
+    return str(row_id)
+
+
+def _triage_fakes(
+    triage_engine: Any, monkeypatch: pytest.MonkeyPatch
+) -> asyncio.Event:
+    """One flush cycle (no mail), hermetic model config, then stop."""
+    stop = asyncio.Event()
+
+    def _flush(engine: Any, *, flusher: Any) -> dict[str, Any]:
+        stop.set()  # one cycle, then exit
+        return {"sent": 0, "failed": 0, "deferred": 0}
+
+    monkeypatch.delenv("MIKE_OLLAMA_URL", raising=False)  # deterministic triage
+    monkeypatch.setattr(runtime_worker, "_engine_for_worker", lambda: triage_engine)
+    monkeypatch.setattr(runtime_worker, "_smtp_flusher", lambda: object())
+    monkeypatch.setattr(runtime_worker, "flush_outbox", _flush)
+    return stop
+
+
+def test_event_triage_runs_at_threshold_and_creates_one_batch(
+    triage_engine: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user = str(uuid.uuid4())
+    ids = [_seed_inbox_row(triage_engine, user) for _ in range(3)]
+    stop = _triage_fakes(triage_engine, monkeypatch)
+
+    asyncio.run(runtime_worker.main(stop, interval_s=3600))
+
+    inbox = Base.metadata.tables["inbox_message"]
+    with triage_engine.connect() as conn:
+        rows = conn.execute(
+            inbox.select().where(inbox.c.id.in_([uuid.UUID(i) for i in ids]))
+        ).fetchall()
+    assert rows and all(row.processed for row in rows)
+    assert all(row.triage_label for row in rows)  # §8.1 outcome persisted
+    assert all(row.triaged_at is not None for row in rows)
+    with triage_engine.connect() as conn:
+        batches = conn.execute(
+            Base.metadata.tables["approval_batch"].select()
+        ).fetchall()
+        audits = conn.execute(
+            Base.metadata.tables["audit_log"].select().where(
+                Base.metadata.tables["audit_log"].c.action == "inbox_triage.run"
+            )
+        ).fetchall()
+    assert len(batches) == 1  # one batched review, not 3 separate decisions
+    assert len(audits) == 1  # §4.7 audit row for the event run
+
+
+def test_event_triage_waits_below_threshold(
+    triage_engine: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user = str(uuid.uuid4())
+    for _ in range(2):  # < default threshold of 3 → cron stays authoritative
+        _seed_inbox_row(triage_engine, user)
+    stop = _triage_fakes(triage_engine, monkeypatch)
+
+    asyncio.run(runtime_worker.main(stop, interval_s=3600))
+
+    with triage_engine.connect() as conn:
+        pending = conn.execute(
+            Base.metadata.tables["inbox_message"].select().where(
+                Base.metadata.tables["inbox_message"].c.processed.is_(False)
+            )
+        ).fetchall()
+        batches = conn.execute(
+            Base.metadata.tables["approval_batch"].select()
+        ).fetchall()
+    assert len(pending) == 2
+    assert batches == []
+
+
+def test_event_triage_threshold_env_overrides(
+    triage_engine: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user = str(uuid.uuid4())
+    _seed_inbox_row(triage_engine, user)
+    monkeypatch.setenv("MIKE_TRIAGE_EVENT_THRESHOLD", "1")
+    stop = _triage_fakes(triage_engine, monkeypatch)
+
+    asyncio.run(runtime_worker.main(stop, interval_s=3600))
+
+    with triage_engine.connect() as conn:
+        pending = conn.execute(
+            Base.metadata.tables["inbox_message"].select().where(
+                Base.metadata.tables["inbox_message"].c.processed.is_(False)
+            )
+        ).fetchall()
+    assert pending == []
+
+
+def test_event_triage_zero_disables_the_trigger(
+    triage_engine: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user = str(uuid.uuid4())
+    for _ in range(3):
+        _seed_inbox_row(triage_engine, user)
+    monkeypatch.setenv("MIKE_TRIAGE_EVENT_THRESHOLD", "0")
+    stop = _triage_fakes(triage_engine, monkeypatch)
+
+    asyncio.run(runtime_worker.main(stop, interval_s=3600))
+
+    with triage_engine.connect() as conn:
+        pending = conn.execute(
+            Base.metadata.tables["inbox_message"].select().where(
+                Base.metadata.tables["inbox_message"].c.processed.is_(False)
+            )
+        ).fetchall()
+    assert len(pending) == 3  # cron/manual runs remain the only paths
+
+
+def test_event_triage_is_scoped_per_user(
+    triage_engine: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    alice, bob = str(uuid.uuid4()), str(uuid.uuid4())
+    for _ in range(3):
+        _seed_inbox_row(triage_engine, alice)
+    _seed_inbox_row(triage_engine, bob)  # below threshold → untouched
+    stop = _triage_fakes(triage_engine, monkeypatch)
+
+    asyncio.run(runtime_worker.main(stop, interval_s=3600))
+
+    inbox = Base.metadata.tables["inbox_message"]
+    with triage_engine.connect() as conn:
+        alice_pending = conn.execute(
+            inbox.select().where(
+                inbox.c.user_id == uuid.UUID(alice),
+                inbox.c.processed.is_(False),
+            )
+        ).fetchall()
+        bob_pending = conn.execute(
+            inbox.select().where(
+                inbox.c.user_id == uuid.UUID(bob),
+                inbox.c.processed.is_(False),
+            )
+        ).fetchall()
+    assert alice_pending == []  # triaged
+    assert len(bob_pending) == 1  # ownership-scoped: only Alice crossed 3
+
+
+def test_event_triage_failure_never_kills_the_loop(
+    triage_engine: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user = str(uuid.uuid4())
+    for _ in range(3):
+        _seed_inbox_row(triage_engine, user)
+    stop = _triage_fakes(triage_engine, monkeypatch)
+
+    def _boom(engine: Any, **kwargs: Any) -> dict[str, Any]:
+        raise RuntimeError("triage exploded")
+
+    import services.outbox_inbox.triage as triage_mod
+
+    monkeypatch.setattr(triage_mod, "run_triage", _boom)
+    asyncio.run(runtime_worker.main(stop, interval_s=3600))  # no raise
+
+    with triage_engine.connect() as conn:
+        pending = conn.execute(
+            Base.metadata.tables["inbox_message"].select().where(
+                Base.metadata.tables["inbox_message"].c.processed.is_(False)
+            )
+        ).fetchall()
+    assert len(pending) == 3  # rows stay data, next cycle re-evaluates
+
+
+def test_triage_event_threshold_parsing(monkeypatch: pytest.MonkeyPatch) -> None:
+    for raw, expected in (("5", 5), ("0", 0), ("garbage", 3), ("-2", 3), ("", 3)):
+        monkeypatch.setenv("MIKE_TRIAGE_EVENT_THRESHOLD", raw)
+        assert runtime_worker._triage_event_threshold() == expected, raw
+    monkeypatch.delenv("MIKE_TRIAGE_EVENT_THRESHOLD", raising=False)
+    assert runtime_worker._triage_event_threshold() == 3
+
+
+def test_unprocessed_inbox_counts_are_per_owner(triage_engine: Any) -> None:
+    alice, bob = str(uuid.uuid4()), str(uuid.uuid4())
+    for _ in range(3):
+        _seed_inbox_row(triage_engine, alice)
+    _seed_inbox_row(triage_engine, bob)
+    counts = runtime_worker._unprocessed_inbox_by_user(triage_engine)
+    assert counts == {alice: 3, bob: 1}
